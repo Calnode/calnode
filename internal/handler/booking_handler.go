@@ -1582,6 +1582,27 @@ func (h *Handler) parseBookingListFilter(ctx context.Context, q url.Values, user
 		f.To = f.To.AddDate(0, 0, 1) // "to" names a day, and the whole of it is included
 	}
 
+	// updated_since turns the list into a change feed (booking.ListFilter.UpdatedSince):
+	// every booking changed since then, cancelled ones included, ordered by
+	// (updated_at, id). after_id, the id of the last item processed, makes it an
+	// exact cursor.
+	if v := q.Get("updated_since"); v != "" {
+		t, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			return f, fmt.Errorf("updated_since must be an RFC 3339 timestamp")
+		}
+		if f.Order == "desc" {
+			return f, fmt.Errorf("updated_since lists oldest change first; order=desc is not supported with it")
+		}
+		f.UpdatedSince = t
+	}
+	if v := q.Get("after_id"); v != "" {
+		if f.UpdatedSince.IsZero() {
+			return f, fmt.Errorf("after_id requires updated_since")
+		}
+		f.AfterID = v
+	}
+
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 {
@@ -1623,8 +1644,9 @@ func parseDayStart(s string) (time.Time, error) {
 // ListBookings handles GET /v1/bookings (admin — lists bookings for the current user).
 // Returns bookings enriched with event_type_slug and the organizer attendee.
 //
-// Filters (event_type, host, team, status, when, from, to) and pagination are applied
-// in SQL by booking.List; see parseBookingListFilter for the visibility rule.
+// Filters (event_type, host, team, status, when, from, to, updated_since/after_id) and
+// pagination are applied in SQL by booking.List; see parseBookingListFilter for the
+// visibility rule.
 func (h *Handler) ListBookings(w http.ResponseWriter, r *http.Request) {
 	user, _ := userFromContext(r.Context())
 

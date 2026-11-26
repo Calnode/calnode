@@ -32,6 +32,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Change feed for `GET /v1/bookings`: `updated_since` (+ `after_id`).** Returns every booking
+  changed at or after an RFC 3339 instant, cancelled ones included, ordered by
+  `(updated_at, id)`. Pass the last item's `updated_at` and `id` back as `updated_since` and
+  `after_id` to resume without repeats or gaps. It combines with the existing filters and
+  `limit`/`offset`. A poller no longer has to refetch the whole window and infer cancellations
+  from bookings disappearing, and a webhook consumer can use it to catch up on missed
+  deliveries. Migration `00075` normalises `bookings.updated_at` to whole-second RFC 3339 and
+  hands it to triggers, so every change to a booking (payment transitions, meeting links,
+  RSVPs included) now moves it.
 - **Delete a booking for an erasure request.** Owners and admins can now permanently remove a
   booking from the Bookings list (trash icon, confirmation dialog; `DELETE /v1/bookings/{id}`).
   It removes the booking with its attendees, answers, manage links and host assignments, plus the
