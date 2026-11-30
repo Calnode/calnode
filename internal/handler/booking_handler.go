@@ -72,6 +72,12 @@ func onlineMeetingLocation(locType string) bool {
 	return locType == "google_meet" || locType == "teams"
 }
 
+// phoneOutboundLocation is the event-type location where the host calls the attendee.
+// It exists only on the event type: every booking on it requires the attendee's number
+// and is stored as location_type "phone" with "tel:<number>", the same shape as the
+// allow_phone_call path, so everything downstream of the booking treats it as a phone call.
+const phoneOutboundLocation = "phone_outbound"
+
 // providerMintsPlatform reports whether a connected calendar provider can natively
 // auto-generate the meeting link for the given online location type: Google Meet
 // only from a Google calendar, Microsoft Teams only from a Microsoft calendar. When
@@ -222,6 +228,9 @@ func (h *Handler) validateLocation(ctx context.Context, ownerID, locType string,
 		if !validPhone(link) {
 			return fmt.Errorf("enter a valid phone number")
 		}
+		return nil
+	case phoneOutboundLocation:
+		// The attendee supplies the number at booking time; the event type needs none.
 		return nil
 	default: // in_person and anything else: no value requirement
 		return nil
@@ -481,6 +490,11 @@ var errNoHostAvailable = errors.New("no active host can take this booking")
 // only be booked through the Stripe Checkout flow on the booking page (agents can't pay).
 var errPaymentRequired = errors.New("this event requires payment; please book on the booking page")
 
+// errPhoneRequired is returned by the shared booking core for "we'll call you" event types:
+// the assistant and MCP have no way to collect the attendee's number, and booking without
+// one would leave the host with nobody to call.
+var errPhoneRequired = errors.New("this event requires the attendee's phone number; please book on the booking page")
+
 // bookableEventType is the event_types fields the booking-creation and slot-computation
 // paths need. loadBookableEventType is their one shared query — createBookingForSlug,
 // CreateBooking, and computeSlots each used to hand-write their own column subset, which
@@ -567,6 +581,9 @@ func (h *Handler) createBookingForSlug(ctx context.Context, slug string, startAt
 	// can't pay, so they can't book a paid event.
 	if et.PriceCents > 0 {
 		return nil, errPaymentRequired
+	}
+	if et.LocationType == phoneOutboundLocation {
+		return nil, errPhoneRequired
 	}
 	// The attendee's own locale (set by the assistant from the page's resolved language;
 	// empty for MCP callers, which i18n.Get turns into nil → English).
@@ -899,7 +916,21 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 	// Resolve candidate hosts by routing mode: rotation hosts for round-robin,
 	// required hosts otherwise. Archived hosts are excluded by resolveEventTypeHosts.
 	req.Phone = strings.TrimSpace(req.Phone)
-	if req.Phone != "" {
+	switch {
+	case et.LocationType == phoneOutboundLocation:
+		// The host calls the attendee, so the number is required. A missing or invalid one
+		// is refused, never downgraded to another meeting type.
+		if req.Phone == "" {
+			h.writeError(w, http.StatusBadRequest, loc.T("err_phone_required"))
+			return
+		}
+		if len(req.Phone) > 40 || !validPhone(req.Phone) {
+			h.writeError(w, http.StatusBadRequest, "invalid telephone number")
+			return
+		}
+		et.LocationType = "phone"
+		locValue = "tel:" + req.Phone
+	case req.Phone != "":
 		if !et.AllowPhoneCall || !onlineMeetingLocation(et.LocationType) || len(req.Phone) > 40 || !validPhone(req.Phone) {
 			h.writeError(w, http.StatusBadRequest, "invalid telephone number")
 			return
@@ -1821,6 +1852,38 @@ func (h *Handler) CancelBooking(w http.ResponseWriter, r *http.Request) {
 	go h.cancelSideEffects(*b) // #nosec G118 -- deliberately its own context.Background(); see cancelSideEffects' doc comment
 }
 
+// DeleteBooking handles DELETE /v1/bookings/{id} (owner/admin only): permanently erases a
+// booking and the personal data stored with it, for an erasure request. No email, no
+// webhook. booking.Service.Delete lists exactly what is removed and what is refused; the
+// refusals come back as 409 with a stable code the admin UI turns into the next step.
+func (h *Handler) DeleteBooking(w http.ResponseWriter, r *http.Request) {
+	user, ok := h.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	err := h.bookingSvc.Delete(r.Context(), id, time.Now().UTC())
+	switch {
+	case err == nil:
+		// Who and which id only: the point of this call is that the person's data is gone.
+		h.logger.InfoContext(r.Context(), "booking deleted on request", "booking_id", id, "by", user.ID)
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, booking.ErrNotFound):
+		h.writeError(w, http.StatusNotFound, "booking not found")
+	case errors.Is(err, booking.ErrDeleteUpcoming):
+		h.writeError(w, http.StatusConflict, "cancel_first")
+	case errors.Is(err, booking.ErrDeletePaid):
+		h.writeError(w, http.StatusConflict, "paid_booking")
+	case errors.Is(err, booking.ErrDeleteRecordings):
+		h.writeError(w, http.StatusConflict, "recordings_first")
+	case errors.Is(err, booking.ErrDeleteCalendarPending):
+		h.writeError(w, http.StatusConflict, "calendar_pending")
+	default:
+		h.logger.ErrorContext(r.Context(), "delete booking", "error", err, "booking_id", id)
+		h.writeError(w, http.StatusInternalServerError, "internal error")
+	}
+}
+
 // cancelSideEffects removes every assigned host's calendar event, notifies each
 // host, emails the attendee, and fires the webhook for a cancelled booking. Runs
 // in its own context so it can be launched in a goroutine after the response is
@@ -2164,13 +2227,35 @@ func (h *Handler) loadHostPrefs(ctx context.Context, hostID string) (hostPrefs, 
 	return p, nil
 }
 
-// enqueueReminder inserts a reminder.send job scheduled hoursBefore hours before startAt.
-// If the computed run_at has already passed, the job fires on the next poll cycle.
-func (h *Handler) enqueueReminder(ctx context.Context, bookingID string, startAt time.Time, hoursBefore int) error {
+// reminderGrace is how far in the past a reminder's moment may be and still be sent.
+// It absorbs clock skew and job timing: a reminder due two minutes ago still goes out
+// on the next poll. Anything older is skipped, see reminderRunAt.
+const reminderGrace = 5 * time.Minute
+
+// reminderRunAt returns when the reminder hoursBefore hours before startAt should run,
+// and false when that moment passed more than reminderGrace ago. Such a reminder is
+// skipped, never sent late: a booking made five hours out with reminders [24, 2] would
+// otherwise get the 24-hour reminder ("tomorrow") right next to the confirmation email.
+// The confirmation already covers that window. A run_at inside the grace window is
+// clamped to now.
+func reminderRunAt(startAt time.Time, hoursBefore int, now time.Time) (time.Time, bool) {
 	runAt := startAt.UTC().Add(-time.Duration(hoursBefore) * time.Hour)
-	now := time.Now().UTC()
+	now = now.UTC()
+	if runAt.Before(now.Add(-reminderGrace)) {
+		return time.Time{}, false
+	}
 	if runAt.Before(now) {
 		runAt = now
+	}
+	return runAt, true
+}
+
+// enqueueReminder inserts a reminder.send job scheduled hoursBefore hours before startAt.
+// A reminder whose moment has already passed is skipped (reminderRunAt).
+func (h *Handler) enqueueReminder(ctx context.Context, bookingID string, startAt time.Time, hoursBefore int) error {
+	runAt, ok := reminderRunAt(startAt, hoursBefore, time.Now())
+	if !ok {
+		return nil
 	}
 
 	payload, err := json.Marshal(map[string]any{"booking_id": bookingID, "hours_before": hoursBefore})
@@ -2221,6 +2306,7 @@ func (h *Handler) enqueueBookingReminders(ctx context.Context, etID, bookingID s
 // replaceReminderJobs atomically deletes all non-running reminder jobs for a
 // booking and inserts fresh ones based on the event type's configured reminder
 // list. Falls back to a single 24-hour reminder when no explicit list is set.
+// Reminders whose moment has already passed are skipped.
 func (h *Handler) replaceReminderJobs(ctx context.Context, bookingID, etID string, newStart time.Time) error {
 	// Load the hours list first (read-only, outside the write transaction).
 	rows, err := h.db.QueryContext(ctx,
@@ -2258,11 +2344,13 @@ func (h *Handler) replaceReminderJobs(ctx context.Context, bookingID, etID strin
 		return fmt.Errorf("replace reminder jobs: delete: %w", err)
 	}
 
-	now := time.Now().UTC()
+	// A reschedule onto a nearer slot must not fire reminders whose moment has
+	// already passed, same as on create (reminderRunAt).
+	now := time.Now()
 	for _, hb := range hours {
-		runAt := newStart.UTC().Add(-time.Duration(hb) * time.Hour)
-		if runAt.Before(now) {
-			runAt = now
+		runAt, ok := reminderRunAt(newStart, hb, now)
+		if !ok {
+			continue
 		}
 		payload, err := json.Marshal(map[string]any{"booking_id": bookingID, "hours_before": hb})
 		if err != nil {
