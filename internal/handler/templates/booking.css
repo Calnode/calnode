@@ -302,6 +302,19 @@ button, input, select, textarea { font-family: inherit; }
 .confirm-view h3 { font-size: 1rem; font-weight: 700; margin-bottom: .375rem; }
 .confirm-view .when { font-size: .875rem; font-weight: 600; color: #111827; margin-bottom: .25rem; }
 .confirm-view .sub { font-size: .8125rem; color: #6b7280; }
+/* "Book another time": the only way on from a confirmed booking (#268). A link on
+   book.html (a fresh load is the reset), a button in the embed widget (which must not
+   navigate the host page); styled the same on both. */
+.book-another {
+  display: inline-block; margin-top: 1rem; padding: 0;
+  background: none; border: none; cursor: pointer;
+  font: inherit; font-size: .8125rem; font-weight: 500;
+  color: var(--booking-accent, #111827); text-decoration: underline; text-underline-offset: 2px;
+}
+.book-another:hover { text-decoration-thickness: 2px; }
+/* Once confirmed, the calendar stays in view for context but reads as inactive. Its day
+   and nav buttons are disabled in script too; this is only the look of it. */
+.card.is-final .cal-col { opacity: .5; }
 
 /* Avatar */
 .avatar-img {

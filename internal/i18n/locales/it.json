@@ -20,6 +20,7 @@
   "confirming": "Conferma in corso…",
   "booking_confirmed": "Prenotazione confermata",
   "confirmation_email_sent": "Le abbiamo inviato un'email di conferma.",
+  "book_another_time": "Prenota un altro orario",
   "required_fields_error": "Compila tutti i campi obbligatori.",
   "slot_taken_error": "Questo orario è appena stato prenotato. Ne scelga un altro.",
   "booking_failed_error": "Prenotazione non riuscita. Riprovi.",

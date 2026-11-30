@@ -311,8 +311,19 @@ body {
     card.classList.toggle('m-rcal', step === 'cal');
     card.classList.toggle('m-rslots', step === 'slots');
   }
+  // finalized: the booking was rescheduled or cancelled from this page. The success view
+  // is then final: nothing navigates away from it and neither action can be sent again,
+  // because CURRENT_ISO and the picked slot describe a booking that no longer looks like
+  // that (#268). Reloading the page shows the booking as it now is.
+  let finalized = false;
+  function finalize(id) {
+    showView(id);
+    finalized = true;
+  }
+
   // Show one right-column view; the calendar column is visible only while picking.
   function showView(id) {
+    if (finalized) return;
     TEXT_VIEWS.forEach(v => $(v).classList.toggle('hidden', v !== id));
     $('cal-col').classList.toggle('hidden', id !== 'reschedule-view');
     if (id !== 'reschedule-view' && card) card.classList.remove('m-rcal', 'm-rslots');
@@ -547,6 +558,7 @@ body {
 
   // ── Navigation ──────────────────────────────────────────────────────────────
   $('reschedule-btn').addEventListener('click', () => {
+    if (finalized) return;
     showView('reschedule-view');
     setRStep('cal'); // mobile: start on the calendar step
     if (!pickedDate) {
@@ -567,7 +579,7 @@ body {
 
   // ── Confirm reschedule ──────────────────────────────────────────────────────
   $('confirm-reschedule-btn').addEventListener('click', async () => {
-    if (!pickedSlot) return;
+    if (finalized || !pickedSlot) return;
     const btn = $('confirm-reschedule-btn'), errEl = $('reschedule-error');
     btn.disabled = true; btn.textContent = t('rescheduling'); errEl.textContent = '';
     try {
@@ -585,7 +597,7 @@ body {
         btn.disabled = false; btn.textContent = t('confirm_reschedule'); return;
       }
       $('success-new-time').textContent = fmtDate(pickedDate) + ' · ' + fmtTime(pickedSlot.start);
-      showView('success-reschedule-view');
+      finalize('success-reschedule-view');
       if (window.__CALNODE_DL && typeof calnodePush === 'function') {
         calnodePush('calnode_booking_rescheduled', {
           booking_id: {{.BookingID}},
@@ -605,6 +617,7 @@ body {
 
   // ── Confirm cancel ──────────────────────────────────────────────────────────
   $('confirm-cancel-btn').addEventListener('click', async () => {
+    if (finalized) return;
     const btn = $('confirm-cancel-btn'), errEl = $('cancel-error');
     btn.disabled = true; btn.textContent = t('cancelling'); errEl.textContent = '';
     try {
@@ -621,7 +634,7 @@ body {
         errEl.textContent = data.error || t('cancellation_failed_error');
         btn.disabled = false; btn.textContent = t('yes_cancel_booking'); return;
       }
-      showView('success-cancel-view');
+      finalize('success-cancel-view');
       if (window.__CALNODE_DL && typeof calnodePush === 'function') {
         calnodePush('calnode_booking_cancelled', {
           booking_id: {{.BookingID}},

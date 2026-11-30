@@ -20,6 +20,7 @@
   "confirming": "Potwierdzanie…",
   "booking_confirmed": "Rezerwacja potwierdzona",
   "confirmation_email_sent": "E-mail z potwierdzeniem został wysłany.",
+  "book_another_time": "Umów kolejny termin",
   "required_fields_error": "Wypełnij wszystkie wymagane pola.",
   "slot_taken_error": "Ten termin właśnie został zajęty. Wybierz inną godzinę.",
   "booking_failed_error": "Rezerwacja nie powiodła się. Spróbuj ponownie.",
