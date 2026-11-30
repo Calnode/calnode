@@ -42,6 +42,10 @@ type eventTypeJSON struct {
 	// instead of omitting them. Off by default: the slots endpoint is public, so this
 	// makes the host's booked hours legible to anyone with the link (#19).
 	ShowTakenSlots bool `json:"show_taken_slots"`
+	// AnswersInHostEmail lists the attendee's intake answers in the host's new-booking
+	// email. Off by default: answers are often the sensitive part of a booking, and only
+	// the host's own email carries them, never the attendee's or the calendar event (#264).
+	AnswersInHostEmail bool `json:"answers_in_host_email"`
 	// InviteDelivery is who sends the booker's calendar invite: "calendar" (each host's
 	// connected calendar, from the host's own address), "calnode" (Calnode's own .ics,
 	// from the instance sender, so no host address reaches the booker) or "none" (no one:
@@ -106,7 +110,7 @@ func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 	var et eventTypeJSON
 	var desc, locVal, msgConf, msgCancel, msgResched, msgRemind, msgGreeting sql.NullString
 	var subjConf, subjCancel, subjResched, subjRemind sql.NullString
-	var isActive, isPublic, showTaken int
+	var isActive, isPublic, showTaken, answersInHostEmail int
 
 	dests := []any{
 		&et.ID, &et.Slug, &et.Name, &desc,
@@ -119,6 +123,7 @@ func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 		&msgConf, &msgCancel, &msgResched, &msgRemind, &msgGreeting,
 		&subjConf, &subjCancel, &subjResched, &subjRemind,
 		&et.PriceCents, &et.Currency, &et.InviteDelivery, &et.DisplayOrder,
+		&answersInHostEmail,
 	}
 	dests = append(dests, trailing...)
 	err := s.Scan(dests...)
@@ -137,6 +142,7 @@ func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 	et.IsActive = isActive != 0
 	et.IsPublic = isPublic != 0
 	et.ShowTakenSlots = showTaken != 0
+	et.AnswersInHostEmail = answersInHostEmail != 0
 	if msgConf.Valid {
 		et.MsgConfirmation = &msgConf.String
 	}
@@ -177,7 +183,8 @@ const etColumns = `id, slug, name, description,
 	is_active, is_public, show_taken_slots, created_at,
 	msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, msg_greeting,
 	subj_confirmation, subj_cancellation, subj_reschedule, subj_reminder,
-	price_cents, currency, invite_delivery, display_order`
+	price_cents, currency, invite_delivery, display_order,
+	answers_in_host_email`
 
 // selectETCols fetches a single event type without the caller-relative columns.
 const selectETCols = "SELECT " + etColumns + " FROM event_types"
@@ -282,6 +289,7 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 		MaxActiveBookings   *int    `json:"max_active_bookings"`
 		AllowPhoneCall      *bool   `json:"allow_phone_call"`
 		ShowTakenSlots      *bool   `json:"show_taken_slots"`
+		AnswersInHostEmail  *bool   `json:"answers_in_host_email"`
 		InviteDelivery      *string `json:"invite_delivery"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -357,6 +365,9 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 	if req.ShowTakenSlots != nil && *req.ShowTakenSlots {
 		showTaken = 1
 	}
+	// Off unless asked for, for the same reason: intake answers leave Calnode in an
+	// email, so that is chosen per event type (#264).
+	answersInHostEmail := req.AnswersInHostEmail != nil && *req.AnswersInHostEmail
 	inviteDelivery := booking.InviteByCalendar
 	if req.InviteDelivery != nil {
 		mode, ok := normalizeInviteDelivery(*req.InviteDelivery)
@@ -386,12 +397,14 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 		   slot_interval_minutes, location_type, location_value, allow_phone_call,
 		   routing_mode, buffer_before_minutes, buffer_after_minutes,
 		   min_notice_minutes, max_future_days, max_active_bookings, show_taken_slots, invite_delivery,
-		   msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, display_order)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		   msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, display_order,
+		   answers_in_host_email)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, user.ID, req.Slug, req.Name, req.Description,
 		req.DurationMinutes, slotInterval, locType, req.LocationValue, req.AllowPhoneCall != nil && *req.AllowPhoneCall,
 		routingMode, bufBefore, bufAfter, minNotice, maxFuture, maxActive, showTaken, inviteDelivery,
-		defaultMsgConfirmation, defaultMsgCancellation, defaultMsgReschedule, defaultMsgReminder, req.DisplayOrder)
+		defaultMsgConfirmation, defaultMsgCancellation, defaultMsgReschedule, defaultMsgReminder, req.DisplayOrder,
+		answersInHostEmail)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
 			h.writeError(w, http.StatusConflict, "slug already in use")
@@ -520,6 +533,7 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 		IsPublic            *bool   `json:"is_public"`
 		AllowPhoneCall      *bool   `json:"allow_phone_call"`
 		ShowTakenSlots      *bool   `json:"show_taken_slots"`
+		AnswersInHostEmail  *bool   `json:"answers_in_host_email"`
 		InviteDelivery      *string `json:"invite_delivery"`
 		Archived            *bool   `json:"archived"`
 		MsgConfirmation     *string `json:"msg_confirmation"`
@@ -677,6 +691,9 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 			v = 1
 		}
 		set("show_taken_slots", v)
+	}
+	if req.AnswersInHostEmail != nil {
+		set("answers_in_host_email", *req.AnswersInHostEmail)
 	}
 	var newInviteDelivery string
 	if req.InviteDelivery != nil {

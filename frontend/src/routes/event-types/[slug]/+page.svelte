@@ -296,6 +296,7 @@
 		{ value: 168, label: $t('eventTypeEditor.reminders.option.168h') },
 	]);
 	let reminders = $state<number[]>([]);
+	let answersInHostEmail = $state(false);
 	let msg_confirmation = $state('');
 	let msg_cancellation = $state('');
 	let msg_reschedule = $state('');
@@ -349,6 +350,7 @@
 			};
 			priceMajor = ((et.price_cents ?? 0) / 100).toFixed(2);
 			reminders = et.reminders ?? [];
+			answersInHostEmail = et.answers_in_host_email ?? false;
 			if (et.routing_mode === 'round_robin') { hostScope = 'people'; staffing = 'rotate'; }
 			else if (et.routing_mode === 'collective') { hostScope = 'people'; staffing = 'together'; }
 			else { hostScope = 'me'; }
@@ -412,6 +414,7 @@
 				routing_mode: routingMode,
 				rr_strategy: rrStrategy,
 				reminders,
+				answers_in_host_email: answersInHostEmail,
 				// Not `|| null`: this form always saves the whole page state, so a blanked
 				// field must send '' to actually clear it. The API treats null as "leave
 				// unchanged" (for partial-PATCH callers), which would silently keep the old
@@ -1117,6 +1120,15 @@
 					</Button>
 				{/if}
 			</div>
+		</div>
+
+		<!-- Intake answers in the host's email -->
+		<div class="border-t pt-5 space-y-1.5">
+			<div class="flex items-center gap-2">
+				<Checkbox id="answers-in-host-email" bind:checked={answersInHostEmail} />
+				<Label for="answers-in-host-email" class="cursor-pointer font-normal">{$t('eventTypeEditor.notifications.answersInHostEmail')}</Label>
+			</div>
+			<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.notifications.answersInHostEmailHint')}</p>
 		</div>
 
 		<!-- Custom messages -->

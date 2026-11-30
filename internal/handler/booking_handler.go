@@ -1346,10 +1346,54 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 	wg.Wait()
 }
 
+// hostEmailAnswers returns the booking's intake answers for the host's new-booking
+// email, or nil when the event type has not opted in (answers_in_host_email, #264).
+// Unanswered optional questions are left out. Errors are logged and yield nil: a
+// missing answers block must not hold up the confirmation itself.
+func (h *Handler) hostEmailAnswers(ctx context.Context, eventTypeID, bookingID string) []mailer.Answer {
+	var optedIn bool
+	if err := h.db.QueryRowContext(ctx,
+		`SELECT answers_in_host_email FROM event_types WHERE id = ?`, eventTypeID).Scan(&optedIn); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			h.logger.Error("host email answers: load opt-in", "error", err, "booking_id", bookingID)
+		}
+		return nil
+	}
+	if !optedIn {
+		return nil
+	}
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT q.label, a.value
+		FROM booking_answers a
+		JOIN event_type_questions q ON q.id = a.question_id
+		WHERE a.booking_id = ? AND a.value != ''
+		ORDER BY q.position, q.id`, bookingID)
+	if err != nil {
+		h.logger.Error("host email answers: query", "error", err, "booking_id", bookingID)
+		return nil
+	}
+	defer rows.Close()
+	var answers []mailer.Answer
+	for rows.Next() {
+		var a mailer.Answer
+		if err := rows.Scan(&a.Question, &a.Value); err != nil {
+			h.logger.Error("host email answers: scan", "error", err, "booking_id", bookingID)
+			return nil
+		}
+		answers = append(answers, a)
+	}
+	if err := rows.Err(); err != nil {
+		h.logger.Error("host email answers: rows", "error", err, "booking_id", bookingID)
+		return nil
+	}
+	return answers
+}
+
 // notifyHosts emails each host that has host-booking notifications on. Returns the
 // primary host's notification prefs, for the caller's single attendee-confirmation send,
-// and whether any host email failed.
-func (h *Handler) notifyHosts(ctx context.Context, b *booking.Booking, bData mailer.BookingData, hosts []assignedHost, livekitHostURL string) (hostPrefs, bool) {
+// and whether any host email failed. answers (see hostEmailAnswers) go on each host's
+// copy only, never on bData, which the caller goes on to send to the attendee.
+func (h *Handler) notifyHosts(ctx context.Context, b *booking.Booking, bData mailer.BookingData, hosts []assignedHost, livekitHostURL string, answers []mailer.Answer) (hostPrefs, bool) {
 	primaryPrefs := allOnPrefs
 	confirmFailed := false
 	for _, host := range hosts {
@@ -1359,6 +1403,7 @@ func (h *Handler) notifyHosts(ctx context.Context, b *booking.Booking, bData mai
 		}
 		if prefs.NotifyHostBooking {
 			hd := h.hostBookingData(ctx, bData, host, b.InviteDelivery, b.UpdatedAt)
+			hd.HostAnswers = answers
 			if livekitHostURL != "" {
 				hd.LocationValue = livekitHostURL // host email gets the controls-enabled link
 			}
@@ -1483,7 +1528,8 @@ func (h *Handler) dispatchBookingConfirmation(b *booking.Booking, in bookingConf
 
 	mailCtx, cancelMail := context.WithTimeout(context.Background(), dispatchMailBudget)
 	defer cancelMail()
-	primaryPrefs, confirmFailed := h.notifyHosts(mailCtx, b, bData, hosts, livekitHostURL)
+	answers := h.hostEmailAnswers(mailCtx, b.EventTypeID, b.ID)
+	primaryPrefs, confirmFailed := h.notifyHosts(mailCtx, b, bData, hosts, livekitHostURL, answers)
 
 	// Attendee confirmation, once. "With:" names the primary host; gated on the
 	// primary host's notification preference (matches prior behaviour).

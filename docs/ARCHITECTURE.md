@@ -757,6 +757,14 @@ as the desired state:
 - **Per-event-type customisation:** custom note bodies (`msg_*`) and custom subject
   lines (`subj_*`, migration 00026) for the four attendee emails; a blank subject
   falls back to the built-in default (`BookingData.SubjectOverride` / `subjectOr`).
+- **Intake answers in the host's email** (`event_types.answers_in_host_email`, migration
+  00076, **default off**, #264): each host's new-booking email (on create, and to the new
+  host on reassignment) lists the attendee's answers, unanswered ones left out
+  (`Handler.hostEmailAnswers`). They travel in `BookingData.HostAnswers`, which only the
+  host templates read and which is set only on each host's copy (`notifyHosts`), never on
+  the data the attendee's email and `.ics` are built from. The calendar event description
+  is deliberately **not** used: on Google, Microsoft and CalDAV the attendee is an invitee
+  and sees it in their own invite, so it is not a host-only channel.
 - **Branding (`branding_settings.go`, migrations 00029/00050):** instance-wide
   `business_name` + `logo_url` + `banner_url` on the singleton row. Business name is the
   wordmark fallback (defaults to "Calnode") + public-page header; the logo is the email
