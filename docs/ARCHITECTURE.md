@@ -365,7 +365,7 @@ in discussion #14, issue #19.
 
 ### Showing the next available time
 
-`event_types.show_next_available` (migration 00073, **default off**) opts one event type
+`event_types.show_next_available` (migration 00074, **default off**) opts one event type
 into a button above the time list that opens the soonest free day. Requested in
 discussion #254.
 
