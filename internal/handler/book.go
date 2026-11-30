@@ -41,6 +41,9 @@ type bookQuestion struct {
 	QType    string
 	Options  []string
 	Required bool
+	// DefaultCountryCode ("+48") is shown as the phone field's placeholder, so the
+	// attendee knows a national number is fine. Phone questions only (#260).
+	DefaultCountryCode string
 }
 
 type bookPageData struct {
@@ -497,7 +500,7 @@ func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
 	// Load active intake questions.
 	var questions []bookQuestion
 	qRows, qErr := h.db.QueryContext(r.Context(), `
-		SELECT id, label, type, COALESCE(options, '[]'), required
+		SELECT id, label, type, COALESCE(options, '[]'), required, COALESCE(default_country_code, '')
 		FROM event_type_questions
 		WHERE event_type_id = ?
 		ORDER BY position`, etID)
@@ -507,7 +510,7 @@ func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
 			var q bookQuestion
 			var optJSON string
 			var req int
-			if err := qRows.Scan(&q.ID, &q.Label, &q.QType, &optJSON, &req); err != nil {
+			if err := qRows.Scan(&q.ID, &q.Label, &q.QType, &optJSON, &req, &q.DefaultCountryCode); err != nil {
 				h.logger.ErrorContext(r.Context(), "book page: scan question", "error", err)
 				continue
 			}

@@ -203,9 +203,9 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 
 	for _, ans := range p.Answers {
 		_, err = tx.ExecContext(ctx, `
-			INSERT INTO booking_answers (id, booking_id, question_id, value)
-			VALUES (?, ?, ?, ?)`,
-			uid.New(), bookingID, ans.QuestionID, ans.Value)
+			INSERT INTO booking_answers (id, booking_id, question_id, value, raw_value)
+			VALUES (?, ?, ?, ?, NULLIF(?, ''))`,
+			uid.New(), bookingID, ans.QuestionID, ans.Value, ans.RawValue)
 		if err != nil {
 			return nil, fmt.Errorf("booking: insert answer: %w", err)
 		}

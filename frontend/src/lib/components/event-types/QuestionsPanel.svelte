@@ -18,18 +18,19 @@
 		{ value: 'text', label: $t('eventTypeEditor.questions.types.text') },
 		{ value: 'checkbox', label: $t('eventTypeEditor.questions.types.checkbox') },
 		{ value: 'select', label: $t('eventTypeEditor.questions.types.select') },
+		{ value: 'phone', label: $t('eventTypeEditor.questions.types.phone') },
 	]);
 
 	let questions: Question[] = $state([]);
 	let qLoading = $state(true);
 
-	let qForm = $state({ label: '', type: 'text' as 'text'|'select'|'checkbox', options: '', required: false });
+	let qForm = $state({ label: '', type: 'text' as 'text'|'select'|'checkbox'|'phone', options: '', required: false, country: '' });
 	let qAdding = $state(false);
 
 	let editingQId = $state<string | null>(null);
 	let deleteQOpen = $state(false);
 	let pendingQ = $state<Question | null>(null);
-	let editQForm = $state({ label: '', type: 'text' as 'text'|'select'|'checkbox', options: '', required: false });
+	let editQForm = $state({ label: '', type: 'text' as 'text'|'select'|'checkbox'|'phone', options: '', required: false, country: '' });
 	let qSaving = $state(false);
 
 	async function loadQuestions() {
@@ -67,8 +68,9 @@
 				type: qForm.type,
 				options: qForm.type === 'select' ? optionsArray(qForm.options) : undefined,
 				required: qForm.required,
+				default_country_code: qForm.type === 'phone' ? qForm.country.trim() : undefined,
 			});
-			qForm = { label: '', type: 'text', options: '', required: false };
+			qForm = { label: '', type: 'text', options: '', required: false, country: '' };
 			await loadQuestions();
 		} catch (e: any) {
 			toast.error(e.message || tr('eventTypeEditor.questions.error.add'));
@@ -79,7 +81,7 @@
 
 	function startEditQ(q: Question) {
 		editingQId = q.id;
-		editQForm = { label: q.label, type: q.type, options: (q.options ?? []).join('\n'), required: q.required };
+		editQForm = { label: q.label, type: q.type, options: (q.options ?? []).join('\n'), required: q.required, country: q.default_country_code ?? '' };
 	}
 
 	function cancelEditQ() { editingQId = null; }
@@ -96,6 +98,8 @@
 				type: editQForm.type,
 				options: editQForm.type === 'select' ? optionsArray(editQForm.options) : [],
 				required: editQForm.required,
+				// '' clears it; the server ignores it for any type but phone.
+				default_country_code: editQForm.type === 'phone' ? editQForm.country.trim() : '',
 			});
 			editingQId = null;
 			await loadQuestions();
@@ -167,7 +171,7 @@
 										</div>
 										<div class="space-y-1.5">
 											<Label for="eq-type-{q.id}" class="text-xs text-muted-foreground">{$t('eventTypeEditor.questions.table.type')}</Label>
-											<Select.Root type="single" value={editQForm.type} onValueChange={(v) => { if (v) editQForm.type = v as 'text'|'select'|'checkbox'; }}>
+											<Select.Root type="single" value={editQForm.type} onValueChange={(v) => { if (v) editQForm.type = v as 'text'|'select'|'checkbox'|'phone'; }}>
 												<Select.Trigger id="eq-type-{q.id}" class="w-full">
 													{QUESTION_TYPES.find((t) => t.value === editQForm.type)?.label ?? $t('common.select')}
 												</Select.Trigger>
@@ -182,6 +186,12 @@
 											<div class="col-span-2 space-y-1.5">
 												<Label for="eq-options-{q.id}" class="text-xs text-muted-foreground">{$t('eventTypeEditor.questions.options')}</Label>
 												<Textarea id="eq-options-{q.id}" bind:value={editQForm.options} rows={3} />
+											</div>
+										{:else if editQForm.type === 'phone'}
+											<div class="col-span-2 space-y-1.5">
+												<Label for="eq-country-{q.id}" class="text-xs text-muted-foreground">{$t('eventTypeEditor.questions.countryCode')}</Label>
+												<Input id="eq-country-{q.id}" bind:value={editQForm.country} placeholder="+48" class="w-28" />
+												<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.questions.countryCodeHint')}</p>
 											</div>
 										{/if}
 										<div class="col-span-2 flex items-center gap-2">
@@ -206,6 +216,8 @@
 									<div class="font-medium">{q.label}</div>
 									{#if q.type === 'select' && q.options?.length}
 										<div class="mt-0.5 text-xs text-muted-foreground">{q.options.join(', ')}</div>
+									{:else if q.type === 'phone' && q.default_country_code}
+										<div class="mt-0.5 text-xs text-muted-foreground">{q.default_country_code}</div>
 									{/if}
 								</td>
 								<td class="px-4 py-3">
@@ -258,7 +270,7 @@
 				</div>
 				<div class="space-y-1.5">
 					<Label for="q-type">{$t('eventTypeEditor.questions.table.type')}</Label>
-					<Select.Root type="single" value={qForm.type} onValueChange={(v) => { if (v) qForm.type = v as 'text'|'select'|'checkbox'; }}>
+					<Select.Root type="single" value={qForm.type} onValueChange={(v) => { if (v) qForm.type = v as 'text'|'select'|'checkbox'|'phone'; }}>
 						<Select.Trigger id="q-type" class="w-full">
 							{QUESTION_TYPES.find((t) => t.value === qForm.type)?.label ?? $t('common.select')}
 						</Select.Trigger>
@@ -273,6 +285,12 @@
 					<div class="col-span-2 space-y-1.5">
 						<Label for="q-options">{$t('eventTypeEditor.questions.options')}</Label>
 						<Textarea id="q-options" bind:value={qForm.options} rows={3} placeholder={$t('eventTypeEditor.questions.optionsPlaceholder')} />
+					</div>
+				{:else if qForm.type === 'phone'}
+					<div class="col-span-2 space-y-1.5">
+						<Label for="q-country">{$t('eventTypeEditor.questions.countryCode')}</Label>
+						<Input id="q-country" bind:value={qForm.country} placeholder="+48" class="w-28" />
+						<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.questions.countryCodeHint')}</p>
 					</div>
 				{/if}
 				<div class="col-span-2 flex items-center gap-2">

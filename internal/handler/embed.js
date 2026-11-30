@@ -643,6 +643,15 @@
           inp = el('select', {}, [el('option', { value: '', text: t(self.i18n, 'choose_option') })].concat((q.options || []).map(function (o) { return el('option', { value: o, text: o }); })));
           if (q.required) inp.required = true;
           field = el('div', { class: 'field' }, [el('label', { html: esc(q.label) + (q.required ? ' <span class="required-star">*</span>' : '') }), inp]);
+        } else if (q.type === 'phone') {
+          // A phone question (#260): a tel input like book.html's. The server normalises
+          // the answer to E.164 and refuses what it can't; the placeholder shows the
+          // default country code, so a national number reads as fine.
+          var telAttrs = { type: 'tel', inputmode: 'tel', autocomplete: 'tel', maxlength: '40' };
+          if (q.default_country_code) telAttrs.placeholder = q.default_country_code + ' …';
+          inp = el('input', telAttrs);
+          if (q.required) inp.required = true;
+          field = el('div', { class: 'field' }, [el('label', { html: esc(q.label) + (q.required ? ' <span class="required-star">*</span>' : '') }), inp]);
         } else {
           inp = el('textarea', { rows: '3' });
           if (q.required) inp.required = true;

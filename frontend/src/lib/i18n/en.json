@@ -1856,11 +1856,14 @@
 			"types": {
 				"text": "Text",
 				"checkbox": "Checkbox (yes/no)",
-				"select": "Dropdown"
+				"select": "Dropdown",
+				"phone": "Phone number"
 			},
 			"label": "Label",
 			"options": "Options (one per line)",
 			"optionsPlaceholder": "Option A\nOption B\nOption C",
+			"countryCode": "Default country code (optional)",
+			"countryCodeHint": "Added to numbers typed without one, e.g. 600 100 200 becomes +48600100200. A number starting with + or 00 keeps its own country. Without a default, attendees must include the country code. Answers are stored in international format (E.164).",
 			"labelPlaceholder": "e.g. What's the meeting about?",
 			"add": "Add question",
 			"adding": "Adding…",

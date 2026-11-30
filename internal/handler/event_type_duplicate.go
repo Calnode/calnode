@@ -29,6 +29,7 @@ type questionCopy struct {
 	options  sql.NullString // JSON array for type='select'; NULL otherwise
 	required int
 	position int
+	cc       sql.NullString // default_country_code, type='phone' only
 }
 
 // hostCopy is one host assignment, without its id.
@@ -232,14 +233,14 @@ func loadEventTypeChildren(ctx context.Context, tx *sql.Tx, srcID string) (*even
 	var c eventTypeChildren
 
 	qRows, err := tx.QueryContext(ctx, `
-		SELECT label, type, options, required, position
+		SELECT label, type, options, required, position, default_country_code
 		FROM event_type_questions WHERE event_type_id = ? ORDER BY position`, srcID)
 	if err != nil {
 		return nil, err
 	}
 	for qRows.Next() {
 		var q questionCopy
-		if err := qRows.Scan(&q.label, &q.qType, &q.options, &q.required, &q.position); err != nil {
+		if err := qRows.Scan(&q.label, &q.qType, &q.options, &q.required, &q.position, &q.cc); err != nil {
 			qRows.Close() // #nosec G104 -- already returning the scan error; nothing more actionable
 			return nil, err
 		}
@@ -321,9 +322,9 @@ func loadEventTypeChildren(ctx context.Context, tx *sql.Tx, srcID string) (*even
 func insertEventTypeChildren(ctx context.Context, tx *sql.Tx, newID string, c *eventTypeChildren) error {
 	for _, q := range c.questions {
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO event_type_questions (id, event_type_id, label, type, options, required, position)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			uid.New(), newID, q.label, q.qType, q.options, q.required, q.position); err != nil {
+			INSERT INTO event_type_questions (id, event_type_id, label, type, options, required, position, default_country_code)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			uid.New(), newID, q.label, q.qType, q.options, q.required, q.position, q.cc); err != nil {
 			return fmt.Errorf("copy question: %w", err)
 		}
 	}
