@@ -55,7 +55,7 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   opens that day. It is worked out from the free times only, walks forward month by month
   but never past `max_future_days`, and shows nothing when the availability check failed or
   was degraded, rather than implying there is none. It appears on the booking and reschedule
-  pages. The embed widget does not have it yet. Proposed in discussion #254.
+  pages and in the embed widget. Proposed in discussion #254.
 
 ### Fixed
 

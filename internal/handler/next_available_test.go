@@ -134,3 +134,41 @@ func TestManagePage_nextAvailableButtonOnlyWhenEnabled(t *testing.T) {
 		t.Error("enabled event type: reschedule page has no next-available button")
 	}
 }
+
+// The embed widget reads the setting off /public, since it has no server-rendered page.
+func TestPublicEventType_showNextAvailable(t *testing.T) {
+	h, key, _ := setupWorkspace(t)
+
+	public := func(slug, body string) bool {
+		req := authReq(http.MethodPost, "/v1/event-types", body, key)
+		rec := httptest.NewRecorder()
+		h.RequireAuth(h.CreateEventType)(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create %s: %d — %s", slug, rec.Code, rec.Body.String())
+		}
+		req = httptest.NewRequest(http.MethodGet, "/v1/event-types/"+slug+"/public", nil)
+		req.SetPathValue("slug", slug)
+		rec = httptest.NewRecorder()
+		h.PublicEventType(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("PublicEventType %s: %d", slug, rec.Code)
+		}
+		var info struct {
+			ShowNextAvailable *bool `json:"show_next_available"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil {
+			t.Fatal(err)
+		}
+		if info.ShowNextAvailable == nil {
+			t.Fatalf("%s: /public has no show_next_available", slug)
+		}
+		return *info.ShowNextAvailable
+	}
+
+	if !public("pub-next-on", `{"slug":"pub-next-on","name":"On","duration_minutes":30,"show_next_available":true}`) {
+		t.Error("enabled event type: /public says show_next_available false")
+	}
+	if public("pub-next-off", `{"slug":"pub-next-off","name":"Off","duration_minutes":30}`) {
+		t.Error("default event type: /public says show_next_available true")
+	}
+}

@@ -383,8 +383,9 @@ discussion #254.
 - **Two copies of the button.** On narrow screens the calendar step hides the right
   column, so a second copy sits above the calendar there and `booking.css` shows one
   at a time.
-- **Not in the embed widget yet.** It does not load `booking-logic.js`, so it would need
-  its own mirrored copy of the two helpers.
+- **Embed widget.** It does not load `booking-logic.js`, so `embed.js` mirrors the two
+  helpers and reads `show_next_available` off `/public`. It places its two copies by its
+  own width (the step classes), not by the viewport media query `booking.css` uses.
 
 ### Explaining an empty day, and the minimum-notice gap
 
