@@ -606,6 +606,7 @@ func TestDuplicateEventType_handlesEveryEventTypeColumn(t *testing.T) {
 		"price_cents":   true, "currency": true,
 		"invite_delivery": true,
 		"display_order":   true,
+		"redirect_url":    true, "redirect_with_booking_id": true,
 	}
 	// Deliberately not inherited, with the reason.
 	notInherited := map[string]string{

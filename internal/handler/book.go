@@ -45,6 +45,11 @@ type bookQuestion struct {
 
 type bookPageData struct {
 	PhoneChoice bool
+	// RedirectURL is where the page sends the booker once a booking is confirmed, or ""
+	// (#268). Re-validated here, not trusted from the row, and again in the browser.
+	// RedirectWithBookingID appends ?booking_id=.
+	RedirectURL           string
+	RedirectWithBookingID bool
 	// PhoneRequired is the "we'll call you" location: the same phone field, but required,
 	// because the attendee's number is the only way the host can reach them.
 	PhoneRequired    bool
@@ -353,16 +358,20 @@ func (h *Handler) PublicEventType(w http.ResponseWriter, r *http.Request) {
 		msgGreeting                                sql.NullString
 		allowPhoneCall                             bool
 		accentColor                                string
+		redirectRaw                                string
+		redirectWithID                             bool
 	)
 	err := h.db.QueryRowContext(r.Context(), `
 		SELECT et.id, et.name, COALESCE(et.description, ''),
 		       et.duration_minutes, et.location_type, COALESCE(et.location_value, ''),
 		       et.max_future_days, et.min_notice_minutes, et.routing_mode, u.name, COALESCE(u.avatar_url, ''),
-		       et.price_cents, et.currency, et.msg_greeting, et.allow_phone_call, u.booking_accent
+		       et.price_cents, et.currency, et.msg_greeting, et.allow_phone_call, u.booking_accent,
+		       COALESCE(et.redirect_url, ''), et.redirect_with_booking_id
 		FROM event_types et
 		JOIN users u ON u.id = et.user_id
 		WHERE et.slug = ? AND et.is_active = 1 AND et.is_public = 1`,
-		slug).Scan(&etID, &name, &description, &durMins, &locType, &locValue, &maxDays, &minNotice, &routingMode, &hostName, &avatarURL, &priceCents, &currency, &msgGreeting, &allowPhoneCall, &accentColor)
+		slug).Scan(&etID, &name, &description, &durMins, &locType, &locValue, &maxDays, &minNotice, &routingMode, &hostName, &avatarURL, &priceCents, &currency, &msgGreeting, &allowPhoneCall, &accentColor,
+		&redirectRaw, &redirectWithID)
 	if errors.Is(err, sql.ErrNoRows) {
 		h.writeError(w, http.StatusNotFound, "event type not found")
 		return
@@ -373,6 +382,7 @@ func (h *Handler) PublicEventType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	accentColor = accentOrDefault(accentColor)
+	redirectURL := h.servedRedirectURL(r, slug, redirectRaw)
 
 	hosts := h.displayHosts(r.Context(), etID, routingMode)
 	if len(hosts) == 0 {
@@ -442,12 +452,16 @@ func (h *Handler) PublicEventType(w http.ResponseWriter, r *http.Request) {
 		"assistant_greeting": assistantGreeting(msgGreeting, loc),
 		"price_cents":        priceCents,
 		"currency":           currency,
-		"hosts":              outHosts,
-		"business_name":      brand.BusinessName,
-		"logo_url":           abs(brand.LogoURL),
-		"banner_url":         abs(brand.BannerURL),
-		"locale":             loc.Code,
-		"i18n":               json.RawMessage(i18nJSON),
+		// Post-booking redirect (#268). The widget never navigates the host page with it:
+		// it offers a "Continue" that opens it in a new tab.
+		"redirect_url":             redirectURL,
+		"redirect_with_booking_id": redirectWithID && redirectURL != "",
+		"hosts":                    outHosts,
+		"business_name":            brand.BusinessName,
+		"logo_url":                 abs(brand.LogoURL),
+		"banner_url":               abs(brand.BannerURL),
+		"locale":                   loc.Code,
+		"i18n":                     json.RawMessage(i18nJSON),
 	})
 }
 
@@ -472,16 +486,20 @@ func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
 		msgGreeting    sql.NullString
 		allowPhoneCall bool
 		accentColor    string
+		redirectRaw    string
+		redirectWithID bool
 	)
 	err := h.db.QueryRowContext(r.Context(), `
 		SELECT et.id, et.name, COALESCE(et.description, ''),
 		       et.duration_minutes, et.location_type, COALESCE(et.location_value, ''),
 		       et.max_future_days, et.min_notice_minutes, et.routing_mode, u.name, COALESCE(u.avatar_url, ''),
-		       et.price_cents, et.currency, et.msg_greeting, et.allow_phone_call, u.booking_accent
+		       et.price_cents, et.currency, et.msg_greeting, et.allow_phone_call, u.booking_accent,
+		       COALESCE(et.redirect_url, ''), et.redirect_with_booking_id
 		FROM event_types et
 		JOIN users u ON u.id = et.user_id
 		WHERE et.slug = ? AND et.is_active = 1 AND et.is_public = 1`,
-		slug).Scan(&etID, &name, &description, &durMins, &locType, &locValue, &maxDays, &minNotice, &routingMode, &hostName, &avatarURL, &priceCents, &currency, &msgGreeting, &allowPhoneCall, &accentColor)
+		slug).Scan(&etID, &name, &description, &durMins, &locType, &locValue, &maxDays, &minNotice, &routingMode, &hostName, &avatarURL, &priceCents, &currency, &msgGreeting, &allowPhoneCall, &accentColor,
+		&redirectRaw, &redirectWithID)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "Page not found", http.StatusNotFound)
@@ -543,37 +561,40 @@ func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
 	loc := h.resolveLocaleWithFallback(r, brand.FallbackLocale)
 	i18nJSON, _ := loc.JSON()
 
+	redirectURL := h.servedRedirectURL(r, slug, redirectRaw)
 	data := bookPageData{
-		PhoneChoice:         allowPhoneCall && onlineMeetingLocation(locType),
-		PhoneRequired:       locType == phoneOutboundLocation,
-		AccentColor:         accentColor,
-		AccentForeground:    accentForeground(accentColor),
-		Slug:                slug,
-		Name:                name,
-		Description:         renderMarkdown(description),
-		DurationLabel:       durationLabel(durMins, loc),
-		HostName:            hosts[0].Name,
-		HostInitial:         hosts[0].Initial,
-		AvatarURL:           hosts[0].AvatarURL,
-		Hosts:               capHostFaces(hosts, maxHostFaces),
-		HostsMore:           hostsOverflow(hosts, maxHostFaces),
-		HostsLabel:          hostsLabel(hosts, loc),
-		SoleHostName:        soleHostName(hosts),
-		MinNoticeLabel:      noticeLabel(minNotice, loc),
-		LocationLabel:       locationLabel(locType, locValue, loc),
-		PriceLabel:          formatPrice(priceCents, currency),
-		Locale:              loc.Code,
-		T:                   loc.T,
-		I18NJSON:            template.JS(i18nJSON), // #nosec G203 -- json.Marshal output, which escapes <,>,& by default; safe for embedding in a <script> block
-		PriceCents:          priceCents,
-		Currency:            currency,
-		MaxFutureDays:       maxDays,
-		Questions:           questions,
-		BookingLogicJS:      template.JS(bookingLogicJS), // #nosec G203 -- our own bundled JS source constant, not user input
-		AssistantEnabled:    h.getLLM() != nil && locType != phoneOutboundLocation,
-		AssistantDisclosure: loc.T("assistant_disclosure"),
-		AssistantGreeting:   assistantGreeting(msgGreeting, loc),
-		CSSVersion:          bookingCSSVersion,
+		RedirectURL:           redirectURL,
+		RedirectWithBookingID: redirectWithID && redirectURL != "",
+		PhoneChoice:           allowPhoneCall && onlineMeetingLocation(locType),
+		PhoneRequired:         locType == phoneOutboundLocation,
+		AccentColor:           accentColor,
+		AccentForeground:      accentForeground(accentColor),
+		Slug:                  slug,
+		Name:                  name,
+		Description:           renderMarkdown(description),
+		DurationLabel:         durationLabel(durMins, loc),
+		HostName:              hosts[0].Name,
+		HostInitial:           hosts[0].Initial,
+		AvatarURL:             hosts[0].AvatarURL,
+		Hosts:                 capHostFaces(hosts, maxHostFaces),
+		HostsMore:             hostsOverflow(hosts, maxHostFaces),
+		HostsLabel:            hostsLabel(hosts, loc),
+		SoleHostName:          soleHostName(hosts),
+		MinNoticeLabel:        noticeLabel(minNotice, loc),
+		LocationLabel:         locationLabel(locType, locValue, loc),
+		PriceLabel:            formatPrice(priceCents, currency),
+		Locale:                loc.Code,
+		T:                     loc.T,
+		I18NJSON:              template.JS(i18nJSON), // #nosec G203 -- json.Marshal output, which escapes <,>,& by default; safe for embedding in a <script> block
+		PriceCents:            priceCents,
+		Currency:              currency,
+		MaxFutureDays:         maxDays,
+		Questions:             questions,
+		BookingLogicJS:        template.JS(bookingLogicJS), // #nosec G203 -- our own bundled JS source constant, not user input
+		AssistantEnabled:      h.getLLM() != nil && locType != phoneOutboundLocation,
+		AssistantDisclosure:   loc.T("assistant_disclosure"),
+		AssistantGreeting:     assistantGreeting(msgGreeting, loc),
+		CSSVersion:            bookingCSSVersion,
 
 		HeadHTML:         template.HTML(track.HeadHTML), // #nosec G203 -- admin-only "code injection" feature (Settings -> Tracking); intentionally raw, documented, gated by requireAdmin on the settings endpoint
 		GTMContainerID:   track.GTMContainerID,

@@ -260,6 +260,7 @@ body {
         <h3>{{call .T "booking_confirmed"}}</h3>
         <p class="when" id="confirm-time"></p>
         <p class="sub">{{call .T "confirmation_email_sent"}}</p>
+        <a id="continue-link" class="btn-primary continue-link hidden" href="">{{call .T "continue"}}</a>
         <a id="book-another" class="book-another" href="">{{call .T "book_another_time"}}</a>
       </div>
     </div>
@@ -288,6 +289,14 @@ body {
   const SOLE_HOST        = {{.SoleHostName}};
   const MIN_NOTICE_LABEL = {{.MinNoticeLabel}};
   const LOCALE   = "{{.Locale}}";
+  // Post-booking redirect (#268): "" when the event type sets none. Validated on save and
+  // on serve, and once more by BookingLogic.redirectTarget before navigating.
+  const REDIRECT_URL     = {{.RedirectURL}};
+  const REDIRECT_WITH_ID = {{.RedirectWithBookingID}};
+  // Long enough for the confirmation to register and the dataLayer/GA4 conversion pushed
+  // right after finalize() to go out; short enough not to feel like a stall. The
+  // "Continue" button is there for anyone who doesn't want to wait.
+  const REDIRECT_DELAY_MS = 1500;
   const I18N     = window.__CALNODE_I18N || {};
   function t(key) { return I18N[key] || key; } // key itself as a last-resort fallback, matching Locale.T server-side
   let TZ         = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -384,7 +393,8 @@ body {
 
   // finalize puts the page in its final, confirmed state (see `finalized`). Safe to call
   // before the calendar has rendered: renderCal reads the flag when it next runs.
-  function finalize() {
+  // bookingId feeds the redirect's optional ?booking_id=; it may be empty.
+  function finalize(bookingId) {
     finalized = true;
     const card = document.querySelector('.card');
     if (card) card.classList.add('is-final');
@@ -402,6 +412,16 @@ body {
     url.searchParams.delete('session_id');
     $('book-another').href = url.pathname + url.search;
     showView('confirm-view');
+
+    // With a redirect, the confirmation is a waypoint: show where the booker is going
+    // and go. "Book another time" is hidden then, since the page is about to leave.
+    const target = BookingLogic.redirectTarget(REDIRECT_URL, bookingId, REDIRECT_WITH_ID);
+    if (target) {
+      $('continue-link').href = target;
+      $('continue-link').classList.remove('hidden');
+      $('book-another').classList.add('hidden');
+      setTimeout(() => window.location.assign(target), REDIRECT_DELAY_MS);
+    }
   }
 
   // Returning from Stripe Checkout (success_url): the payment was captured and the booking
@@ -413,7 +433,7 @@ body {
     var _csub = document.querySelector('#confirm-view .sub');
     if (_ch3) _ch3.textContent = t('payment_received');
     if (_csub) _csub.textContent = t('payment_confirmed_sub');
-    finalize();
+    finalize(params.get('booking_id') || '');
     // Fire the conversion event for paid bookings too (the form-submit path redirected to
     // Stripe before it could). transaction_id lets GA4/GTM dedupe on refresh.
     if (window.__CALNODE_DL && typeof calnodePush === 'function') {
@@ -816,7 +836,7 @@ body {
       const attendeeName = form.name.value.trim();
       const attendeeEmail = form.email.value.trim();
       const attendeePhone = form.elements.phone?.value.trim() || "";
-      finalize();
+      finalize((booked && booked.id) || '');
       renderCal();
 
       if (window.__CALNODE_DL && typeof calnodePush === 'function') {

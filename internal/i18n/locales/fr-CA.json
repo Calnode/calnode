@@ -21,6 +21,7 @@
   "booking_confirmed": "Réservation confirmée",
   "confirmation_email_sent": "Un courriel de confirmation vous a été envoyé.",
   "book_another_time": "Réserver un autre créneau",
+  "continue": "Continuer",
   "required_fields_error": "Veuillez remplir tous les champs obligatoires.",
   "slot_taken_error": "Ce créneau vient d'être réservé. Veuillez en choisir un autre.",
   "booking_failed_error": "La réservation a échoué. Veuillez réessayer.",

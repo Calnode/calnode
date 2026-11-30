@@ -51,6 +51,17 @@
   // t: pure lookup, not a method — mirrors internal/i18n.Locale.T (falls back to the
   // key itself if the string table hasn't loaded yet or the key is missing).
   function t(i18n, key) { return (i18n && i18n[key]) || key; }
+  // redirectTarget: the post-booking redirect, re-checked before use, or '' (#268).
+  // Mirrors BookingLogic.redirectTarget in internal/handler/assets/booking-logic.js; this
+  // widget does NOT load that module, so the two must be kept in step.
+  function redirectTarget(raw, bookingId, withId) {
+    if (typeof raw !== 'string' || raw === '' || /[\u0000-\u0020\u007f]/.test(raw)) return '';
+    var u;
+    try { u = new URL(raw); } catch (e) { return ''; }
+    if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return '';
+    if (withId && bookingId) u.searchParams.set('booking_id', String(bookingId));
+    return u.href;
+  }
   // fmt: argument substitution for the translated strings that carry one — %s in order,
   // plus the indexed %[n]s a translation may use to reorder. Mirrors BookingLogic.fmt in
   // internal/handler/assets/booking-logic.js; this widget does NOT load that module (see
@@ -696,6 +707,7 @@
           // Paid event types: the server returns a Stripe Checkout URL. Send the visitor
           // there (top window, so it isn't trapped in the host page's frame).
           if (res.data && res.data.checkout_url) { (window.top || window).location.href = res.data.checkout_url; return; }
+          self.state.bookingId = (res.data && res.data.id) || '';
           self.state.view = 'confirm'; self.render();
           self.dispatchEvent(new CustomEvent('calnode:booked', { bubbles: true, composed: true, detail: res.data }));
         }).catch(function (err) {
@@ -713,19 +725,27 @@
       var self = this;
       var again = el('button', { class: 'book-another', type: 'button', text: t(this.i18n, 'book_another_time') });
       again.addEventListener('click', function () { self.bookAnother(); });
+      // A configured redirect is offered, never followed: navigating would take the
+      // customer's own site away. "Continue" opens it in a new tab instead (#268).
+      var info = this.info || {};
+      var target = redirectTarget(info.redirect_url, this.state.bookingId, info.redirect_with_booking_id);
+      var cont = null;
+      if (target) {
+        cont = el('button', { class: 'btn-primary continue-link', type: 'button', text: t(this.i18n, 'continue') });
+        cont.addEventListener('click', function () { window.open(target, '_blank', 'noopener'); });
+      }
       return el('div', {}, [
         el('div', { class: 'confirm-icon', html: SVG_CHECK }),
         el('div', { class: 'confirm-view' }, [
           el('h3', { text: t(this.i18n, 'booking_confirmed') }),
           el('p', { class: 'when', text: shortDay(slot.start, this.locale) + ' · ' + timeLabel(slot.start, this.locale) }),
           el('p', { class: 'sub', text: t(this.i18n, 'confirmation_email_sent') }),
-          again,
-        ]),
+        ].concat(cont ? [cont] : [], [again])),
       ]);
     }
 
     bookAnother() {
-      this.state.day = null; this.state.slot = null; this.state.view = 'pick';
+      this.state.day = null; this.state.slot = null; this.state.bookingId = ''; this.state.view = 'pick';
       var self = this;
       this.loadMonth().then(function () { self.render(); });
     }

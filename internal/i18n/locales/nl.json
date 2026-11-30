@@ -21,6 +21,7 @@
   "booking_confirmed": "Boeking bevestigd",
   "confirmation_email_sent": "We hebben je een bevestigingsmail gestuurd.",
   "book_another_time": "Nog een tijd boeken",
+  "continue": "Doorgaan",
   "required_fields_error": "Vul alle verplichte velden in.",
   "slot_taken_error": "Deze tijd is net geboekt. Kies een andere.",
   "booking_failed_error": "Boeken is mislukt. Probeer het opnieuw.",

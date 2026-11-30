@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/calnode/calnode/internal/payments"
@@ -26,7 +27,10 @@ func (h *Handler) startBookingCheckout(ctx context.Context, provider payments.Pr
 		ProductName:   productName,
 		CustomerEmail: email,
 		// Stripe substitutes {CHECKOUT_SESSION_ID}; the page shows a "payment received" banner.
-		SuccessURL: base + "/book/" + slug + "?paid=1&session_id={CHECKOUT_SESSION_ID}",
+		// booking_id lets the page hand the booking to an event type's post-booking
+		// redirect (redirect_with_booking_id, #268), which it otherwise cannot know on
+		// the return leg.
+		SuccessURL: base + "/book/" + slug + "?paid=1&booking_id=" + url.QueryEscape(bookingID) + "&session_id={CHECKOUT_SESSION_ID}",
 		CancelURL:  base + "/book/" + slug,
 		ExpiresAt:  time.Now().Add(checkoutHoldWindow),
 		Metadata:   map[string]string{"booking_id": bookingID},

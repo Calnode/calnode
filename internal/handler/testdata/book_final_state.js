@@ -6,6 +6,11 @@
 // Usage: node book_final_state.js <page-script.js> <booking-logic.js> <scenario>
 //   scenario "submit": book a slot through the form, then try again.
 //   scenario "paid":   land on ?paid=1 (return from Stripe Checkout), then try to book.
+// With a post-booking redirect rendered into the page (#268):
+//   "redirect":         book through the form; the page navigates to the URL + booking_id.
+//   "redirect-paid":    the Stripe return; booking_id comes from the return URL.
+//   "redirect-refused": the page was rendered with a URL the browser-side check refuses
+//                       (http://); it must stay on its own confirmation.
 'use strict';
 const fs = require('fs');
 const vm = require('vm');
@@ -16,7 +21,7 @@ const pageJS = fs.readFileSync(pagePath, 'utf8');
 const BookingLogic = require(logicPath);
 
 // ── Fake DOM: just enough surface for the page script ──────────────────────────
-const HIDDEN_AT_LOAD = new Set(['slots-view', 'form-view', 'confirm-view', 'notice-hint']);
+const HIDDEN_AT_LOAD = new Set(['slots-view', 'form-view', 'confirm-view', 'notice-hint', 'continue-link']);
 
 function makeEl(id) {
   const listeners = {};
@@ -84,15 +89,20 @@ async function fetch(url, opts) {
   };
 }
 
-const search = scenario === 'paid' ? '?paid=1&session_id=cs_test&lang=pl' : '';
+const paidReturn = scenario === 'paid' || scenario === 'redirect-paid';
+const search = paidReturn ? '?paid=1&booking_id=b9&session_id=cs_test&lang=pl' : '';
+const assigned = [];
+const timers = [];
 const window = {
-  location: { href: 'https://cal.example/book/intro' + search, search },
+  location: { href: 'https://cal.example/book/intro' + search, search, assign: u => assigned.push(u) },
   innerWidth: 1200,
   addEventListener: () => {},
   __CALNODE_I18N: {},
 };
 
-const ctx = vm.createContext({ document, window, fetch, BookingLogic, console, URL, URLSearchParams });
+// Timers are recorded, not run, so the test can check the delay and then fire them.
+const setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+const ctx = vm.createContext({ document, window, fetch, BookingLogic, console, URL, URLSearchParams, setTimeout });
 vm.runInContext(pageJS, ctx);
 
 const tick = () => new Promise(r => setImmediate(r));
@@ -124,14 +134,51 @@ async function assertFinal(label) {
   const again = submit(); await tick(); releasePosts(); await again; await tick();
   assert.equal(posts.length, before, `${label}: a second submit after confirmation must send nothing`);
 
+  if (scenario.startsWith('redirect')) return;
   const href = $('book-another').href;
   assert.ok(href.startsWith('/book/intro'), `${label}: "Book another time" should reload the page, got ${href}`);
   assert.ok(!/paid|session_id/.test(href), `${label}: "Book another time" must drop the Stripe return params, got ${href}`);
 }
 
+async function bookThroughForm() {
+  await clickDay(); await tick();
+  await clickSlot(); await tick();
+  form.name.value = 'Ana'; form.email.value = 'ana@example.com';
+  const p = submit(); await tick(); releasePosts(); await p; await tick();
+}
+
+// After the delay the page navigates to want (or nowhere when want is '').
+function assertRedirect(want) {
+  const navs = timers.filter(x => x.ms >= 1000);
+  if (!want) {
+    assert.equal(navs.length, 0, 'no navigation may be scheduled');
+    assert.ok($('continue-link').classList.contains('hidden'), 'Continue must stay hidden without a redirect');
+    assert.ok(!$('book-another').classList.contains('hidden'), '"Book another time" stays without a redirect');
+    return;
+  }
+  assert.equal($('continue-link').href, want, 'Continue should point at the redirect');
+  assert.ok(!$('continue-link').classList.contains('hidden'), 'Continue should be shown');
+  assert.ok($('book-another').classList.contains('hidden'), '"Book another time" is hidden while leaving');
+  assert.equal(navs.length, 1, 'exactly one navigation should be scheduled');
+  assert.equal(assigned.length, 0, 'navigation waits for the delay');
+  navs[0].fn();
+  assert.deepEqual(assigned, [want]);
+}
+
 (async () => {
   await tick();
-  if (scenario === 'paid') {
+  if (scenario === 'redirect') {
+    await bookThroughForm();
+    await assertFinal('redirect');
+    assertRedirect('https://thanks.example/done?src=cal&booking_id=b1');
+  } else if (scenario === 'redirect-paid') {
+    await assertFinal('redirect paid return');
+    assertRedirect('https://thanks.example/done?src=cal&booking_id=b9');
+  } else if (scenario === 'redirect-refused') {
+    await bookThroughForm();
+    await assertFinal('refused redirect');
+    assertRedirect('');
+  } else if (scenario === 'paid') {
     await assertFinal('paid return');
     assert.equal(posts.length, 0);
     assert.ok($('book-another').href.includes('lang=pl'), 'other query params (lang) should survive');

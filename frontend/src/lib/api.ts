@@ -39,6 +39,12 @@ export type EventType = {
 	 *  them. Off by default: the slots endpoint is public, so this makes the host's
 	 *  booked hours visible to anyone with the link. */
 	show_taken_slots: boolean;
+	/** Where the booking page sends the booker after a confirmed booking (absolute https,
+	 *  no credentials). Absent/null = no redirect. The embed widget only offers it as a
+	 *  "Continue" button that opens a new tab. */
+	redirect_url?: string | null;
+	/** Append ?booking_id=<id> to redirect_url. */
+	redirect_with_booking_id: boolean;
 	/** Who sends the booker's calendar invite. 'calendar': each host's connected calendar,
 	 *  from the host's own address. 'calnode': Calnode's own invite, from the email sender
 	 *  in Settings → Email, so no host's personal address reaches the booker. 'none': no

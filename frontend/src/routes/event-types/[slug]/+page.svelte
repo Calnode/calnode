@@ -88,6 +88,7 @@
 		display_order: 0,
 		name: '', slug: '', description: '', duration_minutes: 30, slot_interval_minutes: 30,
 		is_active: true, is_public: true, show_taken_slots: false,
+		redirect_url: '', redirect_with_booking_id: false,
 		invite_delivery: 'calendar' as EventType['invite_delivery'],
 		location_type: 'link', location_value: '',
 		buffer_before_minutes: 0, buffer_after_minutes: 0,
@@ -336,6 +337,8 @@
 				is_active: et.is_active,
 				is_public: et.is_public,
 				show_taken_slots: et.show_taken_slots ?? false,
+				redirect_url: et.redirect_url ?? '',
+				redirect_with_booking_id: et.redirect_with_booking_id ?? false,
 				invite_delivery: et.invite_delivery ?? 'calendar',
 				location_type: et.location_type,
 				location_value: et.location_value ?? '',
@@ -397,6 +400,9 @@
 				is_active: form.is_active,
 				is_public: form.is_public,
 				show_taken_slots: form.show_taken_slots,
+				// '' clears it server-side (null would mean "leave unchanged").
+				redirect_url: form.redirect_url.trim(),
+				redirect_with_booking_id: form.redirect_with_booking_id,
 				invite_delivery: form.invite_delivery,
 				allow_phone_call: allowPhoneCall,
 				location_type: form.location_type,
@@ -703,6 +709,16 @@
 					</span>
 				{/if}
 			</p>
+		</div>
+
+		<div class="mt-4 space-y-1.5">
+			<Label for="redirect-url">{$t('eventTypeEditor.general.redirectUrl')}</Label>
+			<Input id="redirect-url" type="url" inputmode="url" placeholder="https://example.com/thank-you" bind:value={form.redirect_url} />
+			<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.general.redirectUrlHint')}</p>
+			<div class="flex items-center gap-2 pt-1">
+				<Checkbox id="redirect-with-id" bind:checked={form.redirect_with_booking_id} disabled={!form.redirect_url.trim()} />
+				<Label for="redirect-with-id" class="cursor-pointer font-normal">{$t('eventTypeEditor.general.redirectWithBookingId')}</Label>
+			</div>
 		</div>
 
 		{#if isOnlineMeeting(form.location_type)}

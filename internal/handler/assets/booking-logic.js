@@ -138,7 +138,23 @@
   // consolidated onto it. If these are ever unified, the shared version must take the
   // locale's list_separator/list_conjunction, not hardcode punctuation.
 
+  // redirectTarget is where to send the booker after a confirmed booking, or '' (#268):
+  // the event type's redirect_url, checked once more right before navigating even though
+  // the server already validated it on save and on serve, then ?booking_id= appended when
+  // the event type asks for it. Absolute https with a host and no credentials, exactly as
+  // the server's validRedirectURL; anything else yields '' and the page simply stays on
+  // its own confirmation. MIRRORED in embed.js (which does not load this module).
+  function redirectTarget(raw, bookingId, withId) {
+    if (typeof raw !== 'string' || raw === '' || /[\u0000-\u0020\u007f]/.test(raw)) return '';
+    var u;
+    try { u = new URL(raw); } catch (e) { return ''; }
+    if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return '';
+    if (withId && bookingId) u.searchParams.set('booking_id', String(bookingId));
+    return u.href;
+  }
+
   return {
+    redirectTarget: redirectTarget,
     dateKeyFromISO: dateKeyFromISO,
     ymd: ymd,
     groupSlotsByDay: groupSlotsByDay,

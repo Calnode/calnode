@@ -32,6 +32,13 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Redirect after booking.** An event type can send the booker to a page of your own once
+  a booking is confirmed (Event type → General, `redirect_url`), typically a thank-you page
+  where site analytics count the conversion, optionally with `?booking_id=` appended. The
+  booking page shows a "Continue" button and moves on after a moment, also after paying
+  through Stripe. The embedded widget never leaves the host site: it offers "Continue" in a
+  new tab instead. Only absolute `https://` URLs without credentials are accepted, checked
+  when saved, when served and again in the browser. Migration `00077` adds the columns.
 - **Delete a booking for an erasure request.** Owners and admins can now permanently remove a
   booking from the Bookings list (trash icon, confirmation dialog; `DELETE /v1/bookings/{id}`).
   It removes the booking with its attendees, answers, manage links and host assignments, plus the
