@@ -106,6 +106,9 @@ const submit = () => $('booking-form').fire('submit', { preventDefault() {}, tar
 async function assertFinal(label) {
   assert.ok(visible('confirm-view'), `${label}: the confirmation should be showing`);
   assert.ok(card.classList.contains('is-final'), `${label}: the card should be marked final`);
+  // On a narrow viewport only one step shows; the confirmation is in the right pane.
+  assert.ok(card.classList.contains('m-right') && !card.classList.contains('m-cal'),
+    `${label}: the mobile step must be the right pane, where the confirmation is`);
   assert.ok($('submit-btn').disabled, `${label}: the submit button must stay disabled`);
   assert.ok($('tz-select').disabled && $('prev-btn').disabled && $('next-btn').disabled,
     `${label}: timezone and month navigation must be disabled`);

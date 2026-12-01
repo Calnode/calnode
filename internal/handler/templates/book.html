@@ -439,7 +439,9 @@ body {
     cardEl.classList.toggle('m-cal', s === 'cal');
     cardEl.classList.toggle('m-right', s === 'right');
   }
-  setStep('cal');
+  // A page that is already final (the Stripe return) opens on the right pane, where the
+  // confirmation lives; the calendar step would hide it on a narrow viewport.
+  setStep(finalized ? 'right' : 'cal');
 
   // ── Description clamp + "Show more" ─────────────────────────────────────────
   // Clamp to 2 lines only in constrained layouts (where the 3 columns can't fit);
