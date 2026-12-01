@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -347,4 +348,23 @@ func TestListBookings_updatedSinceFeed(t *testing.T) {
 	if len(seen) != 3 || seen["b-gone"] != "cancelled" {
 		t.Errorf("walked %v; want b-ok, b-gone (cancelled) and b-past once each", seen)
 	}
+}
+
+// A client that seeds its cursor from a zero time value sends 0001-01-01T00:00:00Z. That
+// must still be the feed (cancelled included, after_id accepted), not the plain listing.
+func TestListBookings_updatedSinceZeroInstantIsStillAFeed(t *testing.T) {
+	h, database, key, ownerID := setupWorkspaceWithDB(t)
+	_, etID := seedEventTypeHTTP(t, h, key)
+	seedBooking(t, database, "b-ok", etID, ownerID, "2027-07-01T10:00:00Z", "2027-07-01T10:30:00Z", "confirmed")
+	seedBooking(t, database, "b-gone", etID, ownerID, "2027-07-02T10:00:00Z", "2027-07-02T10:30:00Z", "cancelled")
+	time.Sleep(1100 * time.Millisecond)
+
+	zero := url.QueryEscape(time.Time{}.Format(time.RFC3339))
+	all := listBookings(t, h, key, "?updated_since="+zero)
+	if all.Total != 2 || !slices.Contains(listIDs(all), "b-gone") {
+		t.Fatalf("zero instant: %v (total %d); want both bookings, the cancelled one included", listIDs(all), all.Total)
+	}
+	// after_id needs updated_since; with the zero instant it must be accepted, not
+	// refused as if updated_since were missing (listBookings fails on a non-200).
+	listBookings(t, h, key, "?updated_since="+zero+"&after_id=b-gone")
 }

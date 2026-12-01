@@ -1594,6 +1594,14 @@ func (h *Handler) parseBookingListFilter(ctx context.Context, q url.Values, user
 		if f.Order == "desc" {
 			return f, fmt.Errorf("updated_since lists oldest change first; order=desc is not supported with it")
 		}
+		// The zero instant (0001-01-01T00:00:00Z, what a client's zero time value formats
+		// as) is a natural "from the beginning" cursor, but a zero UpdatedSince means "no
+		// feed" to booking.ListFilter. Anything before the Unix epoch is clamped to it: no
+		// row can have changed earlier, so the result is the same, and the request stays a
+		// feed with cancelled bookings included.
+		if epoch := time.Unix(0, 0).UTC(); t.Before(epoch) {
+			t = epoch
+		}
 		f.UpdatedSince = t
 	}
 	if v := q.Get("after_id"); v != "" {
