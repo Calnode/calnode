@@ -155,7 +155,8 @@
   "err_booking_limit": "Ya tienes el número máximo de reservas próximas para este evento. Cancela una reserva existente o espera a que pase alguna antes de volver a reservar.",
   "err_email_throttled": "Demasiadas reservas desde esta dirección de correo recientemente. Inténtalo de nuevo más tarde.",
   "err_required_field": "falta el campo obligatorio %q",
-  "err_invalid_phone": "número de teléfono no válido en %q: introdúcelo con el prefijo del país, p. ej. +34 600 100 200",
+  "err_invalid_phone": "número de teléfono no válido en %q: revisa el número y omite la extensión",
+  "err_phone_country_code": "número de teléfono no válido en %q: introdúcelo con el prefijo del país, p. ej. +34 600 100 200",
   "err_required_checkbox": "Debes marcar %q",
   "err_invalid_option": "opción no válida para %[1]q: %[2]q no es una opción permitida",
 

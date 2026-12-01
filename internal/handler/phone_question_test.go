@@ -126,6 +126,10 @@ func TestPhoneQuestion_answerIsNormalised(t *testing.T) {
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Your phone") {
 			t.Errorf("sent %q: %d — %s; want 400 naming the question", bad, rec.Code, rec.Body.String())
 		}
+		// The question has a default code, so asking for one would not help.
+		if strings.Contains(rec.Body.String(), "country code") {
+			t.Errorf("sent %q: %s; the country code is already applied, the message must not ask for it", bad, rec.Body.String())
+		}
 	}
 	if rec := bookWithAnswer(t, h, slug, "2027-07-05T10:00:00Z", "blank@example.com", answer("  ")); rec.Code != http.StatusBadRequest {
 		t.Errorf("a required phone question left blank should be 400, got %d", rec.Code)
@@ -143,8 +147,9 @@ func TestPhoneQuestion_noDefaultCountryNeedsPrefix(t *testing.T) {
 	json.Unmarshal(rec.Body.Bytes(), &q) //nolint:errcheck
 
 	if rec := bookWithAnswer(t, h, slug, "2027-05-03T10:00:00Z", "a@example.com",
-		fmt.Sprintf(`[{"question_id":%q,"value":"600 100 200"}]`, q.ID)); rec.Code != http.StatusBadRequest {
-		t.Errorf("national number without a default: %d; want 400", rec.Code)
+		fmt.Sprintf(`[{"question_id":%q,"value":"600 100 200"}]`, q.ID)); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "country code") {
+		t.Errorf("national number without a default: %d — %s; want 400 asking for the country code", rec.Code, rec.Body.String())
 	}
 	if rec := bookWithAnswer(t, h, slug, "2027-05-03T11:00:00Z", "b@example.com",
 		fmt.Sprintf(`[{"question_id":%q,"value":"+48 600 100 200"}]`, q.ID)); rec.Code != http.StatusCreated {

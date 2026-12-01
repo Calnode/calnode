@@ -33,13 +33,25 @@ func normalizeCountryCode(raw string) (code string, ok bool) {
 // 0 after the country code (the Italian numbering plan: +39 06 ..., shared by San Marino
 // and Vatican City). Everywhere else a leading 0 written nationally is the trunk prefix
 // and is dropped: 020 7946 0958 with +44 is +442079460958.
+// trunkZeroInParens is a "(0)" written after an international prefix, as in
+// +44 (0)20 ... or 0044 ( 0 )20 ...: the national trunk prefix, not part of the number.
+var trunkZeroInParens = regexp.MustCompile(`\(\s*0\s*\)`)
+
+// hasInternationalPrefix reports whether a typed number starts with + or 00, i.e.
+// carries its own country code.
+func hasInternationalPrefix(v string) bool {
+	v = strings.TrimSpace(v)
+	return strings.HasPrefix(v, "+") || strings.HasPrefix(v, "00")
+}
+
 var trunkZeroIsPartOfNumber = map[string]bool{"39": true, "378": true, "379": true}
 
 // normalizePhoneAnswer turns what an attendee typed into E.164, or reports that it can't.
 //
 //   - It must pass validPhone, the same lenient check the phone location uses.
 //   - An explicit international prefix (+ or 00) wins: +44 is never rewritten to the
-//     default country. "(0)" written after it, as in +44 (0)20 ..., is dropped.
+//     default country. "(0)" written after it, as in +44 (0)20 ... or 0044 (0)20 ...,
+//     is dropped, whatever the spacing inside the brackets.
 //   - Without one, defaultCC is prepended, after dropping a national trunk 0 (see
 //     trunkZeroIsPartOfNumber). Without a defaultCC there is nothing to normalise
 //     against, so the number is refused.
@@ -55,8 +67,8 @@ func normalizePhoneAnswer(raw, defaultCC string) (string, bool) {
 		return "", false
 	}
 	international := strings.HasPrefix(v, "+")
-	if international {
-		v = strings.ReplaceAll(strings.ReplaceAll(v, "(0)", ""), "( 0 )", "")
+	if hasInternationalPrefix(v) {
+		v = trunkZeroInParens.ReplaceAllString(v, "")
 	}
 	var b strings.Builder
 	for _, r := range v {

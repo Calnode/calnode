@@ -13,6 +13,9 @@ func TestNormalizePhoneAnswer(t *testing.T) {
 		{"0044 20 7946 0958", "+48", "+442079460958"},
 		// "(0)" after the country code is the national trunk prefix, not part of it.
 		{"+44 (0)20 7946 0958", "", "+442079460958"},
+		{"0044 (0)20 7946 0958", "+48", "+442079460958"},
+		{"+44 ( 0)20 7946 0958", "", "+442079460958"},
+		{"+44( 0 )20 7946 0958", "", "+442079460958"},
 		// A national trunk 0 is dropped before the default country code...
 		{"020 7946 0958", "+44", "+442079460958"},
 		// ...except where it belongs to the number (Italian numbering plan).

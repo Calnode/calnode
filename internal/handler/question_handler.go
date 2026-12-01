@@ -610,7 +610,14 @@ func (h *Handler) validateAnswersCore(ctx context.Context, eventTypeID string, r
 			}
 			e164, ok := normalizePhoneAnswer(raw, q.cc)
 			if !ok {
-				return nil, &answerError{loc.Tf("err_invalid_phone", q.label)}
+				// Asking for the country code helps only when it is what's missing: a
+				// national number on a question without a default. Otherwise the code is
+				// there (typed or applied) and the number itself is the problem.
+				key := "err_invalid_phone"
+				if q.cc == "" && !hasInternationalPrefix(raw) {
+					key = "err_phone_country_code"
+				}
+				return nil, &answerError{loc.Tf(key, q.label)}
 			}
 			rawValue := raw
 			if rawValue == e164 {
