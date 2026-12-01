@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -59,6 +60,42 @@ func mcpCallerScope(ctx context.Context) (userID string, fullAccess bool) {
 		return c.UserID, c.IsAdmin
 	}
 	return "", true
+}
+
+// Refusals for skip_availability (#270). MCP has no status codes, so each is a tool
+// error whose text says outright that nothing was written: a silently ignored flag
+// would create the booking and look as if the override had worked.
+var (
+	errAvailabilityOverrideForbidden  = errors.New("skip_availability is restricted to workspace owners and admins; nothing was booked or changed")
+	errAvailabilityOverrideNoIdentity = errors.New("skip_availability needs an authenticated owner or admin (it records who used it); nothing was booked or changed")
+)
+
+// mcpAvailabilityOverride decides whether this call may skip the availability checks,
+// and names who is doing it. It returns the acting user's id when skipAvailability is
+// set and the caller is an owner or admin, "" when the flag is not set, and an error
+// otherwise. The tools call it before loading anything, so a refusal reads the same
+// whether or not the target exists.
+//
+// The role comes only from the caller MCPCallerMiddleware bound from the database; no
+// tool argument can assert it. The returned id is the one value that both switches the
+// checks off and is written to bookings.availability_override_by, so the override
+// cannot take effect without being recorded.
+//
+// Unlike mcpCallerScope, no bound caller (the stdio transport) is refused here rather
+// than treated as full access: there is no user id to record, and an override that
+// names nobody is what the column exists to prevent.
+func mcpAvailabilityOverride(ctx context.Context, skipAvailability bool) (overrideBy string, err error) {
+	if !skipAvailability {
+		return "", nil
+	}
+	c, ok := mcpCallerFromContext(ctx)
+	if !ok || c.UserID == "" {
+		return "", errAvailabilityOverrideNoIdentity
+	}
+	if !c.IsAdmin {
+		return "", errAvailabilityOverrideForbidden
+	}
+	return c.UserID, nil
 }
 
 // userHostsBooking reports whether userID is a host on the booking — the primary host

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -322,7 +323,26 @@ var bookingNow = func() time.Time { return time.Now() }
 // free/busy fetch, so it stays cheap on the hot path (no external API calls).
 // routingMode/candidates/required must be exactly what will be passed to
 // booking.CreateParams — see resolveBookingHostPool.
-func (h *Handler) validateBookingTime(ctx context.Context, et *bookableEventType, routingMode string, candidates, required []string, startAt, endAt time.Time) error {
+//
+// skipAvailability (#270) is the owner/admin availability override, and this is the
+// single place it takes effect, so there is no second code path to keep in step. The
+// rules are always evaluated. When the time fails them and skipAvailability is set, the
+// refusal is waived and overridden reports true; when the time passes them anyway,
+// overridden is false even with the flag, so a booking in a normally bookable slot is
+// never recorded as an override. Only the MCP tools ever pass true, after
+// mcpAvailabilityOverride has authorised the caller. The overlap check in
+// booking.Service is not part of this function and is never skipped.
+func (h *Handler) validateBookingTime(ctx context.Context, et *bookableEventType, routingMode string, candidates, required []string, startAt, endAt time.Time, skipAvailability bool) (overridden bool, err error) {
+	err = h.checkBookingTime(ctx, et, routingMode, candidates, required, startAt, endAt)
+	if skipAvailability && errors.Is(err, errSlotUnavailable) {
+		return true, nil
+	}
+	return false, err
+}
+
+// checkBookingTime is validateBookingTime's rule set: errSlotUnavailable when the time
+// fails minimum notice, the booking window or the hosts' hours, nil when it passes.
+func (h *Handler) checkBookingTime(ctx context.Context, et *bookableEventType, routingMode string, candidates, required []string, startAt, endAt time.Time) error {
 	now := bookingNow().UTC()
 	if startAt.Before(now.Add(time.Duration(et.MinNoticeMinutes) * time.Minute)) {
 		return errSlotUnavailable
@@ -416,7 +436,8 @@ func (h *Handler) validateRescheduleTime(ctx context.Context, bookingID, eventTy
 	// routingMode "fixed" (i.e. not "round_robin") makes validateBookingTime require EVERY
 	// one of hostIDs to be available — there's no pool to pick from on a reschedule, every
 	// assigned host keeps their seat.
-	return h.validateBookingTime(ctx, &et, "fixed", hostIDs, nil, newStart, newEnd)
+	_, err = h.validateBookingTime(ctx, &et, "fixed", hostIDs, nil, newStart, newEnd, false)
+	return err
 }
 
 // filterAvailableHosts narrows a candidate pool to the hosts actually free
@@ -570,7 +591,14 @@ func (h *Handler) loadBookableEventType(ctx context.Context, slug string) (*book
 // no parallel code path. Errors are raw (errEventTypeNotFound, *answerError,
 // booking.ErrDoubleBooked, booking.ErrBookingLimitReached, errNoHostAvailable) for callers to
 // map to their own protocol.
-func (h *Handler) createBookingForSlug(ctx context.Context, slug string, startAt time.Time, organizer booking.Attendee, rawAnswers []booking.Answer) (*booking.Booking, error) {
+//
+// overrideBy is the availability override (#270): the id of the owner or admin who may
+// book outside normal availability, or "" for none, which is what the assistant always
+// passes. The flag and the actor are deliberately one value, so the rules cannot be
+// waived without the same id reaching the INSERT. It is recorded only when it was
+// needed: for a time that is normally bookable the booking takes the ordinary path and
+// the column stays NULL.
+func (h *Handler) createBookingForSlug(ctx context.Context, slug string, startAt time.Time, organizer booking.Attendee, rawAnswers []booking.Answer, overrideBy string) (*booking.Booking, error) {
 	// Both callers take the address from something they do not control — an LLM's
 	// extraction from booker chat, or an MCP client's tool arguments — so it is checked
 	// here, once, rather than in each of them. (The REST handler does not come through
@@ -612,36 +640,81 @@ func (h *Handler) createBookingForSlug(ctx context.Context, slug string, startAt
 	if len(candidates) == 0 {
 		return nil, errNoHostAvailable
 	}
-	if err := h.validateBookingTime(ctx, et, et.RoutingMode, candidates, required, startAt.UTC(), endAt); err != nil {
-		return nil, err
-	}
-	if candidates, err = h.filterAvailableHosts(ctx, et, candidates, startAt.UTC(), endAt); err != nil {
-		return nil, err
-	}
-	candidates, optional, err = h.calendarFreeHosts(ctx, et, candidates, required, optional, startAt.UTC(), endAt)
-	if err != nil {
-		if !errors.Is(err, errSlotUnavailable) {
-			h.logger.ErrorContext(ctx, "booking calendar check failed", "error", err)
+	// attempt runs the calendar busy check and the transactional create for one host
+	// pool. recordedBy is what goes into availability_override_by ("" for none).
+	attempt := func(pool []string, recordedBy string) (*booking.Booking, error) {
+		pool, opt, err := h.calendarFreeHosts(ctx, et, pool, required, optional, startAt.UTC(), endAt)
+		if err != nil {
+			if !errors.Is(err, errSlotUnavailable) {
+				h.logger.ErrorContext(ctx, "booking calendar check failed", "error", err)
+			}
+			return nil, err
 		}
+		return h.bookingSvc.Create(ctx, booking.CreateParams{
+			EventTypeID:         et.ID,
+			HostIDs:             pool,
+			RoutingMode:         et.RoutingMode,
+			RRStrategy:          et.RRStrategy,
+			RequiredHosts:       required,
+			OptionalHosts:       opt,
+			StartAt:             startAt.UTC(),
+			EndAt:               endAt,
+			LocationValue:       locValue,
+			LocationType:        et.LocationType,
+			Organizer:           organizer,
+			Answers:             answers,
+			MaxActivePerInvitee: et.MaxActiveBookings,
+			MaxBookingsPerHour:  maxBookingsPerEmailPerHour,
+			InviteDelivery:      et.InviteDelivery,
+
+			AvailabilityOverrideBy: recordedBy,
+		})
+	}
+
+	overridden, err := h.validateBookingTime(ctx, et, et.RoutingMode, candidates, required, startAt.UTC(), endAt, overrideBy != "")
+	if err != nil {
 		return nil, err
 	}
-	b, err := h.bookingSvc.Create(ctx, booking.CreateParams{
-		EventTypeID:         et.ID,
-		HostIDs:             candidates,
-		RoutingMode:         et.RoutingMode,
-		RRStrategy:          et.RRStrategy,
-		RequiredHosts:       required,
-		OptionalHosts:       optional,
-		StartAt:             startAt.UTC(),
-		EndAt:               endAt,
-		LocationValue:       locValue,
-		LocationType:        et.LocationType,
-		Organizer:           organizer,
-		Answers:             answers,
-		MaxActivePerInvitee: et.MaxActiveBookings,
-		MaxBookingsPerHour:  maxBookingsPerEmailPerHour,
-		InviteDelivery:      et.InviteDelivery,
-	})
+	var b *booking.Booking
+	if overridden {
+		// A refusal was waived, so filterAvailableHosts is skipped as well: it re-checks
+		// the same availability windows per host and would end every override booking
+		// with errSlotUnavailable. For round robin the rotation picks among all
+		// candidates free of conflicts. The calendar busy check and the overlap check in
+		// booking.Service.Create still run (both inside attempt).
+		b, err = attempt(candidates, overrideBy)
+	} else {
+		// The time is normally bookable (or no override was asked for): the ordinary host
+		// filter applies and nothing is recorded.
+		available, ferr := h.filterAvailableHosts(ctx, et, candidates, startAt.UTC(), endAt)
+		if ferr != nil {
+			return nil, ferr
+		}
+		b, err = attempt(available, "")
+		// Round robin only: the slot "exists" as soon as ONE rotation host is within
+		// hours, so the rules above can pass while every such host turns out to be
+		// taken. A rotation host outside their hours is then the only one left, and
+		// booking them is exactly what the override is for. So under the override, and
+		// only when the filter actually removed someone, a refusal for lack of a free
+		// in-hours host gets one more try - still through the calendar busy check and
+		// the overlap check - with exactly the hosts the filter removed. The pool of
+		// that second try holds nobody who is within their hours, so a booking it makes
+		// is on a host outside their availability by construction, and is recorded as
+		// an override. Any other error, and every case without the override, is
+		// returned as it is.
+		if err != nil && overrideBy != "" &&
+			(errors.Is(err, booking.ErrDoubleBooked) || errors.Is(err, errSlotUnavailable)) {
+			var outsideHours []string
+			for _, id := range candidates {
+				if !slices.Contains(available, id) {
+					outsideHours = append(outsideHours, id)
+				}
+			}
+			if len(outsideHours) > 0 {
+				b, err = attempt(outsideHours, overrideBy)
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -958,7 +1031,7 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusConflict, "this slot is no longer available")
 		return
 	}
-	if err := h.validateBookingTime(r.Context(), et, et.RoutingMode, candidates, required, startAt.UTC(), endAt); err != nil {
+	if _, err := h.validateBookingTime(r.Context(), et, et.RoutingMode, candidates, required, startAt.UTC(), endAt, false); err != nil {
 		h.writeError(w, http.StatusConflict, "this slot is no longer available")
 		return
 	}

@@ -113,7 +113,8 @@ partial unique index covers) — no TOCTOU between concurrent bookings.
   (the host-roles table), `event_type_questions` (intake form),
   `event_type_reminders` (per-ET `hours_before`, UNIQUE).
 - **Availability:** `availability_rules` (weekly), `availability_overrides` (dated).
-- **Bookings:** `bookings` (primary `host_id`, `external_event_id`, status),
+- **Bookings:** `bookings` (primary `host_id`, `external_event_id`, status,
+  `availability_override_by` - see §19),
   `booking_hosts` (every attending host + `is_primary` + per-host
   `external_event_id`), `booking_attendees` (organizer + invitees),
   `booking_answers`, `booking_manage_tokens` (PK is the hashed token; TTL is
@@ -1128,6 +1129,45 @@ types that have required questions.
   booking surface (unscoped). Tools translate between the slug they expose as
   `event_type_id` and the internal booking id. Gap: `create_booking` does not yet honour
   an `idempotency_key` (REST-only).
+- **Availability override (`skip_availability`, #270).** `create_booking` accepts an
+  optional `skip_availability` for a time the public calendar would never have offered,
+  such as an appointment agreed on the phone. It is an admin action with a record, not
+  "skip validation":
+  - **What it skips:** minimum notice, `max_future_days` and the hosts' availability
+    windows (weekly rules and date overrides) - the three rules in `validateBookingTime`,
+    which takes the bypass as a parameter, plus `filterAvailableHosts`, which re-checks
+    the same windows. For round robin the rotation therefore picks among all candidates
+    free of conflicts. **Nothing else:** the overlap check in `booking.Service.Create`,
+    host resolution, the calendar busy check, intake answers and the paid-event refusal
+    all still run. A time that collides with an existing booking is refused with the
+    flag exactly as without it.
+  - **Who:** owners and admins only. `mcpAvailabilityOverride` (`mcp_oauth.go`) reads the
+    caller bound by `MCPCallerMiddleware`; no tool argument can grant it. It runs before
+    anything is loaded, and anyone else gets an explicit tool error and no booking -
+    the flag is never silently dropped, because that would book and look as if it had
+    worked. The stdio transport has no bound caller and is refused too: there is no user
+    to record.
+  - **The record:** `bookings.availability_override_by` (migration 00080; nullable, no
+    foreign key, so removing a user neither is blocked by it nor erases it) holds the
+    acting user's id, written in the same INSERT as the booking. Flag and actor travel
+    as one value (`overrideBy`, empty for none) from the tool down to the SQL, so the
+    checks cannot be skipped without the id being stored. The column is not exposed in
+    `bookingJSON`, which also serves the public create response, nor in webhooks.
+  - **Recorded only when it was needed.** The rules are always evaluated;
+    `validateBookingTime` waives a refusal under the flag and reports that it did. For
+    a time that is normally bookable the flag changes nothing: the ordinary path runs
+    (including `filterAvailableHosts`) and the column stays NULL, so it never claims an
+    override for a booking that sits in a regular slot.
+  - **Round robin: the one case decided after the rules.** There the slot "exists" as
+    soon as one rotation host is within hours, so the rules can pass while every such
+    host is already taken (overlap or calendar busy). Under the flag, and only when
+    `filterAvailableHosts` actually removed someone, `createBookingForSlug` then tries
+    once more with exactly the hosts the filter removed - through the same calendar
+    busy and overlap checks. That pool holds nobody within their hours, so the booking
+    lands on a rotation host outside their hours by construction, and is recorded as
+    an override. Without the flag the refusal stands as before.
+  - **Where:** the MCP tools only. REST, the public booking page, the assistant and the
+    admin UI pass "no override" explicitly.
 - **Authorization — the "Connect" flow** (`mcp_oauth.go`, `mcp_oauth_authorize.go`):
   Calnode is its own **OAuth 2.1 authorization server** for the `/mcp` resource, so an
   agent (Claude, ChatGPT) adds the server by URL and clicks **Connect** instead of

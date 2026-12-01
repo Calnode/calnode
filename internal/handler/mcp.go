@@ -54,7 +54,7 @@ func (h *Handler) MCPServer() *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_booking",
-		Description: "Book a slot on an event type. slot_start must be an exact start from get_available_slots. Answers the event type's required intake questions if any. Returns the created booking (with its id and assigned host).",
+		Description: "Book a slot on an event type. slot_start must be an exact start from get_available_slots. Answers the event type's required intake questions if any. Returns the created booking (with its id and assigned host). Workspace owners and admins may set skip_availability to book a time that was never offered (outside working hours, inside the minimum notice, beyond the booking window); it is refused for anyone else, and a time that collides with an existing booking is refused either way.",
 	}, h.mcpCreateBooking)
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -374,9 +374,18 @@ type createBookingIn struct {
 	AttendeeEmail string      `json:"attendee_email"`
 	Timezone      string      `json:"timezone,omitempty" jsonschema:"attendee IANA timezone; defaults to UTC"`
 	Answers       []mcpAnswer `json:"answers,omitempty" jsonschema:"answers to the event type's intake questions, if any are required"`
+	// SkipAvailability is only a request. Whether it is honoured is decided from the
+	// authenticated caller's role in mcpAvailabilityOverride, never from this field.
+	SkipAvailability bool `json:"skip_availability,omitempty" jsonschema:"owners and admins only: book this time even though it is outside the hosts' availability, inside the minimum notice or beyond the booking window. Never bypasses the double-booking check. Refused, with nothing booked, for any other caller"`
 }
 
 func (h *Handler) mcpCreateBooking(ctx context.Context, _ *mcp.CallToolRequest, in createBookingIn) (*mcp.CallToolResult, bookingJSON, error) {
+	// First, before anything is parsed or loaded: a caller who may not use the override
+	// is refused outright, never booked without it.
+	overrideBy, err := mcpAvailabilityOverride(ctx, in.SkipAvailability)
+	if err != nil {
+		return nil, bookingJSON{}, err
+	}
 	if in.EventTypeID == "" || in.SlotStart == "" || in.AttendeeName == "" || in.AttendeeEmail == "" {
 		return nil, bookingJSON{}, fmt.Errorf("event_type_id, slot_start, attendee_name, and attendee_email are required")
 	}
@@ -398,7 +407,7 @@ func (h *Handler) mcpCreateBooking(ctx context.Context, _ *mcp.CallToolRequest, 
 	// Locale intentionally left unset (defaults to English at the DB layer) — an MCP
 	// caller is an agent/automation, not a browser with a resolved page locale.
 	b, err := h.createBookingForSlug(ctx, in.EventTypeID, startAt,
-		booking.Attendee{Name: in.AttendeeName, Email: in.AttendeeEmail, IANATimezone: tz}, raw)
+		booking.Attendee{Name: in.AttendeeName, Email: in.AttendeeEmail, IANATimezone: tz}, raw, overrideBy)
 	if err != nil {
 		switch {
 		case errors.Is(err, errCalendarUnavailable):

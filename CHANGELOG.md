@@ -122,6 +122,17 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   was degraded, rather than implying there is none. It appears on the booking and reschedule
   pages and in the embed widget. Proposed in discussion #254.
 
+- **Booking outside availability through MCP (`skip_availability`).** A workspace owner or
+  admin can pass `skip_availability` to the `create_booking` MCP tool to book a time the
+  public calendar would not offer: outside the hosts' working hours, inside the minimum
+  notice or beyond the booking window. It is for the appointment agreed on the phone that
+  still needs its calendar event and confirmation. The double-booking check is not affected;
+  a time that collides with an existing booking is refused either way. Anyone else sending
+  the flag gets an explicit error and no booking, as does the stdio transport, which has no
+  user to record. The acting user is stored in the new `bookings.availability_override_by`
+  column (migration `00080`). MCP only: REST, the booking page and the admin UI do not
+  accept the flag. Requested in #270.
+
 ### Fixed
 
 - **Reminders whose time has already passed are skipped, not sent at once.** A booking made
