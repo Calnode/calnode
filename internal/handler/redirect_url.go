@@ -36,7 +36,7 @@ func validRedirectURL(raw string) (string, bool) {
 		}
 	}
 	u, err := url.Parse(v)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Opaque != "" {
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Opaque != "" {
 		return "", false
 	}
 	return v, true

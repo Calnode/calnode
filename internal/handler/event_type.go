@@ -707,18 +707,6 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 		}
 		set("show_taken_slots", v)
 	}
-	if req.RedirectURL != nil {
-		v, ok := validRedirectURL(*req.RedirectURL)
-		if !ok {
-			h.writeError(w, http.StatusBadRequest, errRedirectURL)
-			return
-		}
-		if v == "" {
-			set("redirect_url", nil)
-		} else {
-			set("redirect_url", v)
-		}
-	}
 	if req.RedirectWithID != nil {
 		set("redirect_with_booking_id", *req.RedirectWithID)
 	}
@@ -800,10 +788,10 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 	// Look up the event type ID, owner + current location (needed for reminder upsert,
 	// to verify the caller may edit it, and to validate the effective online-meeting
 	// location below).
-	var etID, ownerID, curLocType, curLocVal, curInviteDelivery string
+	var etID, ownerID, curLocType, curLocVal, curInviteDelivery, curRedirectURL string
 	err := h.db.QueryRowContext(r.Context(),
-		`SELECT id, user_id, location_type, COALESCE(location_value, ''), invite_delivery FROM event_types WHERE slug = ?`, slug).
-		Scan(&etID, &ownerID, &curLocType, &curLocVal, &curInviteDelivery)
+		`SELECT id, user_id, location_type, COALESCE(location_value, ''), invite_delivery, COALESCE(redirect_url, '') FROM event_types WHERE slug = ?`, slug).
+		Scan(&etID, &ownerID, &curLocType, &curLocVal, &curInviteDelivery, &curRedirectURL)
 	if err == sql.ErrNoRows || (err == nil && !canManageEventType(user, ownerID)) {
 		h.writeError(w, http.StatusNotFound, "event type not found")
 		return
@@ -861,6 +849,23 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		set("invite_delivery", newInviteDelivery)
+	}
+
+	// And for the redirect: the editor re-submits it on every save, so a stored value that
+	// no longer passes (written by hand, or before a rule was tightened; servedRedirectURL
+	// already serves it as no redirect) must not lock the operator out of other fields.
+	// A changed value is validated; an unchanged one is left as it is.
+	if req.RedirectURL != nil && strings.TrimSpace(*req.RedirectURL) != curRedirectURL {
+		v, ok := validRedirectURL(*req.RedirectURL)
+		if !ok {
+			h.writeError(w, http.StatusBadRequest, errRedirectURL)
+			return
+		}
+		if v == "" {
+			set("redirect_url", nil)
+		} else {
+			set("redirect_url", v)
+		}
 	}
 
 	// The slug is the public booking URL, so renaming one that is already in circulation

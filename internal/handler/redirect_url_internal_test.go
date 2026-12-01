@@ -35,6 +35,7 @@ func TestValidRedirectURL(t *testing.T) {
 		"//example.com/thanks",                  // protocol-relative
 		"/thanks",                               // relative
 		"https:example.com",                     // opaque, no host
+		"https://:8080/thanks",                  // port, but no host
 		"https://user:pw@example.com/",          // credentials
 		"https://trusted.example@evil.example/", // reads as one site, goes to another
 		"https://exa mple.com/",                 // whitespace inside
@@ -140,6 +141,21 @@ func TestRedirectURL_savedOnlyWhenValid(t *testing.T) {
 	}
 	if r, _ := f.get(t); r != nil {
 		t.Fatalf(`"" should clear the redirect; got %q`, *r)
+	}
+
+	// A stored value that no longer passes (a hand-written row) must not make the event
+	// type unsaveable: the editor re-submits it with every unrelated change.
+	if _, err := f.h.db.Exec(`UPDATE event_types SET redirect_url = 'http://legacy.example/' WHERE slug = 'intro'`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := f.patch(t, `{"name":"Intro call","redirect_url":"http://legacy.example/"}`); rec.Code != http.StatusOK {
+		t.Fatalf("an unchanged legacy redirect blocked an unrelated edit: %d — %s", rec.Code, rec.Body.String())
+	}
+	if rec := f.patch(t, `{"redirect_url":"http://other.example/"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("changing it to another invalid value should still be 400, got %d", rec.Code)
+	}
+	if rec := f.patch(t, `{"redirect_url":""}`); rec.Code != http.StatusOK {
+		t.Fatalf("clearing the legacy redirect: %d", rec.Code)
 	}
 
 	// Create validates too.
