@@ -11,6 +11,8 @@
 //   "redirect-paid":    the Stripe return; booking_id comes from the return URL.
 //   "redirect-refused": the page was rendered with a URL the browser-side check refuses
 //                       (http://); it must stay on its own confirmation.
+//   "redirect-assistant": booked in the assistant chat, whose script announces it with a
+//                       calnode:assistant-booked event; the page ends the same way.
 'use strict';
 const fs = require('fs');
 const vm = require('vm');
@@ -60,7 +62,9 @@ form.elements = {};
 form.reset = () => { form.name.value = ''; form.email.value = ''; };
 
 const card = makeEl('card');
+const docEl = makeEl('document');
 const document = {
+  addEventListener: docEl.addEventListener,
   getElementById: $,
   querySelector: sel => (sel === '.card' ? card : sel.startsWith('#confirm-view') ? makeEl(sel) : null),
   querySelectorAll: () => [],
@@ -174,6 +178,11 @@ function assertRedirect(want) {
   } else if (scenario === 'redirect-paid') {
     await assertFinal('redirect paid return');
     assertRedirect('https://thanks.example/done?src=cal&booking_id=b9');
+  } else if (scenario === 'redirect-assistant') {
+    await docEl.fire('calnode:assistant-booked', { detail: { id: 'b7', start_at: SLOT } }); await tick();
+    assert.ok($('confirm-time').textContent.includes('·'), 'the confirmation should show the booked time');
+    await assertFinal('assistant booking');
+    assertRedirect('https://thanks.example/done?src=cal&booking_id=b7');
   } else if (scenario === 'redirect-refused') {
     await bookThroughForm();
     await assertFinal('refused redirect');

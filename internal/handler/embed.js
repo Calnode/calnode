@@ -449,7 +449,17 @@
           this.asstMessages.push({ role: 'assistant', content: botEl.textContent });
           if (booking) botEl.className = 'asst-msg ok';
         }
-        if (booking) this.dispatchEvent(new CustomEvent('calnode:booked', { bubbles: true, composed: true, detail: booking }));
+        if (booking) {
+          // A chat booking ends the widget the same way as the form: the final state, with
+          // "Continue" when a redirect is configured (#268).
+          if (booking.id && this.state.view !== 'confirm') {
+            this.state.slot = { start: booking.start_at };
+            this.state.bookingId = booking.id;
+            this.state.view = 'confirm';
+            this.render();
+          }
+          this.dispatchEvent(new CustomEvent('calnode:booked', { bubbles: true, composed: true, detail: booking }));
+        }
       } catch (e) {
         if (typing.parentNode) typing.remove();
         this.asstAdd(t(this.i18n, 'assistant_error'), 'note');

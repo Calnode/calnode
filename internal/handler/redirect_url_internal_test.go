@@ -289,3 +289,26 @@ func TestEmbedJS_redirectOpensNewTab(t *testing.T) {
 		t.Error("the widget must never navigate the host page to the redirect")
 	}
 }
+
+// A booking made in the assistant chat ends the page and the widget like one made
+// through the form (#268): book.html's chat script announces it to the page script, whose
+// listener the behaviour harness covers ("redirect-assistant"), and the widget's chat
+// switches to the confirmation view, where its Continue lives.
+func TestAssistantBooking_reachesTheFinalState(t *testing.T) {
+	if !strings.Contains(bookTmplSrc, "if (booking) document.dispatchEvent(new CustomEvent('calnode:assistant-booked', { detail: booking }));") {
+		t.Error("book.html's assistant chat no longer announces its booking to the page script")
+	}
+	h := &Handler{}
+	rec := httptest.NewRecorder()
+	h.EmbedJS(rec, httptest.NewRequest(http.MethodGet, "/embed.js", nil))
+	body := rec.Body.String()
+	for _, want := range []string{
+		"this.state.slot = { start: booking.start_at };",
+		"this.state.bookingId = booking.id;",
+		"this.state.view = 'confirm';",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("embed.js chat booking no longer contains %q", want)
+		}
+	}
+}

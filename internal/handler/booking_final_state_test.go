@@ -73,6 +73,7 @@ func TestBookPage_confirmationIsFinal(t *testing.T) {
 		{"redirect", thanks, true},
 		{"redirect-paid", thanks, true},
 		{"redirect-refused", "http://thanks.example/done", true},
+		{"redirect-assistant", thanks, true},
 	} {
 		t.Run(tc.scenario, func(t *testing.T) {
 			page := filepath.Join(t.TempDir(), "page.js")

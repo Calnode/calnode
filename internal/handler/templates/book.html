@@ -450,6 +450,17 @@ body {
     if (typeof ga4Convert === 'function') ga4Convert(true, PRICE_CENTS / 100, CURRENCY, params.get('session_id'));
   })();
 
+  // A booking made in the assistant chat (its own script, further down) ends the page
+  // the same way as the form: the final state, and the redirect if one is configured.
+  document.addEventListener('calnode:assistant-booked', (e) => {
+    const b = (e && e.detail) || {};
+    if (finalized || !b.id) return;
+    if (b.start_at) $('confirm-time').textContent = `${fmtDate(new Date(b.start_at))} · ${fmtTime(b.start_at)}`;
+    finalize(b.id);
+    setStep('right');
+    renderCal();
+  });
+
   // ── Mobile step-flow ────────────────────────────────────────────────────────
   // On narrow viewports (CSS-gated) we show one section at a time: calendar, then
   // the right pane (slots → form → confirm). On desktop the classes are inert.
@@ -1028,6 +1039,7 @@ body {
         calnodePush('calnode_booking_confirmed', { booking_id: booking.id, via: 'assistant' });
       }
       if (booking && typeof ga4Convert === 'function') ga4Convert(false, 0, '', booking.id);
+      if (booking) document.dispatchEvent(new CustomEvent('calnode:assistant-booked', { detail: booking }));
     } catch (err) {
       if (typing.parentNode) typing.remove();
       add(t('assistant_error'), 'note');
