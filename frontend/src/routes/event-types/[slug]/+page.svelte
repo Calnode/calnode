@@ -89,6 +89,7 @@
 		name: '', slug: '', description: '', duration_minutes: 30, slot_interval_minutes: 30,
 		is_active: true, is_public: true, show_taken_slots: false,
 		redirect_url: '', redirect_with_booking_id: false,
+		is_active: true, is_public: true, show_taken_slots: false, show_next_available: false,
 		invite_delivery: 'calendar' as EventType['invite_delivery'],
 		location_type: 'link', location_value: '',
 		buffer_before_minutes: 0, buffer_after_minutes: 0,
@@ -339,6 +340,7 @@
 				show_taken_slots: et.show_taken_slots ?? false,
 				redirect_url: et.redirect_url ?? '',
 				redirect_with_booking_id: et.redirect_with_booking_id ?? false,
+				show_next_available: et.show_next_available ?? false,
 				invite_delivery: et.invite_delivery ?? 'calendar',
 				location_type: et.location_type,
 				location_value: et.location_value ?? '',
@@ -403,6 +405,7 @@
 				// '' clears it server-side (null would mean "leave unchanged").
 				redirect_url: form.redirect_url.trim(),
 				redirect_with_booking_id: form.redirect_with_booking_id,
+				show_next_available: form.show_next_available,
 				invite_delivery: form.invite_delivery,
 				allow_phone_call: allowPhoneCall,
 				location_type: form.location_type,
@@ -709,6 +712,14 @@
 					</span>
 				{/if}
 			</p>
+		</div>
+
+		<div class="mt-4 space-y-1.5">
+			<div class="flex items-center gap-2">
+				<Checkbox id="show-next-available" bind:checked={form.show_next_available} />
+				<Label for="show-next-available" class="cursor-pointer font-normal">{$t('eventTypeEditor.general.showNextAvailable')}</Label>
+			</div>
+			<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.general.showNextAvailableHint')}</p>
 		</div>
 
 		<div class="mt-4 space-y-1.5">

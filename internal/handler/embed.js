@@ -123,6 +123,23 @@
   function endOfMonth(d) { return new Date(d.getFullYear(), d.getMonth() + 1, 0); }
   function addMonths(d, n) { return new Date(d.getFullYear(), d.getMonth() + n, 1); }
   function mondayIndex(d) { return (d.getDay() + 6) % 7; }
+  // earliestFreeSlot and monthsToProbe mirror BookingLogic's in booking-logic.js, which this
+  // widget does not load; keep them in step. No excludeStart: the widget only books, it
+  // never reschedules, so there is no current booking to leave out.
+  function earliestFreeSlot(slots) {
+    var best = null;
+    (slots || []).forEach(function (s) {
+      if (best === null || Date.parse(s.start) < Date.parse(best.start)) best = s;
+    });
+    return best === null ? null : { slot: best, day: dayKey(best.start) };
+  }
+  function monthsToProbe(now, maxDate, capMonths) {
+    var out = [];
+    var first = now.getFullYear() * 12 + now.getMonth();
+    var last = maxDate ? maxDate.getFullYear() * 12 + maxDate.getMonth() : first + (capMonths || 12) - 1;
+    for (var idx = first; idx <= last; idx++) out.push({ year: Math.floor(idx / 12), month: idx % 12 });
+    return out;
+  }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   // Group host label: "Alex", "Alex & Sam", "Alex, Sam & Jo", "A, B, C & 2 others" — or
   // "Alex, Sam y 2 más" in Spanish. Separator and conjunction come from the locale, not
@@ -186,6 +203,11 @@
     '.card.step-cal .right-col{display:none;}' +
     '.card.step-right .cal-col{display:none;}' +
     '.card.step-right .info{display:none;}' +
+    // Next available (#254): booking.css picks between its two copies on the viewport
+    // width, but the widget steps on its own width, so the step classes pick here.
+    '.right-col .next-available{display:block;}' +
+    '.cal-col .next-available{display:none;}' +
+    '.card.step-cal .cal-col .next-available{display:block;}' +
     '.powered{text-align:center;font-size:.6875rem;color:#9ca3af;padding:10px;}' +
     '.powered a{color:#6b7280;text-decoration:none;font-weight:600;}' +
     '.powered a:hover{text-decoration:underline;}' +
@@ -256,7 +278,9 @@
         this.setAttribute('lang', this.locale || 'en'); // accessibility: announce the resolved language
         this.questions = (r[1] && r[1].items) || [];
         this.ensureAsstDrawer();
-        await this.loadMonth();
+        var month = this.loadMonth();
+        this.loadNextAvailable(); // shares the current month's /slots request with loadMonth
+        await month;
         this.render();
       } catch (e) {
         this.wrap.innerHTML = '';
@@ -266,12 +290,58 @@
       }
     }
 
+    // One /slots request per range at a time: on load, loadMonth and loadNextAvailable ask
+    // for the current month together and share the answer.
+    fetchSlots(from, to) {
+      var path = '/v1/event-types/' + encodeURIComponent(this.slug) + '/slots?from=' + ymd(from) + '&to=' + ymd(to) + '&tz=' + encodeURIComponent(TZ);
+      var inFlight = this._slotsInFlight = this._slotsInFlight || {};
+      return inFlight[path] || (inFlight[path] = api(path).finally(function () { delete inFlight[path]; }));
+    }
+
+    // Next available (#254), the same rule as book.html: the soonest FREE slot, walking
+    // month by month but never past max_future_days, and nothing at all when a request
+    // fails or the calendar check is degraded.
+    async loadNextAvailable() {
+      if (!this.info.show_next_available) return;
+      var today = new Date(); today.setHours(0, 0, 0, 0);
+      var days = this.info.max_future_days;
+      var months = monthsToProbe(today, days > 0 ? new Date(today.getTime() + days * 86400000) : null);
+      for (var i = 0; i < months.length; i++) {
+        var first = new Date(months[i].year, months[i].month, 1), r;
+        try { r = await this.fetchSlots(first < today ? today : first, endOfMonth(first)); } catch (e) { return; }
+        if (r.degraded) return;
+        var hit = earliestFreeSlot(r.slots);
+        if (hit) {
+          this.nextAvailable = hit;
+          if (this.card && this.state.view === 'pick') this.render();
+          return;
+        }
+      }
+    }
+
+    // nextButton — opens the next available day, or null when there is none to offer.
+    nextButton() {
+      var self = this, hit = this.nextAvailable;
+      if (!hit) return null;
+      var b = el('button', {
+        type: 'button', class: 'next-available',
+        text: fmt(t(this.i18n, 'next_available_hint'), [shortDay(hit.slot.start, this.locale), timeLabel(hit.slot.start, this.locale)]),
+      });
+      b.addEventListener('click', function () {
+        var p = hit.day.split('-').map(Number);
+        self.state.month = new Date(p[0], p[1] - 1, 1);
+        self.state.day = hit.day; self.state.view = 'pick';
+        self.loadMonth().then(function () { self.render(); });
+      });
+      return b;
+    }
+
     async loadMonth() {
       var first = this.state.month, last = endOfMonth(first);
       var today = new Date(); today.setHours(0, 0, 0, 0);
       var from = first < today ? today : first;
       try {
-        var r = await api('/v1/event-types/' + encodeURIComponent(this.slug) + '/slots?from=' + ymd(from) + '&to=' + ymd(last) + '&tz=' + encodeURIComponent(TZ));
+        var r = await this.fetchSlots(from, last);
         // `taken` is present only when the event type opts into showing booked times.
         // Tag on the way in so the renderer needs no second lookup, and so a taken entry
         // can never be mistaken for a bookable one further down.
@@ -511,7 +581,7 @@
         el('span', { class: 'month-label', text: first.toLocaleDateString(this.locale, { month: 'long', year: 'numeric' }) }),
         prev, next,
       ]);
-      return el('section', { class: 'cal-col' }, [nav, grid, el('p', { class: 'tz-label', text: t(this.i18n, 'times_shown_in') + TZ })]);
+      return el('section', { class: 'cal-col' }, [this.nextButton(), nav, grid, el('p', { class: 'tz-label', text: t(this.i18n, 'times_shown_in') + TZ })]);
     }
 
     // noticeHint — the minimum-notice explanation, or '' when the event type sets none.
@@ -614,7 +684,7 @@
         }
         inner = el('div', {}, kids);
       }
-      return el('section', { class: 'right-col' }, [inner]);
+      return el('section', { class: 'right-col' }, [st.view === 'pick' ? this.nextButton() : null, inner]);
     }
 
     // dayHeader — the selected day's short label when no slot is available to derive it

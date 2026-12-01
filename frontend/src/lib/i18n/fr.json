@@ -1649,6 +1649,8 @@
 			"redirectUrl": "Redirection après la réservation (facultatif)",
 			"redirectUrlHint": "Après une réservation confirmée, la page de réservation y envoie la personne, par exemple vers votre page de remerciement. Doit commencer par https://. Le widget intégré ne quitte jamais votre site : il affiche un bouton Continuer qui ouvre cette page dans un nouvel onglet.",
 			"redirectWithBookingId": "Ajouter l'identifiant de réservation à l'adresse (?booking_id=…)",
+			"showNextAvailable": "Afficher le prochain horaire disponible",
+			"showNextAvailableHint": "Ajoute au-dessus de la liste des horaires un bouton, par exemple « Prochain créneau disponible : mer. 18 nov., 10:00 », qui ouvre ce jour. Il utilise les mêmes horaires que ceux déjà visibles par un visiteur.",
 			"allowPhoneCall": "Permettre aux invités de choisir un appel téléphonique en saisissant leur numéro"
 		},
 		"location": {
