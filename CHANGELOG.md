@@ -58,8 +58,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   booking is stored as a phone booking with `tel:<number>`, so tap-to-call, the calendar
   event location and the emails work as they do for the existing phone option. No host
   number is needed on the event type. A missing or invalid number is refused rather than
-  silently turning the call into an online meeting. The field is on the booking page, the
-  manage page and the embed widget.
+  silently turning the call into an online meeting. The field is on the booking page and
+  in the embed widget; the manage page has no booking form and shows the stored number
+  like any other phone booking, and a reschedule keeps it.
 - **`booking.reminder` webhook event.** Fires with each configured reminder, carrying
   `hours_before` in `data` whatever fields the webhook selected, so an external SMS or push
   sender can stay stateless while Calnode keeps owning scheduling, reschedules and
@@ -79,7 +80,7 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 - **Reminders whose time has already passed are skipped, not sent at once.** A booking made
   five hours ahead with reminders at 24 h and 2 h used to get the 24-hour reminder
-  immediately, next to the confirmation and saying "tomorrow" about a meeting that afternoon.
+  immediately, next to the confirmation, as if the meeting were still a day away.
   A reminder more than five minutes late at scheduling time is now dropped, both when the
   booking is made and when it is rescheduled; the confirmation email covers that window.
 - **Buttons and inputs in the booking UI now use the surrounding font.** Form controls
