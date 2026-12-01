@@ -108,8 +108,8 @@ func TestConstraintPredicates(t *testing.T) {
 	t.Run("foreign key on delete restrict", func(t *testing.T) {
 		const etID = "et-restrict"
 		if _, err := database.Exec(
-			`INSERT INTO event_types (id, user_id, slug, name, duration_minutes, slot_interval_minutes, location_type, is_active, is_public, archived_at)
-			VALUES (?, ?, 'restrict-et', 'Restrict ET', 30, 30, 'in_person', 1, 1, NULL)`,
+			`INSERT INTO event_types (id, user_id, slug, name, duration_minutes, slot_interval_minutes, location_type, is_active, visibility, archived_at)
+			VALUES (?, ?, 'restrict-et', 'Restrict ET', 30, 30, 'in_person', 1, 'public', NULL)`,
 			etID, userID); err != nil {
 			t.Fatalf("seed event type: %v", err)
 		}

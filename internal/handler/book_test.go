@@ -116,12 +116,12 @@ func TestBookPage_privateEventType_returns404(t *testing.T) {
 	slug, _ := seedEventTypeHTTP(t, h, apiKey)
 
 	// Make the event type private.
-	patchReq := authReq(http.MethodPatch, "/v1/event-types/"+slug, `{"is_public":false}`, apiKey)
+	patchReq := authReq(http.MethodPatch, "/v1/event-types/"+slug, `{"visibility":"private"}`, apiKey)
 	patchReq.SetPathValue("slug", slug)
 	patchRec := httptest.NewRecorder()
 	h.RequireAuth(h.PatchEventType)(patchRec, patchReq)
 	if patchRec.Code != http.StatusOK {
-		t.Fatalf("patch is_public=false: got %d — %s", patchRec.Code, patchRec.Body.String())
+		t.Fatalf("patch visibility=private: got %d — %s", patchRec.Code, patchRec.Body.String())
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/book/"+slug, nil)

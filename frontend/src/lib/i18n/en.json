@@ -1618,7 +1618,9 @@
 				"active": "Active",
 				"inactive": "Inactive",
 				"listed": "Listed",
-				"unlisted": "Unlisted (link only)"
+				"unlisted": "Unlisted (link only)",
+				"private": "Private",
+				"internal": "Internal"
 			},
 			"durationSuffix": " min"
 		},
@@ -1646,7 +1648,11 @@
 			"showTaken": "Show booked times as unavailable",
 			"showTakenHint": "Booked times appear struck through on the booking page instead of being hidden, so visitors can see the calendar filling up. Only times inside your working hours are shown, never the rest of your day.",
 			"showTakenWarning": "Anyone with the booking link can see which hours are taken.",
-			"allowPhoneCall": "Let invitees choose a phone call by entering their number"
+			"allowPhoneCall": "Let invitees choose a phone call by entering their number",
+			"visibilityPublic": "Public (listed and bookable)",
+			"visibilityUnlisted": "Unlisted (link only)",
+			"visibilityPrivate": "Private (not bookable)",
+			"visibilityInternal": "Internal (not available yet)"
 		},
 		"location": {
 			"section": "Location",

@@ -13,6 +13,13 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Upgrading
 
+- **API break: `is_public` is gone.** Event types now expose `visibility`
+  (`public` | `unlisted` | `private`) instead of the `is_public` boolean, in both REST and
+  MCP payloads. An external client reading `is_public` will get `undefined` and must
+  switch to `visibility`. Migration `00074` backfills `is_public = 0` to `private`, so
+  event types that were unpublished stay unbookable — nothing becomes public by
+  upgrading. A fourth value, `internal`, exists in the schema but cannot be set yet.
+
 - **Back up the database before upgrading.** This release includes a migration (`00072`)
   that renames two columns on `bookings` and adds one. Migrations run automatically at
   boot, so the upgrade is the moment to want a restore point that predates it.

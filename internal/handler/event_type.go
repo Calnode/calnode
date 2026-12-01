@@ -47,13 +47,16 @@ type eventTypeJSON struct {
 	// from the instance sender, so no host address reaches the booker) or "none" (no one:
 	// guestless host events and no .ics, for integrations that send their own invite).
 	// See migrations 00068 and 00071.
-	InviteDelivery  string  `json:"invite_delivery"`
-	IsPublic        bool    `json:"is_public"`
-	CreatedAt       string  `json:"created_at"`
-	MsgConfirmation *string `json:"msg_confirmation"`
-	MsgCancellation *string `json:"msg_cancellation"`
-	MsgReschedule   *string `json:"msg_reschedule"`
-	MsgReminder     *string `json:"msg_reminder"`
+	InviteDelivery string `json:"invite_delivery"`
+	// Visibility is how the type is exposed: public / unlisted / private (and
+	// internal, once step 2 lands). See visibility.go for the single definition of
+	// what each state means. Replaces the old is_public boolean (#272).
+	Visibility      Visibility `json:"visibility"`
+	CreatedAt       string     `json:"created_at"`
+	MsgConfirmation *string    `json:"msg_confirmation"`
+	MsgCancellation *string    `json:"msg_cancellation"`
+	MsgReschedule   *string    `json:"msg_reschedule"`
+	MsgReminder     *string    `json:"msg_reminder"`
 	// MsgGreeting overrides the conversational assistant's opening line for this event
 	// type. Unlike the Msg* fields above, nil/empty means "no override" — the assistant
 	// falls back to the locale-keyed default greeting, not a fixed English seed.
@@ -106,7 +109,8 @@ func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 	var et eventTypeJSON
 	var desc, locVal, msgConf, msgCancel, msgResched, msgRemind, msgGreeting sql.NullString
 	var subjConf, subjCancel, subjResched, subjRemind sql.NullString
-	var isActive, isPublic, showTaken int
+	var isActive, showTaken int
+	var visibilityRaw string
 
 	dests := []any{
 		&et.ID, &et.Slug, &et.Name, &desc,
@@ -115,7 +119,7 @@ func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 		&et.RoutingMode, &et.RRStrategy,
 		&et.BufferBeforeMinutes, &et.BufferAfterMinutes,
 		&et.MinNoticeMinutes, &et.MaxFutureDays, &et.MaxActiveBookings,
-		&isActive, &isPublic, &showTaken, &et.CreatedAt,
+		&isActive, &visibilityRaw, &showTaken, &et.CreatedAt,
 		&msgConf, &msgCancel, &msgResched, &msgRemind, &msgGreeting,
 		&subjConf, &subjCancel, &subjResched, &subjRemind,
 		&et.PriceCents, &et.Currency, &et.InviteDelivery, &et.DisplayOrder,
@@ -135,7 +139,7 @@ func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 		et.LocationValue = &locVal.String
 	}
 	et.IsActive = isActive != 0
-	et.IsPublic = isPublic != 0
+	et.Visibility = parseVisibility(visibilityRaw)
 	et.ShowTakenSlots = showTaken != 0
 	if msgConf.Valid {
 		et.MsgConfirmation = &msgConf.String
@@ -174,7 +178,7 @@ const etColumns = `id, slug, name, description,
 	routing_mode, rr_strategy,
 	buffer_before_minutes, buffer_after_minutes,
 	min_notice_minutes, max_future_days, max_active_bookings,
-	is_active, is_public, show_taken_slots, created_at,
+	is_active, visibility, show_taken_slots, created_at,
 	msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, msg_greeting,
 	subj_confirmation, subj_cancellation, subj_reschedule, subj_reminder,
 	price_cents, currency, invite_delivery, display_order`
@@ -283,6 +287,7 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 		AllowPhoneCall      *bool   `json:"allow_phone_call"`
 		ShowTakenSlots      *bool   `json:"show_taken_slots"`
 		InviteDelivery      *string `json:"invite_delivery"`
+		Visibility          *string `json:"visibility"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -357,6 +362,17 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 	if req.ShowTakenSlots != nil && *req.ShowTakenSlots {
 		showTaken = 1
 	}
+	// Visibility defaults to public (the pre-#272 default) but must be honoured when
+	// given; silently ignoring it would create a public event type from a request that
+	// asked for private.
+	visibility := VisibilityPublic
+	if req.Visibility != nil {
+		visibility = Visibility(*req.Visibility)
+		if !visibility.settable() {
+			h.writeError(w, http.StatusBadRequest, "visibility must be 'public', 'unlisted' or 'private'")
+			return
+		}
+	}
 	inviteDelivery := booking.InviteByCalendar
 	if req.InviteDelivery != nil {
 		mode, ok := normalizeInviteDelivery(*req.InviteDelivery)
@@ -386,12 +402,12 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 		   slot_interval_minutes, location_type, location_value, allow_phone_call,
 		   routing_mode, buffer_before_minutes, buffer_after_minutes,
 		   min_notice_minutes, max_future_days, max_active_bookings, show_taken_slots, invite_delivery,
-		   msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, display_order)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		   visibility, msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, display_order)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, user.ID, req.Slug, req.Name, req.Description,
 		req.DurationMinutes, slotInterval, locType, req.LocationValue, req.AllowPhoneCall != nil && *req.AllowPhoneCall,
 		routingMode, bufBefore, bufAfter, minNotice, maxFuture, maxActive, showTaken, inviteDelivery,
-		defaultMsgConfirmation, defaultMsgCancellation, defaultMsgReschedule, defaultMsgReminder, req.DisplayOrder)
+		string(visibility), defaultMsgConfirmation, defaultMsgCancellation, defaultMsgReschedule, defaultMsgReminder, req.DisplayOrder)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
 			h.writeError(w, http.StatusConflict, "slug already in use")
@@ -517,7 +533,7 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 		MaxFutureDays       *int    `json:"max_future_days"`
 		MaxActiveBookings   *int    `json:"max_active_bookings"`
 		IsActive            *bool   `json:"is_active"`
-		IsPublic            *bool   `json:"is_public"`
+		Visibility          *string `json:"visibility"`
 		AllowPhoneCall      *bool   `json:"allow_phone_call"`
 		ShowTakenSlots      *bool   `json:"show_taken_slots"`
 		InviteDelivery      *string `json:"invite_delivery"`
@@ -661,12 +677,16 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 		}
 		set("is_active", v)
 	}
-	if req.IsPublic != nil {
-		v := 0
-		if *req.IsPublic {
-			v = 1
+	if req.Visibility != nil {
+		v := Visibility(*req.Visibility)
+		if !v.settable() {
+			// "internal" is a known state but is not selectable until step 2 (#269):
+			// accepting it would let an operator pick a visibility whose booking path
+			// does not exist yet, which fails silently at booking time.
+			h.writeError(w, http.StatusBadRequest, "visibility must be 'public', 'unlisted' or 'private'")
+			return
 		}
-		set("is_public", v)
+		set("visibility", string(v))
 	}
 	if req.AllowPhoneCall != nil {
 		set("allow_phone_call", *req.AllowPhoneCall)
