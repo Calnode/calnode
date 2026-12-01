@@ -234,3 +234,25 @@ func TestHostEmailAnswers_reassignedHostGetsThem(t *testing.T) {
 		t.Errorf("the attendee's reassignment email must not carry the answers")
 	}
 }
+
+// A checkbox answer reaches the host as Yes/No whatever token the row holds: rows from
+// before answers were canonicalised can carry "Yes", "1", "on" or "checked".
+func TestHostEmailAnswers_checkboxReadsAsYesNo(t *testing.T) {
+	f := newAnswersFixture(t, strings.Replace(answersETBody, "%s", `,"answers_in_host_email":true`, 1))
+	db := f.h.db
+	if _, err := db.Exec(`INSERT INTO event_type_questions (id, event_type_id, label, type, required, position)
+		VALUES ('q3', ?, 'Consent', 'checkbox', 0, 2), ('q4', ?, 'Newsletter', 'checkbox', 0, 3)`, f.etID, f.etID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO booking_answers (id, booking_id, question_id, value)
+		VALUES ('a3', ?, 'q3', 'on'), ('a4', ?, 'q4', 'no')`, f.booking.ID, f.booking.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, a := range f.h.hostEmailAnswers(context.Background(), f.etID, f.booking.ID) {
+		got[a.Question] = a.Value
+	}
+	if got["Consent"] != "Yes" || got["Newsletter"] != "No" || got["Company"] != "Acme Sp. z o.o." {
+		t.Errorf("answers = %v; want Consent Yes, Newsletter No, Company unchanged", got)
+	}
+}

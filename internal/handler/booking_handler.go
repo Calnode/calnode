@@ -1363,7 +1363,7 @@ func (h *Handler) hostEmailAnswers(ctx context.Context, eventTypeID, bookingID s
 		return nil
 	}
 	rows, err := h.db.QueryContext(ctx, `
-		SELECT q.label, a.value
+		SELECT q.label, q.type, a.value
 		FROM booking_answers a
 		JOIN event_type_questions q ON q.id = a.question_id
 		WHERE a.booking_id = ? AND a.value != ''
@@ -1376,9 +1376,20 @@ func (h *Handler) hostEmailAnswers(ctx context.Context, eventTypeID, bookingID s
 	var answers []mailer.Answer
 	for rows.Next() {
 		var a mailer.Answer
-		if err := rows.Scan(&a.Question, &a.Value); err != nil {
+		var typ string
+		if err := rows.Scan(&a.Question, &typ, &a.Value); err != nil {
 			h.logger.Error("host email answers: scan", "error", err, "booking_id", bookingID)
 			return nil
+		}
+		// A checkbox reads as Yes/No, as in the admin booking view: older rows hold
+		// whatever the surface sent ("Yes", "1", "on"), and a consent box must never read
+		// as the opposite of what the guest ticked.
+		if typ == "checkbox" {
+			if checkboxTicked(a.Value) {
+				a.Value = "Yes"
+			} else {
+				a.Value = "No"
+			}
 		}
 		answers = append(answers, a)
 	}
