@@ -87,9 +87,8 @@
 	let form = $state({
 		display_order: 0,
 		name: '', slug: '', description: '', duration_minutes: 30, slot_interval_minutes: 30,
-		is_active: true, is_public: true, show_taken_slots: false,
-		redirect_url: '', redirect_with_booking_id: false,
 		is_active: true, is_public: true, show_taken_slots: false, show_next_available: false,
+		redirect_url: '', redirect_with_booking_id: false,
 		invite_delivery: 'calendar' as EventType['invite_delivery'],
 		location_type: 'link', location_value: '',
 		buffer_before_minutes: 0, buffer_after_minutes: 0,
