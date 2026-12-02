@@ -68,10 +68,10 @@ type BookingData struct {
 	// Locale drives T/Tf and all date/time formatting below — the attendee's stored
 	// booking_attendees.locale at send time, resolved by the caller. nil (the zero
 	// value) falls back to English via locale(). Host-facing sends (SendConfirmationToHost
-	// etc.) explicitly clear this to keep host emails in English regardless of the
-	// attendee's language — see those functions' doc comments. Translation is
-	// attendee-facing only, same "public-facing" scope as book.html/manage.html/embed.js;
-	// host is the operator, out of scope (see internal-docs/i18n-plan.md).
+	// etc.) replace it with HostLocale, so the attendee's language never reaches a host
+	// email; with HostLocale nil those emails are English. Same "public-facing" scope as
+	// book.html/manage.html/embed.js for attendee emails; hosts follow the operator's
+	// language instead.
 	Locale *i18n.Locale
 	// HostLocale is the language of host-facing emails: the operator's configured fallback
 	// language (server_settings.fallback_locale), set by the caller. nil keeps host emails in

@@ -1124,12 +1124,11 @@ func (h *Handler) hostPrefsOrDefault(ctx context.Context, bookingID, userID stri
 
 // hostBookingData returns a per-host copy of base with the fields every host
 // notification email needs filled in: the host's own name/email (so "with <name>"
-// reads correctly), the host's own invite (applyHostInvite), and the ICS sequence number.
+// reads correctly), the host's own invite and operator language (applyHostInvite), and the
+// ICS sequence number.
 func (h *Handler) hostBookingData(ctx context.Context, base mailer.BookingData, host assignedHost, inviteMode string, updatedAt time.Time) mailer.BookingData {
 	hd := base
 	hd.HostName, hd.HostEmail = host.Name, host.Email
-	// Host emails use the operator's language (the configured fallback locale), not the attendee's.
-	hd.HostLocale = i18n.Get(h.loadBranding(ctx).FallbackLocale)
 	h.applyHostInvite(ctx, &hd, inviteMode, host.UserID)
 	hd.ICSSequence = int(updatedAt.Unix())
 	return hd

@@ -9,12 +9,11 @@ import (
 	"github.com/calnode/calnode/internal/i18n"
 )
 
-// TestSendConfirmation_attendeeLocaleTranslatesButHostStaysEnglish is the core i18n
-// contract for attendee-facing emails: the organizer/attendee email follows d.Locale, but
-// the host email always stays English regardless — see BookingData.Locale's doc comment
-// and internal-docs/i18n-plan.md ("public-facing only": the host is the operator, out of
-// scope, same as the admin UI).
-func TestSendConfirmation_attendeeLocaleTranslatesButHostStaysEnglish(t *testing.T) {
+// TestSendConfirmation_attendeeLocaleTranslatesAndNilHostLocaleStaysEnglish is the core
+// i18n contract for attendee-facing emails: the organizer/attendee email follows d.Locale,
+// and the host email never does. With HostLocale nil it stays English regardless of the
+// attendee's language — see BookingData.Locale and BookingData.HostLocale.
+func TestSendConfirmation_attendeeLocaleTranslatesAndNilHostLocaleStaysEnglish(t *testing.T) {
 	cap := &captureMailer{}
 	d := testBookingData()
 	d.Locale = i18n.Get("es")
@@ -48,7 +47,7 @@ func TestSendConfirmation_attendeeLocaleTranslatesButHostStaysEnglish(t *testing
 	}
 
 	if !strings.Contains(host.Subject, "New booking") {
-		t.Errorf("host subject = %q; want English regardless of attendee locale", host.Subject)
+		t.Errorf("host subject = %q; want English (HostLocale nil) regardless of attendee locale", host.Subject)
 	}
 	if !strings.Contains(host.Text, "Hi Alice Host,") {
 		t.Errorf("host body should stay English: %q", host.Text)
