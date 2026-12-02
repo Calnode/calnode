@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -119,5 +120,54 @@ func TestEmbedJS_identityPrefill(t *testing.T) {
 	}
 	if strings.Contains(body, `disabled = 'disabled'`) {
 		t.Error("identity fields use disabled, which removes them from the tab order; use readonly")
+	}
+}
+
+// TestEmbedJS_phoneOutboundRequired pins the widget half of the "we'll call you" location:
+// the widget builds its own form, so the required number field and its client-side check
+// live here separately from book.html. The server refuses a missing number either way
+// (TestBookingPhoneOutbound); this keeps the widget from offering a form that can only fail.
+func TestEmbedJS_phoneOutboundRequired(t *testing.T) {
+	h := &Handler{}
+	rec := httptest.NewRecorder()
+	h.EmbedJS(rec, httptest.NewRequest(http.MethodGet, "/embed.js", nil))
+	body := rec.Body.String()
+
+	for _, want := range []string{
+		`this.info.phone_required`,
+		`phone.required = true`,
+		`'phone_outbound_number'`,
+		`if (phoneRequired && !phone.value.trim())`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("embed.js no longer contains %q - the required phone field may have regressed", want)
+		}
+	}
+}
+
+// TestEmbedJS_nextAvailable pins the widget half of the next available time (#254). The
+// widget does not load booking-logic.js, so it carries its own copies of the two helpers
+// and reads the setting off /public; a BookingLogic call here would throw on the host site.
+func TestEmbedJS_nextAvailable(t *testing.T) {
+	h := &Handler{}
+	rec := httptest.NewRecorder()
+	h.EmbedJS(rec, httptest.NewRequest(http.MethodGet, "/embed.js", nil))
+	body := rec.Body.String()
+
+	for _, want := range []string{
+		`this.info.show_next_available`,
+		`function earliestFreeSlot(slots)`,
+		`function monthsToProbe(now, maxDate, capMonths)`,
+		`if (r.degraded) return;`,
+		`t(this.i18n, 'next_available_hint')`,
+		`class: 'next-available'`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("embed.js no longer contains %q - the next available time may have regressed", want)
+		}
+	}
+	// Comments name BookingLogic as the original; only a call would throw.
+	if call := regexp.MustCompile(`BookingLogic\.\w+\(`).FindString(body); call != "" {
+		t.Errorf("embed.js calls %s, but the widget does not load booking-logic.js", call)
 	}
 }

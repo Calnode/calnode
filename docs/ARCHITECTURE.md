@@ -363,6 +363,30 @@ in discussion #14, issue #19.
   having something available. Fully booked days *are* still openable, deliberately - a
   list of struck-through times explains itself better than a dead date.
 
+### Showing the next available time
+
+`event_types.show_next_available` (migration 00074, **default off**) opts one event type
+into a button above the time list that opens the soonest free day. Requested in
+discussion #254.
+
+- **Worked out in the browser from the free list.** `loadNextAvailable` in book.html and
+  manage.html reads `/slots` month by month from today and stops at the first free
+  slot. It never reads `taken`, which would advertise a struck-through time, and it never
+  walks past `maxDate`, so it cannot run beyond `max_future_days`. `monthsToProbe` and
+  `earliestFreeSlot` live in `assets/booking-logic.js` and are unit tested.
+- **Silent when unsure.** A failed request or a `degraded` response shows nothing: a
+  check that fell over is not the same as "nothing is available".
+- **Timezone.** The server already applies the requested timezone to `/slots`, so the
+  page only formats. Changing the timezone restarts the search.
+- **Reschedule.** manage.html leaves out the booking's own current start, so the button
+  offers the next time the booking could move to.
+- **Two copies of the button.** On narrow screens the calendar step hides the right
+  column, so a second copy sits above the calendar there and `booking.css` shows one
+  at a time.
+- **Embed widget.** It does not load `booking-logic.js`, so `embed.js` mirrors the two
+  helpers and reads `show_next_available` off `/public`. It places its two copies by its
+  own width (the step classes), not by the viewport media query `booking.css` uses.
+
 ### Explaining an empty day, and the minimum-notice gap
 
 Two silences on the booker-facing surfaces, issue #20. A day with nothing on it used to
@@ -410,6 +434,8 @@ them - the most common "why can't I see those times".
 New public and assistant bookings recheck selected external calendars before committing. This uses the same buffer orientation and own-event subtraction as the slots page and checks each required host; round-robin routing filters busy candidates and busy optional guests are omitted. A failed provider check rejects the request with HTTP 503 and a retry message; a busy slot returns HTTP 409. Assistant and MCP bookings keep the same distinction. The external check and database write cannot share a transaction. Rescheduling still uses the existing validation path.
 
 Google Meet and Teams event types can opt into `allow_phone_call`. Their booking page and widget then accept an optional `phone` value. A valid number selects a telephone appointment; leaving it empty preserves video. The booking stores its own location type so management pages, calendar retries, and paid confirmation do not generate a video link for a telephone appointment. Event duplication preserves the setting.
+
+The `phone_outbound` location type ("we'll call you") is the outbound counterpart: the host calls the attendee. The event type carries no number (`validateLocation` requires none); the booking page and widget show a required `phone` field instead, and `CreateBooking` refuses a missing or invalid number with HTTP 400 rather than falling back to another meeting type. A valid number is stored exactly like the `allow_phone_call` path (`bookings.location_type = "phone"`, `location_value = "tel:<number>"`), so calendar events, emails, webhooks and the manage page treat it as an ordinary telephone appointment. The manage page needs no field of its own: a reschedule keeps the booking's stored number. The shared booking core (`createBookingForSlug`) refuses these event types, because the assistant and MCP cannot collect the number, and the booking page and widget hide the assistant for them.
 
 `internal/booking/service.go` (transactions) + `internal/handler/booking_handler.go`
 (HTTP + async side effects).
@@ -776,7 +802,11 @@ as the desired state:
   bordered header cell). Public-page CSP `img-src` allows `https:`/`data:` so the
   logo/banner load (`strictPublicCSP`). Brand is threaded into every send site
   (booking/cancel/reschedule/reassign + worker reminder).
-- Reminders: scheduled as `jobs` and sent by the worker (§13).
+- Reminders: scheduled as `jobs` and sent by the worker (§13). One job per
+  `hours_before` entry, at `start_at - hours_before`, on create and again on
+  reschedule (`replaceReminderJobs`). A reminder whose moment passed more than
+  `reminderGrace` (5 min) ago is **skipped**, not sent at once: a booking made 5 h out
+  with `[24, 2]` gets only the 2 h reminder, since the confirmation covers the rest.
 - **Deliverability note (ops):** prod sends via **Resend** SMTP
   (`smtp.resend.com`, user `resend`, password = API key, STARTTLS); `orchestratr.ai`
   verified so any `@orchestratr.ai` From works. Email settings are **per-instance in
@@ -800,11 +830,27 @@ as the desired state:
 - `internal/webhook`: enqueues `booking.created` / `.cancelled` / `.rescheduled`
   plus the notetaker events `recording.completed` / `transcript.ready` / `notes.ready`
   (reference payloads — booking-shaped, keyed by id; consumers fetch the artifact body
-  via REST/MCP). There is **no** `booking.reminder` webhook event. Deliveries are signed
+  via REST/MCP). **`booking.reminder`** fires from the `reminder.send` job, once per
+  configured `hours_before`, so an external SMS/push sender stays stateless: Calnode keeps
+  owning scheduling, reschedules and cancellations, the receiver only delivers. It passes
+  the same gates as the reminder email (booking still `confirmed`, host's
+  `notify_reminder` on) and carries `hours_before` in `data` whatever the webhook's field
+  selection. It is enqueued **before** the email with `EnqueueOnce`: the delivery ID is
+  derived from (webhook, booking, `hours_before`, `start_at`) and inserted with
+  `INSERT OR IGNORE`, so a job retried after a failed email collapses instead of
+  delivering twice, while a reschedule (new `start_at`) gets its own event. Deliveries are signed
   **HMAC-SHA256**, header `X-Calnode-Signature` (+ `X-Calnode-Event`/`-Delivery`),
   secret stored encrypted. The worker's HTTP client is **SSRF-guarded** (resolves
   DNS, blocks private/loopback/CGNAT/ULA IPs, dials the resolved IP to avoid
   re-resolution) since webhook URLs are user-supplied.
+- **`WEBHOOK_ALLOWED_CIDRS`** (operator env, empty by default) exempts listed private
+  networks from that guard, for a receiver in a sibling container. One rule,
+  `netutil.ResolveSafeAllowing`, is applied at save time (`validateWebhookURL`) and at
+  dial time (`SafeTransportAllowing`), so DNS rebinding between the two gains nothing.
+  Link-local / metadata and the unspecified address are refused **before** the list is
+  consulted (`blockedWebhookIP`), so listing `169.254.0.0/16` or `0.0.0.0/0` can't
+  reach `169.254.169.254`. Env-only, never an in-app setting: workspace admins create
+  webhooks, and must not be able to widen where those can reach.
 - **Per-webhook payload fields:** each webhook chooses which fields land in the `data`
   object (`webhooks.fields` JSON, migration 00027) — incl. attendee PII + intake
   answers. NULL ⇒ the original default set (so existing webhooks are unchanged and

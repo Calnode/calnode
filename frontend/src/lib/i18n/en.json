@@ -188,7 +188,8 @@
 			"hideResponses": "Hide responses",
 			"showResponses": "Show responses",
 			"reschedule": "Reschedule",
-			"cancel": "Cancel booking"
+			"cancel": "Cancel booking",
+			"delete": "Delete booking"
 		},
 		"cancelReschedule": "Cancel reschedule",
 		"details": {
@@ -221,6 +222,20 @@
 		"status": {
 			"confirmed": "confirmed",
 			"cancelled": "cancelled"
+		},
+		"confirmDelete": {
+			"title": "Delete this booking permanently?",
+			"description": "Removes the booking with the attendee's name, email and answers, for a data deletion request. No one is notified. A calendar event of a past meeting stays on your calendar; delete it there without notifying guests. This can't be undone.",
+			"confirm": "Delete permanently",
+			"cancel": "Keep booking"
+		},
+		"delete": {
+			"error": {
+				"cancel_first": "Cancel the upcoming booking first, then delete it.",
+				"paid_booking": "Paid bookings keep their record and cannot be deleted here.",
+				"recordings_first": "Delete the recordings of this booking first (Recordings).",
+				"calendar_pending": "The calendar event is still being removed. Try again in a few minutes."
+			}
 		}
 	},
 	"availability": {
@@ -1631,6 +1646,8 @@
 			"showTaken": "Show booked times as unavailable",
 			"showTakenHint": "Booked times appear struck through on the booking page instead of being hidden, so visitors can see the calendar filling up. Only times inside your working hours are shown, never the rest of your day.",
 			"showTakenWarning": "Anyone with the booking link can see which hours are taken.",
+			"showNextAvailable": "Show the next available time",
+			"showNextAvailableHint": "Adds a button above the time list, such as \"Next available: Wed, Nov 18, 10:00 AM\", that opens that day. It uses the same times a visitor can already see.",
 			"allowPhoneCall": "Let invitees choose a phone call by entering their number"
 		},
 		"location": {
@@ -1642,6 +1659,7 @@
 				"googleMeet": "Google Meet",
 				"livekit": "Calnode Video (LiveKit)",
 				"phone": "Phone call",
+				"phoneOutbound": "We call the attendee",
 				"link": "Video link",
 				"inPerson": "In person"
 			},
@@ -1651,6 +1669,7 @@
 				"meetLink": "Meet link",
 				"teamsLink": "Teams link",
 				"phone": "Phone number",
+				"attendeePhone": "Attendee's phone number",
 				"address": "Address",
 				"details": "Details",
 				"videoRoom": "Video room"
@@ -1682,7 +1701,8 @@
 					"notConfigured": "Zoom isn't set up for this workspace (an admin can add it in Settings → Zoom),",
 					"pasteFallback": "or paste a Zoom link below to use for every booking."
 				},
-				"livekit": "A secure video room is created automatically for each booking — no link needed. Guests join in the browser. (Set up the server in Settings → Video.)"
+				"livekit": "A secure video room is created automatically for each booking — no link needed. Guests join in the browser. (Set up the server in Settings → Video.)",
+				"phoneOutbound": "The booking form asks the attendee for their phone number (required). You call them at the booked time; the number is the booking's location, so it's in the calendar event and emails as a tap-to-call link."
 			}
 		},
 		"invite": {

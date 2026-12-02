@@ -29,6 +29,7 @@
 		{ value: 'google_meet',  label: $t('eventTypeEditor.location.types.googleMeet') },
 		{ value: 'livekit',      label: $t('eventTypeEditor.location.types.livekit') },
 		{ value: 'phone',        label: $t('eventTypeEditor.location.types.phone') },
+		{ value: 'phone_outbound', label: $t('eventTypeEditor.location.types.phoneOutbound') },
 		{ value: 'link',         label: $t('eventTypeEditor.location.types.link') },
 		{ value: 'in_person',    label: $t('eventTypeEditor.location.types.inPerson') },
 	]);
@@ -86,7 +87,7 @@
 	let form = $state({
 		display_order: 0,
 		name: '', slug: '', description: '', duration_minutes: 30, slot_interval_minutes: 30,
-		is_active: true, is_public: true, show_taken_slots: false,
+		is_active: true, is_public: true, show_taken_slots: false, show_next_available: false,
 		invite_delivery: 'calendar' as EventType['invite_delivery'],
 		location_type: 'link', location_value: '',
 		buffer_before_minutes: 0, buffer_after_minutes: 0,
@@ -335,6 +336,7 @@
 				is_active: et.is_active,
 				is_public: et.is_public,
 				show_taken_slots: et.show_taken_slots ?? false,
+				show_next_available: et.show_next_available ?? false,
 				invite_delivery: et.invite_delivery ?? 'calendar',
 				location_type: et.location_type,
 				location_value: et.location_value ?? '',
@@ -396,10 +398,12 @@
 				is_active: form.is_active,
 				is_public: form.is_public,
 				show_taken_slots: form.show_taken_slots,
+				show_next_available: form.show_next_available,
 				invite_delivery: form.invite_delivery,
 				allow_phone_call: allowPhoneCall,
 				location_type: form.location_type,
-				location_value: form.location_value.trim() || null,
+				// "We'll call you" has no host-side value: the attendee gives their number at booking.
+				location_value: form.location_type === 'phone_outbound' ? null : form.location_value.trim() || null,
 				buffer_before_minutes: Number(form.buffer_before_minutes),
 				buffer_after_minutes: Number(form.buffer_after_minutes),
 				min_notice_minutes: Number(form.min_notice_minutes),
@@ -703,6 +707,14 @@
 			</p>
 		</div>
 
+		<div class="mt-4 space-y-1.5">
+			<div class="flex items-center gap-2">
+				<Checkbox id="show-next-available" bind:checked={form.show_next_available} />
+				<Label for="show-next-available" class="cursor-pointer font-normal">{$t('eventTypeEditor.general.showNextAvailable')}</Label>
+			</div>
+			<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.general.showNextAvailableHint')}</p>
+		</div>
+
 		{#if isOnlineMeeting(form.location_type)}
 			<label class="flex items-center gap-3 text-sm"><input type="checkbox" bind:checked={allowPhoneCall} />{$t('eventTypeEditor.general.allowPhoneCall')}</label>
 		{/if}
@@ -763,6 +775,11 @@
 							</p>
 						{/if}
 						<Input id="et-loc-val" bind:value={form.location_value} placeholder={zoomAutoGen ? $t('eventTypeEditor.location.placeholder.optionalFallback') : $t('eventTypeEditor.location.placeholder.pasteZoom')} />
+					{:else if form.location_type === 'phone_outbound'}
+						<Label>{$t('eventTypeEditor.location.labels.attendeePhone')}</Label>
+						<p class="rounded-md border border-green-600/20 bg-green-50 px-3 py-2 text-sm text-green-700">
+							{$t('eventTypeEditor.location.hint.phoneOutbound')}
+						</p>
 					{:else if form.location_type === 'livekit'}
 						<Label>{$t('eventTypeEditor.location.labels.videoRoom')}</Label>
 						<p class="rounded-md border border-green-600/20 bg-green-50 px-3 py-2 text-sm text-green-700">
