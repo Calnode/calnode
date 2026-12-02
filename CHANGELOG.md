@@ -32,6 +32,24 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **German for the admin interface.** The SvelteKit admin now ships `de` alongside `en`
+  and `fr` (`frontend/src/lib/i18n/de.json`, formal *Sie*, terse). Like every non-English
+  catalogue it is a translation without a separate native review. Only English is bundled
+  now; `fr` and `de` are fetched when selected, so an English admin no longer downloads
+  them. The event-type preview's
+  end time now uses a 24-hour clock for every non-English admin locale, not only French.
+- **Operator- and host-facing emails follow the configured fallback language.** The host
+  notifications (new booking, cancellation, reschedule), the login link, password reset,
+  team invitation and the email-settings test message now read their text from the booker
+  catalogue in the operator's fallback language (`server_settings.fallback_locale`). With no
+  fallback set, or English, the output is byte-identical to before. Attendee emails still
+  follow the attendee's own locale.
+  The new copy exists in English and German only. Where the fallback language is another
+  shipped locale (`fr`, `fr-CA`, `es`, `it`, `nl`, `pl`, `pt`, `sv`, `el`), these emails
+  mix languages: the greeting and field labels are translated, while the subject and lead
+  sentence fall back to English until that locale adds the 22 new keys (`email_host_*`,
+  `email_magic_*`, `email_reset_*`, `email_invite_*`, `email_test_*`, `email_link_paste`,
+  `email_ignore_unrequested`). Before, they were English throughout.
 - **Delete a booking for an erasure request.** Owners and admins can now permanently remove a
   booking from the Bookings list (trash icon, confirmation dialog; `DELETE /v1/bookings/{id}`).
   It removes the booking with its attendees, answers, manage links and host assignments, plus the
@@ -49,13 +67,18 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   and an informal one would be wrong for everyone else. `de` is unchanged and stays formal.
   The variant is never offered in the language switcher or matched from `Accept-Language`;
   select it with `?lang=de-x-neutral` or `<calnode-booking lang="de-x-neutral">`.
-
 - **Next available time on the booking page.** A per-event-type setting, off by default,
   adds a button above the time list, such as "Next available: Wed, Nov 18, 10:00 AM", that
   opens that day. It is worked out from the free times only, walks forward month by month
   but never past `max_future_days`, and shows nothing when the availability check failed or
   was degraded, rather than implying there is none. It appears on the booking and reschedule
   pages and in the embed widget. Proposed in discussion #254.
+
+### Changed
+
+- **German booker wording.** A booking is now *verschoben* (moved) rather than *umgebucht*,
+  which reads as travel rebooking; a few other strings were made more idiomatic. The same
+  changes are mirrored in `de-x-neutral`.
 
 ### Fixed
 

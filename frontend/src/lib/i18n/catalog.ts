@@ -1,19 +1,23 @@
 // Store-free catalog helpers. English is the source of truth; missing keys
 // (and unknown locales) fall back to the English catalog, then to the key.
 //
+// English is bundled statically; every other catalogue is a dynamic import,
+// fetched on first use (`loadCatalog`) so an English admin never downloads
+// French or German.
+//
 // Adding a locale: copy en.json to <code>.json, translate the values (keep
-// every key and any {placeholders}), then register the import in `catalogs`
-// and the display name in ADMIN_LOCALES. No other code change is required.
+// every key and any {placeholders}), then register a loader in `loaders` and
+// the display name in ADMIN_LOCALES. No other code change is required.
 // Sentences that embed operator links use named {placeholders} rendered by
 // LinkedText — never {@html} catalog content.
 // Booking-page locales (internal/i18n/locales) are a separate system.
 
 import en from './en.json' with { type: 'json' };
-import fr from './fr.json' with { type: 'json' };
 
 export const ADMIN_LOCALES = [
 	{ code: 'en', name: 'English' },
-	{ code: 'fr', name: 'Français' }
+	{ code: 'fr', name: 'Français' },
+	{ code: 'de', name: 'Deutsch' }
 ] as const;
 
 export type AdminLocale = (typeof ADMIN_LOCALES)[number]['code'];
@@ -22,7 +26,33 @@ export const STORAGE_KEY = 'calnode-admin-locale';
 
 type Catalog = Record<string, unknown>;
 
-const catalogs: Record<AdminLocale, Catalog> = { en, fr };
+// Catalogues loaded so far. `translate` reads from here, so a locale whose
+// catalogue is not in yet (or failed to load) falls back to English per key.
+const catalogs: Partial<Record<AdminLocale, Catalog>> = { en };
+
+// Exported so the node:test copy of the suite can stub them: Node refuses a JSON import
+// without an import attribute, and Vite's dev server refuses one with it.
+export const loaders: Partial<Record<AdminLocale, () => Promise<{ default: Catalog }>>> = {
+	fr: () => import('./fr.json'),
+	de: () => import('./de.json')
+};
+
+/**
+ * Make `code`'s catalogue available to `translate`. Resolves true when it is
+ * loaded, false when the import failed (offline, stale deploy): the caller
+ * carries on and `translate` serves English for every key.
+ */
+export async function loadCatalog(code: AdminLocale): Promise<boolean> {
+	if (catalogs[code]) return true;
+	const load = loaders[code];
+	if (!load) return false;
+	try {
+		catalogs[code] = (await load()).default;
+		return true;
+	} catch {
+		return false;
+	}
+}
 
 const localeSet = new Set<string>(ADMIN_LOCALES.map((l) => l.code));
 
@@ -113,14 +143,15 @@ export function translate(
 	key: string,
 	vars?: Record<string, string | number>
 ): string {
+	const active = catalogs[code] ?? en;
 	let hit: string | undefined;
 	if (vars && typeof vars.count === 'number') {
 		const form = pluralForm(code, vars.count);
-		hit = lookup(catalogs[code], `${key}.${form}`) ?? lookup(catalogs.en, `${key}.${form}`);
+		hit = lookup(active, `${key}.${form}`) ?? lookup(en, `${key}.${form}`);
 	}
-	hit ??= lookup(catalogs[code], key) ?? lookup(catalogs.en, key);
+	hit ??= lookup(active, key) ?? lookup(en, key);
 	// A plural object with no usable count still has an `.other` leaf.
-	hit ??= lookup(catalogs[code], `${key}.other`) ?? lookup(catalogs.en, `${key}.other`);
+	hit ??= lookup(active, `${key}.other`) ?? lookup(en, `${key}.other`);
 	return interpolate(hit ?? key, vars);
 }
 

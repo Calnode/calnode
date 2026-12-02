@@ -6,6 +6,7 @@ import { derived, get, writable } from 'svelte/store';
 import {
 	type AdminLocale,
 	STORAGE_KEY,
+	loadCatalog,
 	resolveInitialLocale,
 	translate,
 	translatePlural,
@@ -19,6 +20,7 @@ export {
 	STORAGE_KEY,
 	isAdminLocale,
 	matchAdminLocale,
+	loadCatalog,
 	resolveInitialLocale,
 	pluralForm,
 	translate,
@@ -48,21 +50,37 @@ function applyDocumentLang(code: AdminLocale) {
 }
 
 const initial = resolveInitialLocale(readStoredLocale(), browserLanguages());
-applyDocumentLang(initial);
 
-export const locale = writable<AdminLocale>(initial);
+// The store only ever holds a locale whose catalogue is already loaded (or
+// failed to load, in which case `translate` serves English), so a switch is one
+// atomic update and the UI never renders keys or the wrong language in between.
+export const locale = writable<AdminLocale>('en');
 
-locale.subscribe((code) => {
-	applyDocumentLang(code);
+// When the catalogue failed to load, the page renders English, so <html lang> says so; the
+// store and the stored preference keep the operator's choice (the next load retries).
+function apply(code: AdminLocale, loaded: boolean) {
+	locale.set(code);
+	applyDocumentLang(loaded ? code : 'en');
 	try {
 		localStorage.setItem(STORAGE_KEY, code);
 	} catch {
 		// Private mode / blocked storage — the in-memory store still works.
 	}
-});
+}
 
-export function setLocale(code: AdminLocale) {
-	locale.set(code);
+/**
+ * Resolves once the starting locale is applied. The root `+layout.ts` awaits it,
+ * which holds the first render until the catalogue is in.
+ */
+export const localeReady: Promise<void> = loadCatalog(initial).then((ok) => apply(initial, ok));
+
+let switchSeq = 0;
+
+export async function setLocale(code: AdminLocale) {
+	const mine = ++switchSeq;
+	const ok = await loadCatalog(code);
+	// A newer switch started while this one was loading: let it win.
+	if (mine === switchSeq) apply(code, ok);
 }
 
 /** BCP-47 tag for Intl (`en`, `fr`). */
