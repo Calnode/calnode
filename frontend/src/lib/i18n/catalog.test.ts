@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import en from './en.json' with { type: 'json' };
 import fr from './fr.json' with { type: 'json' };
 import de from './de.json' with { type: 'json' };
@@ -7,6 +7,8 @@ import de from './de.json' with { type: 'json' };
 const TRANSLATIONS = { fr, de } as const;
 import {
 	isAdminLocale,
+	loadCatalog,
+	loaders,
 	matchAdminLocale,
 	pluralForm,
 	resolveInitialLocale,
@@ -15,6 +17,12 @@ import {
 	translatePlural,
 	translatePluralPair
 } from './catalog.ts';
+
+// Node cannot `import('./fr.json')` without an import attribute (and Vite's dev server
+// rejects one with it), so hand the statically imported catalogues to the loader table.
+// The real dynamic imports are exercised by store.test.ts in the browser suite.
+loaders.fr = async () => ({ default: fr });
+loaders.de = async () => ({ default: de });
 
 const LINKED_SENTENCES: Record<string, string[]> = {
 	'calendar.noProvider.body': ['google'],
@@ -72,6 +80,20 @@ function allEntries(): [string, string][] {
 		Object.entries(flatten(catalog)).map(([k, v]): [string, string] => [`${i}:${k}`, v])
 	);
 }
+
+describe('lazy catalogues', () => {
+	// Runs before any other test loads `de`, so it sees the unloaded state.
+	test('a locale that is not loaded yet reads as English, then as itself once loaded', async () => {
+		assert.equal(translate('de', 'layout.nav.settings'), translate('en', 'layout.nav.settings'));
+		assert.equal(await loadCatalog('de'), true);
+		assert.equal(translate('de', 'layout.nav.settings'), de.layout.nav.settings);
+		assert.notEqual(translate('de', 'layout.nav.settings'), translate('en', 'layout.nav.settings'));
+	});
+
+	test('English needs no load', async () => {
+		assert.equal(await loadCatalog('en'), true);
+	});
+});
 
 describe('admin i18n catalogs', () => {
 	for (const [code, catalog] of Object.entries(TRANSLATIONS)) {
@@ -142,6 +164,8 @@ describe('admin i18n catalogs', () => {
 });
 
 describe('translate', () => {
+	before(() => loadCatalog('fr'));
+
 	test('returns the French string when the key exists', () => {
 		assert.equal(translate('fr', 'layout.nav.eventTypes'), 'Types de rendez-vous');
 		assert.equal(translate('fr', 'layout.nav.settings'), 'Paramètres');
@@ -234,6 +258,8 @@ describe('pluralForm', () => {
 });
 
 describe('translatePlural', () => {
+	before(() => loadCatalog('fr'));
+
 	test('picks singular and plural member counts per locale', () => {
 		assert.equal(translatePlural('en', 'teams.memberCount', 1), '1 member');
 		assert.equal(translatePlural('en', 'teams.memberCount', 0), '0 members');
