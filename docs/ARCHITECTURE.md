@@ -1138,14 +1138,22 @@ types that have required questions.
   "skip validation":
   - **What it skips:** minimum notice, `max_future_days` and the hosts' availability
     windows (weekly rules and date overrides) - the three rules in `validateBookingTime`,
-    which takes the bypass as a parameter (`validateRescheduleTime` hands it through),
-    plus `filterAvailableHosts`, which re-checks the same windows on create. For round
-    robin the rotation therefore picks among all candidates free of conflicts.
+    which takes the bypass as a parameter (`validateRescheduleTime` hands it through).
+    `filterAvailableHosts`, which re-checks the same windows per host on create, still
+    runs for round robin (see below) and is left out only for fixed and collective
+    under a waived refusal, where every candidate has a seat and filtering would drop
+    the host outside their hours from the booking instead of booking them.
     **Nothing else:** the overlap checks in `booking.Service.Create` and `Reschedule`,
     host resolution, intake answers, the paid-event refusal and, on create, the
     external calendar busy check (`calendarFreeHosts`) all still run. Reschedule has
     never had a calendar busy check, with or without the flag, so nothing is lost there. A time that collides with an existing booking is refused with the
     flag exactly as without it.
+  - **Not in the past, flag or not.** Waiving minimum notice does not waive the floor
+    underneath it: a start that has already passed is refused under the flag with
+    `errStartInPast`, on create and on reschedule, and is never treated as a waivable
+    availability refusal. Without the flag it stays the ordinary `errSlotUnavailable`
+    for every caller; only `reschedule_booking` answers with the same explicit message
+    in both cases, since "resend with `skip_availability`" would be wrong advice there.
   - **Who:** owners and admins only. `mcpAvailabilityOverride` (`mcp_oauth.go`) reads the
     caller bound by `MCPCallerMiddleware`; no tool argument can grant it. It runs before
     anything is loaded (on reschedule, before the member's "booking not found" check,
@@ -1178,6 +1186,12 @@ types that have required questions.
     (including `filterAvailableHosts` on create) and the column stays NULL - or, on a
     reschedule, is cleared like on any ordinary move - so it never claims an override
     for a booking that sits in a regular slot.
+  - **Round robin keeps the host filter under the flag.** A waived refusal may have been
+    minimum notice or the booking window, which say nothing about hours, so the
+    rotation still gets only the hosts within theirs and cannot land on an out-of-hours
+    host while an in-hours one is free. Only when the filter finds nobody within hours
+    (the hours rule itself was waived) does the rotation pick among all candidates. The
+    booking is recorded either way, because a refusal was waived.
   - **Round robin: the one case decided after the rules.** There the slot "exists" as
     soon as one rotation host is within hours, so the rules can pass while every such
     host is already taken (overlap or calendar busy). Under the flag, and only when

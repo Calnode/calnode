@@ -109,7 +109,7 @@ the API, not buried in a UI.
 `get_event_type`, `get_available_slots`, `create_booking`, `get_booking`,
 `reschedule_booking`, `cancel_booking`, `list_bookings`. Owners and admins can pass
 `skip_availability` to `create_booking` and `reschedule_booking` for a time outside
-normal availability (never past the double-booking check). The MCP tools call the same internal services as
+normal availability (never past the double-booking check, never in the past). The MCP tools call the same internal services as
 the REST API (no parallel code path), so booking side effects — calendar events,
 confirmation emails, webhooks, reminders — fire identically.
 

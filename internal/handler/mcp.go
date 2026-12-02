@@ -54,12 +54,12 @@ func (h *Handler) MCPServer() *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_booking",
-		Description: "Book a slot on an event type. slot_start must be an exact start from get_available_slots. Answers the event type's required intake questions if any. Returns the created booking (with its id and assigned host). Workspace owners and admins may set skip_availability to book a time that was never offered (outside working hours, inside the minimum notice, beyond the booking window); it is refused for anyone else, and a time that collides with an existing booking is refused either way.",
+		Description: "Book a slot on an event type. slot_start must be an exact start from get_available_slots. Answers the event type's required intake questions if any. Returns the created booking (with its id and assigned host). Workspace owners and admins may set skip_availability to book a time that was never offered (outside working hours, inside the minimum notice, beyond the booking window); it is refused for anyone else, and a time that collides with an existing booking, or that is already in the past, is refused either way.",
 	}, h.mcpCreateBooking)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "reschedule_booking",
-		Description: "Move an existing booking to a new start time (RFC3339). The duration is preserved. Fails if the new slot is taken, outside availability, or the booking is cancelled. Workspace owners and admins may set skip_availability to move it to a time outside availability (working hours, minimum notice, booking window); it is refused for anyone else, and a time that collides with another booking is refused either way.",
+		Description: "Move an existing booking to a new start time (RFC3339). The duration is preserved. Fails if the new slot is taken, outside availability, or the booking is cancelled. Workspace owners and admins may set skip_availability to move it to a time outside availability (working hours, minimum notice, booking window); it is refused for anyone else, and a time that collides with another booking, or that is already in the past, is refused either way.",
 	}, h.mcpRescheduleBooking)
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -376,7 +376,7 @@ type createBookingIn struct {
 	Answers       []mcpAnswer `json:"answers,omitempty" jsonschema:"answers to the event type's intake questions, if any are required"`
 	// SkipAvailability is only a request. Whether it is honoured is decided from the
 	// authenticated caller's role in mcpAvailabilityOverride, never from this field.
-	SkipAvailability bool `json:"skip_availability,omitempty" jsonschema:"owners and admins only: book this time even though it is outside the hosts' availability, inside the minimum notice or beyond the booking window. Never bypasses the double-booking check. Refused, with nothing booked, for any other caller"`
+	SkipAvailability bool `json:"skip_availability,omitempty" jsonschema:"owners and admins only: book this time even though it is outside the hosts' availability, inside the minimum notice or beyond the booking window. Never bypasses the double-booking check, and never books a time in the past. Refused, with nothing booked, for any other caller"`
 }
 
 func (h *Handler) mcpCreateBooking(ctx context.Context, _ *mcp.CallToolRequest, in createBookingIn) (*mcp.CallToolResult, bookingJSON, error) {
@@ -439,7 +439,7 @@ type rescheduleBookingIn struct {
 	BookingID    string `json:"booking_id"`
 	NewSlotStart string `json:"new_slot_start" jsonschema:"the new start as RFC3339; the duration is preserved"`
 	// SkipAvailability is only a request; see createBookingIn.
-	SkipAvailability bool `json:"skip_availability,omitempty" jsonschema:"owners and admins only: move the booking to this time even though it is outside the hosts' availability, inside the minimum notice or beyond the booking window. Never bypasses the double-booking check. Refused, with nothing changed, for any other caller"`
+	SkipAvailability bool `json:"skip_availability,omitempty" jsonschema:"owners and admins only: move the booking to this time even though it is outside the hosts' availability, inside the minimum notice or beyond the booking window. Never bypasses the double-booking check, and never moves to a time in the past. Refused, with nothing changed, for any other caller"`
 }
 
 // errRescheduleOutsideAvailability is reschedule_booking's refusal for a target that
@@ -482,6 +482,11 @@ func (h *Handler) mcpRescheduleBooking(ctx context.Context, _ *mcp.CallToolReque
 	newEnd := newStart.Add(time.Duration(durMins) * time.Minute)
 	overridden, err := h.validateRescheduleTime(ctx, b.ID, b.EventTypeID, b.HostID, newStart, newEnd, overrideBy != "")
 	if err != nil {
+		// A target that has already passed is refused with or without the flag, and
+		// must not be answered with "resend with skip_availability": that would not help.
+		if errors.Is(err, errStartInPast) || (errors.Is(err, errSlotUnavailable) && startInPast(newStart)) {
+			return nil, bookingJSON{}, errStartInPast
+		}
 		if errors.Is(err, errSlotUnavailable) {
 			return nil, bookingJSON{}, errRescheduleOutsideAvailability
 		}

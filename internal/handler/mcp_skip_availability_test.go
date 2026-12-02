@@ -1022,3 +1022,118 @@ func TestMCP_skipAvailability_rescheduleWaivesOnlyTheAvailabilityRefusal(t *test
 		t.Errorf("availability_override_by = %q; want NULL", got.String)
 	}
 }
+
+// Round robin under a waived minimum notice (review of #305). The waived rule says
+// nothing about hours, so the rotation must still prefer the host who is within theirs.
+// The rotation is by priority with the member first, so over the unfiltered pool it
+// would pick the member, who is outside their hours. The booking is still recorded as
+// an override, because the notice was waived.
+func TestMCP_skipAvailability_roundRobinKeepsHostFilterUnderWaivedNotice(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	f.makeRoundRobin(t)
+	f.setBookingWindow(t, 48*60, 0)
+	if _, err := f.db.Exec(`UPDATE event_types SET rr_strategy = 'priority' WHERE id = ?`, f.etID); err != nil {
+		t.Fatalf("set priority strategy: %v", err)
+	}
+	if _, err := f.db.Exec(`UPDATE event_type_hosts SET priority = -1 WHERE event_type_id = ? AND user_id = ?`, f.etID, f.memberID); err != nil {
+		t.Fatalf("put the member first: %v", err)
+	}
+
+	// 10h ahead of the pinned clock with 48h required, inside the owner's hours.
+	soon := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+	if _, err := f.create(f.adminCtx, soon, "soon@example.com", false); err == nil {
+		t.Fatal("create_booking inside the minimum notice succeeded without skip_availability")
+	}
+	id := f.mustCreate(t, f.adminCtx, soon, "soon@example.com", true)
+	if got := f.hostOf(t, id); got != f.ownerID {
+		t.Errorf("host = %q; want the host within their hours %q, not the one outside", got, f.ownerID)
+	}
+	if got := f.overrideBy(t, id); !got.Valid || got.String != f.adminID {
+		t.Errorf("availability_override_by = %+v; want the acting admin's id %q (the notice was waived)", got, f.adminID)
+	}
+
+	// The in-hours host is now taken at that time: the fallback to the host outside
+	// their hours still applies, and is recorded.
+	second := f.mustCreate(t, f.adminCtx, soon, "second@example.com", true)
+	if got := f.hostOf(t, second); got != f.memberID {
+		t.Errorf("host of the second booking = %q; want the host outside their hours %q", got, f.memberID)
+	}
+	if got := f.overrideBy(t, second); !got.Valid || got.String != f.adminID {
+		t.Errorf("availability_override_by on the fallback = %+v; want %q", got, f.adminID)
+	}
+}
+
+// A collective event type under the override keeps every host: the one outside their
+// hours is booked along with the others, not filtered out of the booking.
+func TestMCP_skipAvailability_collectiveKeepsEveryHost(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	f.makeRoundRobin(t)
+	if _, err := f.db.Exec(`UPDATE event_types SET routing_mode = 'collective' WHERE id = ?`, f.etID); err != nil {
+		t.Fatalf("set collective: %v", err)
+	}
+	if _, err := f.db.Exec(`UPDATE event_type_hosts SET role = 'required' WHERE event_type_id = ?`, f.etID); err != nil {
+		t.Fatalf("set required hosts: %v", err)
+	}
+	// 10:00 is inside the owner's hours and outside the member's (who has none).
+	if _, err := f.create(f.ownerCtx, f.at(10, 0), "group@example.com", false); err == nil {
+		t.Fatal("collective booking with a host outside their hours succeeded without skip_availability")
+	}
+	id := f.mustCreate(t, f.ownerCtx, f.at(10, 0), "group@example.com", true)
+	var n int
+	if err := f.db.QueryRow(`SELECT COUNT(*) FROM booking_hosts WHERE booking_id = ?`, id).Scan(&n); err != nil {
+		t.Fatalf("count booking hosts: %v", err)
+	}
+	if n != 2 {
+		t.Errorf("hosts on the collective override booking = %d; want both", n)
+	}
+	if got := f.overrideBy(t, id); !got.Valid || got.String != f.ownerID {
+		t.Errorf("availability_override_by = %+v; want %q", got, f.ownerID)
+	}
+}
+
+// "Not in the past" is a floor the override does not lift (review of #305): waiving the
+// minimum notice does not make a start bookable that has already passed. The time is
+// inside the host's hours, so the floor alone decides. The test clock is pinned to
+// 2026-06-01T00:00Z.
+func TestMCP_skipAvailability_createRefusesStartInPast(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	past := time.Date(2026, 5, 31, 10, 0, 0, 0, time.UTC)
+
+	if _, err := f.create(f.ownerCtx, past, "past@example.com", true); !errors.Is(err, errStartInPast) {
+		t.Errorf("create_booking in the past with skip_availability: err = %v; want errStartInPast", err)
+	}
+	// Without the flag it is the ordinary refusal, as before.
+	if _, err := f.create(f.ownerCtx, past, "past@example.com", false); err == nil || errors.Is(err, errStartInPast) {
+		t.Errorf("create_booking in the past without skip_availability: err = %v; want the ordinary refusal", err)
+	}
+	// One second ago is in the past as well; minimum notice 0 does not change that.
+	if _, err := f.create(f.ownerCtx, time.Date(2026, 5, 31, 23, 59, 59, 0, time.UTC), "past@example.com", true); !errors.Is(err, errStartInPast) {
+		t.Errorf("create_booking one second in the past: err = %v; want errStartInPast", err)
+	}
+	if n := f.bookingCount(t); n != 0 {
+		t.Fatalf("bookings = %d; want 0", n)
+	}
+}
+
+// The same floor on reschedule: a target in the past is refused with the flag, the
+// booking stays where it was and its override record is untouched. The refusal is not
+// the "resend with skip_availability" one, with or without the flag.
+func TestMCP_skipAvailability_rescheduleRefusesTargetInPast(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	origin := f.at(22, 0)
+	id := f.mustCreate(t, f.adminCtx, origin, "guest@example.com", true)
+	past := time.Date(2026, 5, 31, 10, 0, 0, 0, time.UTC)
+
+	for _, skip := range []bool{true, false} {
+		err := f.reschedule(f.ownerCtx, id, past, skip)
+		if !errors.Is(err, errStartInPast) {
+			t.Errorf("reschedule_booking into the past (skip_availability=%v): err = %v; want errStartInPast", skip, err)
+		}
+		if got := f.startAt(t, id); !got.Equal(origin) {
+			t.Fatalf("booking moved to %s by a refused request (skip_availability=%v)", got, skip)
+		}
+		if got := f.overrideBy(t, id); !got.Valid || got.String != f.adminID {
+			t.Errorf("availability_override_by after the refused move = %+v; want it untouched (%q)", got, f.adminID)
+		}
+	}
+}
