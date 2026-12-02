@@ -188,7 +188,8 @@
 			"hideResponses": "Antworten ausblenden",
 			"showResponses": "Antworten anzeigen",
 			"reschedule": "Verschieben",
-			"cancel": "Buchung stornieren"
+			"cancel": "Buchung stornieren",
+			"delete": "Buchung löschen"
 		},
 		"cancelReschedule": "Verschieben abbrechen",
 		"details": {
@@ -221,6 +222,20 @@
 		"status": {
 			"confirmed": "bestätigt",
 			"cancelled": "storniert"
+		},
+		"confirmDelete": {
+			"title": "Diese Buchung endgültig löschen?",
+			"description": "Entfernt die Buchung samt Name, E-Mail-Adresse und Antworten des Teilnehmers, etwa für eine Löschanfrage. Niemand wird benachrichtigt. Der Kalendereintrag einer vergangenen Besprechung bleibt in Ihrem Kalender; löschen Sie ihn dort, ohne die Gäste zu benachrichtigen. Dies kann nicht rückgängig gemacht werden.",
+			"confirm": "Endgültig löschen",
+			"cancel": "Buchung behalten"
+		},
+		"delete": {
+			"error": {
+				"cancel_first": "Stornieren Sie zuerst die bevorstehende Buchung und löschen Sie sie danach.",
+				"paid_booking": "Bezahlte Buchungen bleiben als Nachweis erhalten und können hier nicht gelöscht werden.",
+				"recordings_first": "Löschen Sie zuerst die Aufzeichnungen dieser Buchung (Aufzeichnungen).",
+				"calendar_pending": "Der Kalendereintrag wird noch entfernt. Versuchen Sie es in einigen Minuten erneut."
+			}
 		}
 	},
 	"availability": {
@@ -1631,6 +1646,8 @@
 			"showTaken": "Gebuchte Zeiten als nicht verfügbar anzeigen",
 			"showTakenHint": "Gebuchte Zeiten erscheinen auf der Buchungsseite durchgestrichen, statt ausgeblendet zu werden, sodass Besucher sehen, wie sich der Kalender füllt. Angezeigt werden nur Zeiten innerhalb Ihrer Arbeitszeiten, nie der Rest Ihres Tages.",
 			"showTakenWarning": "Jeder mit dem Buchungslink kann sehen, welche Stunden belegt sind.",
+			"showNextAvailable": "Nächsten freien Termin anzeigen",
+			"showNextAvailableHint": "Fügt über der Zeitenliste eine Schaltfläche hinzu, etwa „Nächste verfügbare Zeit: Mi., 18. Nov., 10:00“, die diesen Tag öffnet. Sie verwendet dieselben Zeiten, die ein Besucher bereits sehen kann.",
 			"allowPhoneCall": "Teilnehmern erlauben, durch Angabe ihrer Nummer einen Telefonanruf zu wählen"
 		},
 		"location": {
@@ -1642,6 +1659,7 @@
 				"googleMeet": "Google Meet",
 				"livekit": "Calnode Video (LiveKit)",
 				"phone": "Telefonanruf",
+				"phoneOutbound": "Wir rufen den Teilnehmer an",
 				"link": "Videolink",
 				"inPerson": "Vor Ort"
 			},
@@ -1651,6 +1669,7 @@
 				"meetLink": "Meet-Link",
 				"teamsLink": "Teams-Link",
 				"phone": "Telefonnummer",
+				"attendeePhone": "Telefonnummer des Teilnehmers",
 				"address": "Adresse",
 				"details": "Details",
 				"videoRoom": "Videoraum"
@@ -1682,7 +1701,8 @@
 					"notConfigured": "Zoom ist für diesen Arbeitsbereich nicht eingerichtet (ein Admin kann es unter Einstellungen → Zoom hinzufügen),",
 					"pasteFallback": "oder fügen Sie unten einen Zoom-Link ein, der für jede Buchung verwendet wird."
 				},
-				"livekit": "Für jede Buchung wird automatisch ein sicherer Videoraum erstellt — kein Link nötig. Gäste nehmen im Browser teil. (Den Server richten Sie unter Einstellungen → Video ein.)"
+				"livekit": "Für jede Buchung wird automatisch ein sicherer Videoraum erstellt — kein Link nötig. Gäste nehmen im Browser teil. (Den Server richten Sie unter Einstellungen → Video ein.)",
+				"phoneOutbound": "Das Buchungsformular fragt den Teilnehmer nach seiner Telefonnummer (Pflichtfeld). Sie rufen ihn zur gebuchten Zeit an; die Nummer ist der Ort der Buchung und steht als antippbarer Anruflink im Kalendereintrag und in den E-Mails."
 			}
 		},
 		"invite": {
@@ -1908,7 +1928,7 @@
 				"body": "Hallo {attendee},\n\nIhr Termin wurde verschoben.\n\nTermin:   {event}\nMit:      {host}\nBisher:   {prev}\nNeu:      {start}\nEnde:     {end}{location}\n\nBuchungsreferenz: preview-test{note}\n— Calnode"
 			},
 			"reminder": {
-				"body": "Hallo {attendee},\n\nwir erinnern Sie an Ihren bevorstehenden Termin.\n\nTermin:   {event}\nMit:      {host}\nBeginn:   {start}\nEnde:     {end}{location}\n\nBuchungsreferenz: preview-test{note}\n— Calnode"
+				"body": "Hallo {attendee},\n\nWir erinnern Sie an Ihren bevorstehenden Termin.\n\nTermin:   {event}\nMit:      {host}\nBeginn:   {start}\nEnde:     {end}{location}\n\nBuchungsreferenz: preview-test{note}\n— Calnode"
 			},
 			"sampleStart": "Morgen, 14:00 UTC",
 			"samplePrev": "Heute, 14:00 UTC",
