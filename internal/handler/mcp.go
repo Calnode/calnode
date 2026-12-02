@@ -59,7 +59,7 @@ func (h *Handler) MCPServer() *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "reschedule_booking",
-		Description: "Move an existing booking to a new start time (RFC3339). The duration is preserved. Fails if the new slot is taken or the booking is cancelled.",
+		Description: "Move an existing booking to a new start time (RFC3339). The duration is preserved. Fails if the new slot is taken, outside availability, or the booking is cancelled. Workspace owners and admins may set skip_availability to move it to a time outside availability (working hours, minimum notice, booking window); it is refused for anyone else, and a time that collides with another booking is refused either way.",
 	}, h.mcpRescheduleBooking)
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -438,9 +438,25 @@ func (h *Handler) mcpCreateBooking(ctx context.Context, _ *mcp.CallToolRequest, 
 type rescheduleBookingIn struct {
 	BookingID    string `json:"booking_id"`
 	NewSlotStart string `json:"new_slot_start" jsonschema:"the new start as RFC3339; the duration is preserved"`
+	// SkipAvailability is only a request; see createBookingIn.
+	SkipAvailability bool `json:"skip_availability,omitempty" jsonschema:"owners and admins only: move the booking to this time even though it is outside the hosts' availability, inside the minimum notice or beyond the booking window. Never bypasses the double-booking check. Refused, with nothing changed, for any other caller"`
 }
 
+// errRescheduleOutsideAvailability is reschedule_booking's refusal for a target that
+// fails minimum notice, the booking window or the hosts' hours (errSlotUnavailable from
+// validateRescheduleTime). It is worded apart from the double-booking refusal on
+// purpose: this one an owner or admin can lift with skip_availability, a collision
+// nobody can.
+var errRescheduleOutsideAvailability = errors.New("the new time is outside availability (working hours, minimum notice or booking window); an owner or admin can resend with skip_availability")
+
 func (h *Handler) mcpRescheduleBooking(ctx context.Context, _ *mcp.CallToolRequest, in rescheduleBookingIn) (*mcp.CallToolResult, bookingJSON, error) {
+	// First, before the booking is loaded and before the member visibility check below: a
+	// caller who may not use the override gets the same explicit refusal whether or not
+	// the booking exists or is theirs.
+	overrideBy, err := mcpAvailabilityOverride(ctx, in.SkipAvailability)
+	if err != nil {
+		return nil, bookingJSON{}, err
+	}
 	if in.BookingID == "" || in.NewSlotStart == "" {
 		return nil, bookingJSON{}, fmt.Errorf("booking_id and new_slot_start are required")
 	}
@@ -464,15 +480,23 @@ func (h *Handler) mcpRescheduleBooking(ctx context.Context, _ *mcp.CallToolReque
 		return nil, bookingJSON{}, fmt.Errorf("load duration: %w", err)
 	}
 	newEnd := newStart.Add(time.Duration(durMins) * time.Minute)
-	if err := h.validateRescheduleTime(ctx, b.ID, b.EventTypeID, b.HostID, newStart, newEnd); err != nil {
+	overridden, err := h.validateRescheduleTime(ctx, b.ID, b.EventTypeID, b.HostID, newStart, newEnd, overrideBy != "")
+	if err != nil {
 		if errors.Is(err, errSlotUnavailable) {
-			return nil, bookingJSON{}, fmt.Errorf("that time slot is no longer available")
+			return nil, bookingJSON{}, errRescheduleOutsideAvailability
 		}
 		return nil, bookingJSON{}, fmt.Errorf("validate reschedule time: %w", err)
 	}
+	if !overridden {
+		// The target is normally bookable (or no override was asked for): this is an
+		// ordinary move, which records nothing and clears an earlier override.
+		overrideBy = ""
+	}
 
 	previousStart, previousEnd := b.StartAt, b.EndAt
-	updated, err := h.bookingSvc.Reschedule(ctx, b.ID, newStart, newEnd)
+	// overrideBy goes into the same UPDATE as the new times: set to the acting user when
+	// the override was needed, cleared by a normal move.
+	updated, err := h.bookingSvc.Reschedule(ctx, b.ID, newStart, newEnd, overrideBy)
 	if err != nil {
 		switch {
 		case errors.Is(err, booking.ErrDoubleBooked):

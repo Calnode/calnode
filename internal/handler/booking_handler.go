@@ -404,31 +404,37 @@ func (h *Handler) checkBookingTime(ctx context.Context, et *bookableEventType, r
 // booking.Service.Reschedule's own "every host keeps their seat, so every host must be
 // free" semantics — falls back to the booking's primary host_id for a legacy booking with
 // no booking_hosts rows, the same fallback Reschedule itself uses.
-func (h *Handler) validateRescheduleTime(ctx context.Context, bookingID, eventTypeID, fallbackHostID string, newStart, newEnd time.Time) error {
+//
+// skipAvailability and the overridden result are validateBookingTime's (#270): the
+// rules are always evaluated, and overridden reports that a refusal was waived. The gate
+// hangs on the target time, not on the booking's history: only the MCP tool passes true,
+// for an authorised owner or admin; the admin REST endpoint and the guest's manage link
+// always pass false.
+func (h *Handler) validateRescheduleTime(ctx context.Context, bookingID, eventTypeID, fallbackHostID string, newStart, newEnd time.Time, skipAvailability bool) (overridden bool, err error) {
 	var et bookableEventType
 	et.ID = eventTypeID
 	if err := h.db.QueryRowContext(ctx,
 		`SELECT min_notice_minutes, max_future_days FROM event_types WHERE id = ?`, eventTypeID).
 		Scan(&et.MinNoticeMinutes, &et.MaxFutureDays); err != nil {
-		return fmt.Errorf("load event type constraints: %w", err)
+		return false, fmt.Errorf("load event type constraints: %w", err)
 	}
 
 	hostRows, err := h.db.QueryContext(ctx, `SELECT user_id FROM booking_hosts WHERE booking_id = ?`, bookingID)
 	if err != nil {
-		return fmt.Errorf("load booking hosts: %w", err)
+		return false, fmt.Errorf("load booking hosts: %w", err)
 	}
 	var hostIDs []string
 	for hostRows.Next() {
 		var u string
 		if err := hostRows.Scan(&u); err != nil {
 			hostRows.Close() // #nosec G104 -- already returning the scan error; nothing more actionable
-			return fmt.Errorf("scan booking host: %w", err)
+			return false, fmt.Errorf("scan booking host: %w", err)
 		}
 		hostIDs = append(hostIDs, u)
 	}
 	hostRows.Close() // #nosec G104 -- rows already fully consumed above; nothing actionable on close error
 	if err := hostRows.Err(); err != nil {
-		return err
+		return false, err
 	}
 	if len(hostIDs) == 0 { // legacy booking with no booking_hosts rows
 		hostIDs = []string{fallbackHostID}
@@ -436,8 +442,7 @@ func (h *Handler) validateRescheduleTime(ctx context.Context, bookingID, eventTy
 	// routingMode "fixed" (i.e. not "round_robin") makes validateBookingTime require EVERY
 	// one of hostIDs to be available — there's no pool to pick from on a reschedule, every
 	// assigned host keeps their seat.
-	_, err = h.validateBookingTime(ctx, &et, "fixed", hostIDs, nil, newStart, newEnd, false)
-	return err
+	return h.validateBookingTime(ctx, &et, "fixed", hostIDs, nil, newStart, newEnd, skipAvailability)
 }
 
 // filterAvailableHosts narrows a candidate pool to the hosts actually free

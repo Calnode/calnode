@@ -657,3 +657,368 @@ func TestMCP_skipAvailability_overHTTP_identityComesFromTheToken(t *testing.T) {
 		t.Errorf("availability_override_by = %+v; want the owner's id %q, taken from the token", by, f.ownerID)
 	}
 }
+
+// reschedule calls the reschedule_booking tool.
+func (f *skipAvailabilityFixture) reschedule(ctx context.Context, bookingID string, newStart time.Time, skip bool) error {
+	_, _, err := f.h.mcpRescheduleBooking(ctx, nil, rescheduleBookingIn{
+		BookingID:        bookingID,
+		NewSlotStart:     newStart.Format(time.RFC3339),
+		SkipAvailability: skip,
+	})
+	return err
+}
+
+func (f *skipAvailabilityFixture) startAt(t *testing.T, bookingID string) time.Time {
+	t.Helper()
+	b, err := f.h.bookingSvc.Get(context.Background(), bookingID)
+	if err != nil {
+		t.Fatalf("get booking: %v", err)
+	}
+	return b.StartAt
+}
+
+// rescheduleConflictText is what reschedule_booking says when the target collides with
+// another booking. Tests 2 and 5 hold it apart from the availability refusal.
+const rescheduleConflictText = "that time slot is no longer available"
+
+// Test 2 of #270: the override never bypasses the double-booking check on reschedule
+// either. Its own test, because reschedule is a separate path from create.
+func TestMCP_skipAvailability_rescheduleStillRefusesConflict(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	f.mustCreate(t, f.ownerCtx, f.at(22, 0), "evening@example.com", true)
+	normal := f.mustCreate(t, f.ownerCtx, f.at(10, 0), "morning@example.com", false)
+
+	for name, target := range map[string]time.Time{
+		"exact start": f.at(22, 0),
+		"overlap":     f.at(22, 15),
+	} {
+		err := f.reschedule(f.ownerCtx, normal, target, true)
+		if err == nil {
+			t.Fatalf("%s: reschedule_booking with skip_availability onto a taken time succeeded; want a refusal", name)
+		}
+		if err.Error() != rescheduleConflictText {
+			t.Errorf("%s: err = %q; want the conflict refusal %q", name, err, rescheduleConflictText)
+		}
+		if errors.Is(err, errRescheduleOutsideAvailability) {
+			t.Errorf("%s: a collision was reported as an availability refusal", name)
+		}
+	}
+	if got := f.startAt(t, normal); !got.Equal(f.at(10, 0)) {
+		t.Errorf("start_at after refused reschedule = %s; want it unchanged at 10:00", got)
+	}
+	if got := f.overrideBy(t, normal); got.Valid {
+		t.Errorf("availability_override_by after refused reschedule = %q; want NULL", got.String)
+	}
+
+	// Control: the same request onto a free time outside availability goes through.
+	if err := f.reschedule(f.ownerCtx, normal, f.at(23, 0), true); err != nil {
+		t.Fatalf("reschedule_booking with skip_availability onto a free time: %v", err)
+	}
+}
+
+// Test 3 of #270, reschedule half: a member sending the flag is refused explicitly and
+// the booking does not move - for their own booking, for someone else's, and for one
+// that does not exist, all with the same error.
+func TestMCP_skipAvailability_memberRefusedOnReschedule(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	start := f.at(10, 0)
+	own, err := f.h.bookingSvc.Create(context.Background(), booking.CreateParams{
+		EventTypeID: f.etID,
+		HostIDs:     []string{f.memberID},
+		RoutingMode: "fixed",
+		StartAt:     start,
+		EndAt:       start.Add(30 * time.Minute),
+		Organizer:   booking.Attendee{Name: "Booker", Email: "booker@example.com", IANATimezone: "UTC"},
+	})
+	if err != nil {
+		t.Fatalf("create member-hosted booking: %v", err)
+	}
+	others := f.mustCreate(t, f.ownerCtx, f.at(11, 0), "other@example.com", false)
+
+	for name, id := range map[string]string{
+		"own booking":     own.ID,
+		"owner's booking": others,
+		"unknown booking": "does-not-exist",
+	} {
+		for _, target := range []time.Time{f.at(22, 0), f.at(14, 0)} {
+			err := f.reschedule(f.memberCtx, id, target, true)
+			if !errors.Is(err, errAvailabilityOverrideForbidden) {
+				t.Errorf("%s → %s: err = %v; want errAvailabilityOverrideForbidden", name, target.Format("15:04"), err)
+			}
+		}
+	}
+	if got := f.startAt(t, own.ID); !got.Equal(start) {
+		t.Errorf("member's booking moved to %s; want it unchanged", got)
+	}
+	if got := f.overrideBy(t, own.ID); got.Valid {
+		t.Errorf("availability_override_by = %q; want NULL", got.String)
+	}
+
+	// The stdio transport is refused here as on create: nobody to record.
+	if err := f.reschedule(context.Background(), others, f.at(22, 0), true); !errors.Is(err, errAvailabilityOverrideNoIdentity) {
+		t.Errorf("stdio with skip_availability: err = %v; want errAvailabilityOverrideNoIdentity", err)
+	}
+	if got := f.startAt(t, others); !got.Equal(f.at(11, 0)) {
+		t.Errorf("owner's booking moved to %s; want it unchanged", got)
+	}
+}
+
+// Test 4 of #270, reschedule half: an override on reschedule records whoever made this
+// move, replacing an earlier actor, in the same statement as the new time.
+func TestMCP_skipAvailability_rescheduleRecordsActingUser(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+
+	// A normal booking moved outside availability by the owner.
+	id := f.mustCreate(t, f.ownerCtx, f.at(10, 0), "guest@example.com", false)
+	if err := f.reschedule(f.ownerCtx, id, f.at(22, 0), true); err != nil {
+		t.Fatalf("reschedule_booking with skip_availability: %v", err)
+	}
+	if got := f.startAt(t, id); !got.Equal(f.at(22, 0)) {
+		t.Fatalf("start_at = %s; want 22:00", got)
+	}
+	if got := f.overrideBy(t, id); !got.Valid || got.String != f.ownerID {
+		t.Errorf("availability_override_by = %+v; want the owner's id %q", got, f.ownerID)
+	}
+
+	// A second admin moves it again under the override: the column now names them.
+	if err := f.reschedule(f.adminCtx, id, f.at(23, 0), true); err != nil {
+		t.Fatalf("second reschedule_booking with skip_availability: %v", err)
+	}
+	if got := f.overrideBy(t, id); !got.Valid || got.String != f.adminID {
+		t.Errorf("availability_override_by = %+v; want the second admin's id %q", got, f.adminID)
+	}
+}
+
+// Test 5 of #270: moving a booking to a target outside availability without the flag is
+// refused with a message that names the reason and the way out, not the generic slot
+// error. The gate hangs on the target time, not on the booking's history, so it reads
+// the same for a normal booking and for one placed by an override.
+func TestMCP_reschedule_unavailableTargetNeedsFlag(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	normal := f.mustCreate(t, f.ownerCtx, f.at(10, 0), "morning@example.com", false)
+	overridden := f.mustCreate(t, f.ownerCtx, f.at(20, 0), "evening@example.com", true)
+
+	for name, id := range map[string]string{"normal booking": normal, "override booking": overridden} {
+		err := f.reschedule(f.ownerCtx, id, f.at(22, 0), false)
+		if !errors.Is(err, errRescheduleOutsideAvailability) {
+			t.Fatalf("%s: err = %v; want errRescheduleOutsideAvailability", name, err)
+		}
+		if !strings.Contains(err.Error(), "skip_availability") {
+			t.Errorf("%s: refusal %q does not name skip_availability", name, err)
+		}
+		if err.Error() == rescheduleConflictText || err.Error() == errSlotUnavailable.Error() {
+			t.Errorf("%s: refusal %q is the generic slot error", name, err)
+		}
+	}
+	if got := f.startAt(t, normal); !got.Equal(f.at(10, 0)) {
+		t.Errorf("normal booking moved to %s; want it unchanged", got)
+	}
+	if got := f.overrideBy(t, normal); got.Valid {
+		t.Errorf("normal booking: availability_override_by = %q; want NULL", got.String)
+	}
+	// A refused move leaves an existing record alone.
+	if got := f.startAt(t, overridden); !got.Equal(f.at(20, 0)) {
+		t.Errorf("override booking moved to %s; want it unchanged", got)
+	}
+	if got := f.overrideBy(t, overridden); !got.Valid || got.String != f.ownerID {
+		t.Errorf("override booking: availability_override_by = %+v; want it still %q", got, f.ownerID)
+	}
+}
+
+// Test 6 of #270: a normal reschedule into a valid slot succeeds and clears the column,
+// which means "where this booking currently sits".
+func TestMCP_reschedule_normalMoveClearsOverride(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	id := f.mustCreate(t, f.ownerCtx, f.at(22, 0), "evening@example.com", true)
+	if got := f.overrideBy(t, id); !got.Valid || got.String != f.ownerID {
+		t.Fatalf("availability_override_by before the move = %+v; want %q", got, f.ownerID)
+	}
+
+	if err := f.reschedule(f.ownerCtx, id, f.at(11, 0), false); err != nil {
+		t.Fatalf("normal reschedule_booking into a valid slot: %v", err)
+	}
+	if got := f.startAt(t, id); !got.Equal(f.at(11, 0)) {
+		t.Errorf("start_at = %s; want 11:00", got)
+	}
+	if got := f.overrideBy(t, id); got.Valid {
+		t.Errorf("availability_override_by after a normal move = %q; want NULL", got.String)
+	}
+}
+
+// The override is recorded only when it was needed, on reschedule as on create: with
+// the flag, a move into a normally bookable slot is an ordinary move. It records nothing
+// for a normal booking and clears the column of one an override had placed.
+func TestMCP_skipAvailability_rescheduleNotRecordedForBookableTarget(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+
+	normal := f.mustCreate(t, f.ownerCtx, f.at(10, 0), "morning@example.com", false)
+	if err := f.reschedule(f.ownerCtx, normal, f.at(14, 0), true); err != nil {
+		t.Fatalf("reschedule_booking with skip_availability into a bookable slot: %v", err)
+	}
+	if got := f.startAt(t, normal); !got.Equal(f.at(14, 0)) {
+		t.Errorf("start_at = %s; want 14:00", got)
+	}
+	if got := f.overrideBy(t, normal); got.Valid {
+		t.Errorf("availability_override_by after a move into a bookable slot = %q; want NULL", got.String)
+	}
+
+	overridden := f.mustCreate(t, f.ownerCtx, f.at(22, 0), "evening@example.com", true)
+	if got := f.overrideBy(t, overridden); !got.Valid {
+		t.Fatal("availability_override_by before the move is NULL; the fixture booking is not an override")
+	}
+	if err := f.reschedule(f.adminCtx, overridden, f.at(11, 0), true); err != nil {
+		t.Fatalf("reschedule_booking with skip_availability into a bookable slot: %v", err)
+	}
+	if got := f.overrideBy(t, overridden); got.Valid {
+		t.Errorf("availability_override_by after a move into a bookable slot = %q; want NULL (cleared)", got.String)
+	}
+}
+
+// Minimum notice and the booking window on reschedule, each on its own and inside the
+// hosts' hours: refused with the specific message without the flag, waived and recorded
+// with it. The test clock is pinned to 2026-06-01T00:00Z.
+func TestMCP_skipAvailability_rescheduleWaivesMinNoticeAndBookingWindow(t *testing.T) {
+	cases := []struct {
+		name             string
+		minNoticeMinutes int
+		maxFutureDays    int
+		target           time.Time
+	}{
+		{
+			name:             "inside the minimum notice",
+			minNoticeMinutes: 48 * 60,
+			target:           time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC),
+		},
+		{
+			name:          "beyond the booking window",
+			maxFutureDays: 30,
+			target:        time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSkipAvailabilityFixture(t)
+			f.setBookingWindow(t, tc.minNoticeMinutes, tc.maxFutureDays)
+			// 2026-06-10 10:00 satisfies both rules, so the booking itself is ordinary.
+			origin := time.Date(2026, 6, 10, 10, 0, 0, 0, time.UTC)
+			id := f.mustCreate(t, f.ownerCtx, origin, "guest@example.com", false)
+
+			if err := f.reschedule(f.ownerCtx, id, tc.target, false); !errors.Is(err, errRescheduleOutsideAvailability) {
+				t.Fatalf("without skip_availability: err = %v; want errRescheduleOutsideAvailability", err)
+			}
+			if got := f.startAt(t, id); !got.Equal(origin) {
+				t.Fatalf("booking moved to %s by a refused request", got)
+			}
+
+			if err := f.reschedule(f.ownerCtx, id, tc.target, true); err != nil {
+				t.Fatalf("with skip_availability: %v", err)
+			}
+			if got := f.startAt(t, id); !got.Equal(tc.target) {
+				t.Errorf("start_at = %s; want %s", got, tc.target)
+			}
+			if got := f.overrideBy(t, id); !got.Valid || got.String != f.ownerID {
+				t.Errorf("availability_override_by = %+v; want the owner's id %q", got, f.ownerID)
+			}
+		})
+	}
+}
+
+// The guest's manage link is one of the "normal reschedules" that clear the column: the
+// booker of an override booking moves it into a regular slot through the public
+// endpoint, which accepts no flag. The same link cannot move it to another time outside
+// availability.
+func TestRescheduleByToken_clearsAvailabilityOverride(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	id := f.mustCreate(t, f.ownerCtx, f.at(22, 0), "evening@example.com", true)
+	if got := f.overrideBy(t, id); !got.Valid || got.String != f.ownerID {
+		t.Fatalf("availability_override_by before the move = %+v; want %q", got, f.ownerID)
+	}
+	tok, err := f.h.bookingSvc.IssueManageToken(context.Background(), id)
+	if err != nil {
+		t.Fatalf("issue manage token: %v", err)
+	}
+	viaLink := func(startAt time.Time, extra string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/manage/"+tok+"/reschedule",
+			strings.NewReader(`{"start_at":"`+startAt.Format(time.RFC3339)+`"`+extra+`}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.SetPathValue("token", tok)
+		rec := httptest.NewRecorder()
+		f.h.RescheduleByToken(rec, req)
+		return rec
+	}
+
+	// Outside availability stays out of reach for the link holder, flag in the body or not.
+	if rec := viaLink(f.at(23, 0), `,"skip_availability":true`); rec.Code != http.StatusConflict {
+		t.Fatalf("manage-link move outside availability: status = %d; want 409 — %s", rec.Code, rec.Body.String())
+	}
+	if got := f.startAt(t, id); !got.Equal(f.at(22, 0)) {
+		t.Fatalf("booking moved to %s by a refused manage-link request", got)
+	}
+	if got := f.overrideBy(t, id); !got.Valid || got.String != f.ownerID {
+		t.Errorf("availability_override_by after a refused move = %+v; want it still %q", got, f.ownerID)
+	}
+
+	if rec := viaLink(f.at(11, 0), ""); rec.Code != http.StatusOK {
+		t.Fatalf("manage-link move into a valid slot: status = %d; want 200 — %s", rec.Code, rec.Body.String())
+	}
+	if got := f.startAt(t, id); !got.Equal(f.at(11, 0)) {
+		t.Errorf("start_at = %s; want 11:00", got)
+	}
+	if got := f.overrideBy(t, id); got.Valid {
+		t.Errorf("availability_override_by after a manage-link move = %q; want NULL", got.String)
+	}
+}
+
+// Test 3 of #270 end to end, reschedule half: a member's token with skip_availability is
+// refused by reschedule_booking through the real /mcp stack, and the booking stays put.
+func TestMCP_skipAvailability_overHTTP_memberRefusedOnReschedule(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	id := f.mustCreate(t, f.ownerCtx, f.at(10, 0), "morning@example.com", false)
+
+	member := f.mcpOverHTTP(t)(f.issueAPIKey(t, f.memberID))
+	res, err := member.CallTool(context.Background(), &mcp.CallToolParams{Name: "reschedule_booking", Arguments: map[string]any{
+		"booking_id":        id,
+		"new_slot_start":    f.at(22, 0).Format(time.RFC3339),
+		"skip_availability": true,
+	}})
+	if err != nil {
+		t.Fatalf("member reschedule_booking call: %v", err)
+	}
+	if !res.IsError {
+		t.Fatalf("member reschedule_booking with skip_availability was not refused: %+v", res.Content)
+	}
+	if got := toolResultText(res); !strings.Contains(got, errAvailabilityOverrideForbidden.Error()) {
+		t.Errorf("member refusal = %q; want it to carry %q", got, errAvailabilityOverrideForbidden.Error())
+	}
+	if got := f.startAt(t, id); !got.Equal(f.at(10, 0)) {
+		t.Errorf("booking moved to %s by the member's refused request", got)
+	}
+}
+
+// On reschedule, too, the override waives only the availability refusal: a cancelled or
+// unknown booking and an unparsable time are reported as they are.
+func TestMCP_skipAvailability_rescheduleWaivesOnlyTheAvailabilityRefusal(t *testing.T) {
+	f := newSkipAvailabilityFixture(t)
+	id := f.mustCreate(t, f.ownerCtx, f.at(10, 0), "guest@example.com", false)
+
+	if err := f.reschedule(f.ownerCtx, "does-not-exist", f.at(22, 0), true); err == nil || !strings.Contains(err.Error(), "booking not found") {
+		t.Errorf("unknown booking: err = %v; want \"booking not found\"", err)
+	}
+	_, _, err := f.h.mcpRescheduleBooking(f.ownerCtx, nil, rescheduleBookingIn{BookingID: id, NewSlotStart: "tomorrow at ten", SkipAvailability: true})
+	if err == nil {
+		t.Error("unparsable new_slot_start was accepted under skip_availability")
+	}
+
+	if err := f.h.bookingSvc.CancelByID(context.Background(), id, "test"); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if err := f.reschedule(f.ownerCtx, id, f.at(22, 0), true); err == nil || !strings.Contains(err.Error(), "cancelled") {
+		t.Errorf("cancelled booking: err = %v; want the cancelled refusal", err)
+	}
+	if got := f.startAt(t, id); !got.Equal(f.at(10, 0)) {
+		t.Errorf("cancelled booking moved to %s", got)
+	}
+	if got := f.overrideBy(t, id); got.Valid {
+		t.Errorf("availability_override_by = %q; want NULL", got.String)
+	}
+}
