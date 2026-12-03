@@ -32,6 +32,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Change feed for `GET /v1/bookings`: `updated_since` (+ `after_id`).** Returns every booking
+  changed at or after an RFC 3339 instant, cancelled ones included, ordered by
+  `(updated_at, id)`. Pass the last item's `updated_at` and `id` back as `updated_since` and
+  `after_id` to resume without repeats or gaps. It combines with the existing filters and
+  `limit`/`offset`. A poller no longer has to refetch the whole window and infer cancellations
+  from bookings disappearing, and a webhook consumer can use it to catch up on missed
+  deliveries. Migration `00075` normalises `bookings.updated_at` to whole-second RFC 3339 and
+  hands it to triggers, so every change to a booking (payment transitions, meeting links,
+  RSVPs included) now moves it.
 - **Redirect after booking.** An event type can send the booker to a page of your own once
   a booking is confirmed (Event type → General, `redirect_url`), typically a thank-you page
   where site analytics count the conversion, optionally with `?booking_id=` appended. The
@@ -50,6 +59,13 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   is still pending is refused until the reconciler has removed it. A past meeting's event stays on
   the host's calendar, because removing it through the provider would email the guest; the
   dialog says so. Database backups keep the data until their own retention ends.
+- **Intake answers in the host's booking email.** A per-event-type option (Notifications
+  tab, `answers_in_host_email`, off by default) lists the attendee's answers to the intake
+  questions in each host's new-booking email, and in the new host's email when a booking is
+  reassigned, so the context is at hand before the call. Only hosts get them. The
+  attendee's emails and the calendar event do not, because on Google, Microsoft and CalDAV
+  the attendee sees the event description in their own invite. Migration `00076` adds the
+  column.
 - **German without du or Sie (`de-x-neutral`).** An opt-in wording variant of the German
   booker catalogue that addresses nobody: "Tag auswählen" rather than "Wählen Sie einen
   Tag". It is for operators whose own site is informal, where the formal widget stands out

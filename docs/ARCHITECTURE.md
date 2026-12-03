@@ -487,6 +487,30 @@ An event type can set a **post-booking redirect** (`redirect_url`, `redirect_wit
   - **Teams resolve through membership**, not `event_types.team_id`: that column exists
     but nothing writes it, because a team is a shortcut for populating
     `event_type_hosts`. A member of two teams therefore appears under both.
+  - **Change feed: `updated_since` (+ `after_id`).** `GET /v1/bookings?updated_since=<RFC 3339>`
+    returns every booking whose row changed at or after that instant, **cancelled
+    ones included** (an explicit `status` still narrows), ordered by
+    `(updated_at, id)` ascending; `order=desc` is refused. It combines with the other
+    filters and with `limit`/`offset`. To resume exactly, pass the last item's
+    `updated_at` as `updated_since` and its `id` as `after_id`: the bound becomes the
+    keyset `(updated_at, id) > (updated_since, after_id)`, so ties neither repeat nor
+    get skipped. Without `after_id` the bound is inclusive (boundary rows come back;
+    dedupe by id). It is the catch-up path next to webhooks (§13), not a replacement.
+    An erasure delete (`DELETE /v1/bookings/{id}`) leaves no row, so it never appears
+    in the feed. An upcoming booking has to be cancelled before it can be deleted, so the
+    feed has already reported that cancellation; a consumer that mirrors past bookings
+    has to treat the feed as additive.
+    - `updated_at` is owned by triggers (migration 00075): any UPDATE of a bookings
+      row, and an RSVP on its organizer attendee, stamps it, so a write path that
+      forgets the column can't hide a change. Values are whole-second RFC 3339, the
+      same string the API returns, so an item's `updated_at` is usable verbatim;
+      00075 normalised the previously mixed formats (DEFAULT ms vs Go RFC3339Nano),
+      which didn't sort lexicographically. Index `(updated_at, id)`.
+    - **The current second is held back** (`updated_at < now`, truncated to the
+      second): a later write in that second would share its `updated_at` and could
+      sort in behind a cursor already handed out. Writes are serialised on the single
+      connection (§17), so once a second has passed its group is complete. Cost: a
+      change shows up to ~1 s late.
 - **Public-surface abuse controls:** the `/slots` endpoint is rate-limited (60/min/IP,
   `slotsRL`) and `POST /v1/bookings` (20/min/IP, `bookingRL`); a per-email hourly cap
   (`maxBookingsPerEmailPerHour`) backstops rotating-IP spam; and the booking form has a
@@ -785,6 +809,14 @@ as the desired state:
 - **Per-event-type customisation:** custom note bodies (`msg_*`) and custom subject
   lines (`subj_*`, migration 00026) for the four attendee emails; a blank subject
   falls back to the built-in default (`BookingData.SubjectOverride` / `subjectOr`).
+- **Intake answers in the host's email** (`event_types.answers_in_host_email`, migration
+  00076, **default off**, #264): each host's new-booking email (on create, and to the new
+  host on reassignment) lists the attendee's answers, unanswered ones left out
+  (`Handler.hostEmailAnswers`). They travel in `BookingData.HostAnswers`, which only the
+  host templates read and which is set only on each host's copy (`notifyHosts`), never on
+  the data the attendee's email and `.ics` are built from. The calendar event description
+  is deliberately **not** used: on Google, Microsoft and CalDAV the attendee is an invitee
+  and sees it in their own invite, so it is not a host-only channel.
 - **Branding (`branding_settings.go`, migrations 00029/00050):** instance-wide
   `business_name` + `logo_url` + `banner_url` on the singleton row. Business name is the
   wordmark fallback (defaults to "Calnode") + public-page header; the logo is the email
@@ -842,7 +874,9 @@ as the desired state:
   selection. It is enqueued **before** the email with `EnqueueOnce`: the delivery ID is
   derived from (webhook, booking, `hours_before`, `start_at`) and inserted with
   `INSERT OR IGNORE`, so a job retried after a failed email collapses instead of
-  delivering twice, while a reschedule (new `start_at`) gets its own event. Deliveries are signed
+  delivering twice, while a reschedule (new `start_at`) gets its own event. A delivery can be
+  missed (receiver down past the retries), so a consumer that must converge pairs the
+  webhooks with the `GET /v1/bookings?updated_since=` change feed (§9) as catch-up. Deliveries are signed
   **HMAC-SHA256**, header `X-Calnode-Signature` (+ `X-Calnode-Event`/`-Delivery`),
   secret stored encrypted. The worker's HTTP client is **SSRF-guarded** (resolves
   DNS, blocks private/loopback/CGNAT/ULA IPs, dials the resolved IP to avoid
