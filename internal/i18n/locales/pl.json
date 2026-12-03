@@ -153,6 +153,8 @@
   "err_booking_limit": "Masz już maksymalną liczbę nadchodzących rezerwacji dla tego wydarzenia. Anuluj istniejącą rezerwację lub poczekaj na jej zakończenie przed kolejną rezerwacją.",
   "err_email_throttled": "Z tego adresu e-mail dokonywano ostatnio zbyt wielu rezerwacji. Spróbuj ponownie później.",
   "err_required_field": "wymagane pole %q nie zostało wypełnione",
+  "err_invalid_phone": "nieprawidłowy numer telefonu w polu %q: sprawdź numer i wpisz go bez numeru wewnętrznego",
+  "err_phone_country_code": "nieprawidłowy numer telefonu w polu %q: wpisz go z numerem kierunkowym kraju, np. +48 600 100 200",
   "err_required_checkbox": "pole %q musi zostać zaznaczone",
   "err_invalid_option": "nieprawidłowa opcja dla %[1]q: %[2]q nie jest dozwolonym wyborem",
   "assistant_unavailable": "Asystent rezerwacji jest w tej chwili niedostępny — wybierz termin z poniższego kalendarza.",

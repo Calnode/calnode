@@ -79,6 +79,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   and an informal one would be wrong for everyone else. `de` is unchanged and stays formal.
   The variant is never offered in the language switcher or matched from `Accept-Language`;
   select it with `?lang=de-x-neutral` or `<calnode-booking lang="de-x-neutral">`.
+- **Phone-number intake questions.** A new question type, Phone number, renders a `tel`
+  input on the booking page and the widget, and stores the answer in international format
+  (E.164, `+48600100200`) with what the attendee typed kept alongside (`raw_value` on
+  `GET /v1/bookings/{id}/answers`). Each question can set a default country code, applied
+  only to numbers typed without one: `600 100 200` becomes `+48600100200`, while
+  `+44 20 7946 0958` keeps its own country. A number that can't be normalised is refused
+  with a message naming the question, never stored as typed. Migration `00078` rebuilds
+  `event_type_questions` to accept the new type (existing questions and answers are kept)
+  and adds the two columns.
 
 - **Next available time on the booking page.** A per-event-type setting, off by default,
   adds a button above the time list, such as "Next available: Wed, Nov 18, 10:00 AM", that

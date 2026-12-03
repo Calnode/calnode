@@ -152,6 +152,8 @@
   "err_booking_limit": "Du har redan nått det högsta antalet kommande bokningar för det här evenemanget. Avboka en befintlig bokning eller vänta tills den har passerat innan du gör en ny.",
   "err_email_throttled": "För många bokningar från den här e-postadressen på kort tid. Försök igen senare.",
   "err_required_field": "obligatoriskt fält %q saknas",
+  "err_invalid_phone": "ogiltigt telefonnummer för %q: kontrollera numret och utelämna eventuell anknytning",
+  "err_phone_country_code": "ogiltigt telefonnummer för %q: ange det med landsnummer, t.ex. +46 8 123 456 78",
   "err_required_checkbox": "%q måste vara ikryssat",
   "err_invalid_option": "ogiltigt alternativ för %[1]q: %[2]q är inte ett tillåtet val",
   "assistant_unavailable": "Bokningsassistenten är inte tillgänglig just nu. Välj en tid i kalendern nedan.",

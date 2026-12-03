@@ -1869,11 +1869,14 @@
 			"types": {
 				"text": "Texte",
 				"checkbox": "Case à cocher (oui/non)",
-				"select": "Liste déroulante"
+				"select": "Liste déroulante",
+				"phone": "Numéro de téléphone"
 			},
 			"label": "Libellé",
 			"options": "Options (une par ligne)",
 			"optionsPlaceholder": "Option A\nOption B\nOption C",
+			"countryCode": "Indicatif pays par défaut (facultatif)",
+			"countryCodeHint": "Ajouté aux numéros saisis sans indicatif, p. ex. 06 12 34 56 78 devient +33612345678. Un numéro commençant par + ou 00 garde son propre pays. Sans valeur par défaut, les participants doivent saisir l'indicatif. Les réponses sont enregistrées au format international (E.164).",
 			"labelPlaceholder": "ex. Quel est l'objet de la réunion ?",
 			"add": "Ajouter une question",
 			"adding": "Ajout…",

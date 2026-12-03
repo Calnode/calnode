@@ -109,10 +109,13 @@ export type Question = {
 	id: string;
 	event_type_id: string;
 	label: string;
-	type: 'text' | 'select' | 'checkbox';
+	type: 'text' | 'select' | 'checkbox' | 'phone';
 	options?: string[];
 	required: boolean;
 	position: number;
+	/** Phone questions: prepended to a number typed without an international prefix
+	 *  ("+48"). The answer is stored in E.164. */
+	default_country_code?: string;
 };
 
 export type Booking = {
