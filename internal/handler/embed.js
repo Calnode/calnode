@@ -534,6 +534,9 @@
 
     calPane() {
       var self = this, st = this.state, first = st.month;
+      // A confirmed booking is final (#268): the calendar renders but no longer responds,
+      // so a second booking cannot start from it. "Book another time" is the way back.
+      var isFinal = st.view === 'confirm';
       var grid = el('div', { class: 'cal-grid' });
       this.dow.forEach(function (d) { grid.appendChild(el('div', { class: 'ch', text: d })); });
       for (var i = 0; i < mondayIndex(first); i++) grid.appendChild(el('div', { class: 'cd', text: '' }));
@@ -543,14 +546,15 @@
         var has = !!st.slotsByDay[key] && key >= todayKey;
         var cls = 'cd' + (has ? ' available' : '') + (st.day === key ? ' sel' : '') + (key === todayKey ? ' today' : '');
         var btn = el('button', { class: cls, text: String(d) });
-        if (!has) btn.disabled = true;
+        if (!has || isFinal) btn.disabled = true;
         else btn.addEventListener('click', (function (k) { return function () { self.state.day = k; self.state.view = 'pick'; self.render(); }; })(key));
         grid.appendChild(btn);
       }
       var prev = el('button', { 'aria-label': t(this.i18n, 'prev_month_aria'), html: SVG_PREV });
-      prev.disabled = !(startOfMonth(first) > startOfMonth(new Date()));
+      prev.disabled = isFinal || !(startOfMonth(first) > startOfMonth(new Date()));
       prev.addEventListener('click', function () { self.nav(-1); });
       var next = el('button', { 'aria-label': t(this.i18n, 'next_month_aria'), html: SVG_NEXT });
+      next.disabled = isFinal;
       next.addEventListener('click', function () { self.nav(1); });
       var nav = el('div', { class: 'cal-nav' }, [
         el('span', { class: 'month-label', text: first.toLocaleDateString(this.locale, { month: 'long', year: 'numeric' }) }),
@@ -726,6 +730,8 @@
       form.appendChild(errBox); form.appendChild(cta);
       form.addEventListener('submit', function (e) {
         e.preventDefault();
+        // In flight already (double click, Enter), or already booked: never send twice.
+        if (cta.disabled || self.state.view === 'confirm') return;
         errBox.textContent = '';
         if (phoneRequired && !phone.value.trim()) {
           errBox.textContent = t(self.i18n, 'required_fields_error');
@@ -770,18 +776,32 @@
       return el('div', {}, [back, el('p', { class: 'slot-label', text: shortDay(slot.start, this.locale) + ' · ' + timeLabel(slot.start, this.locale) }), form]);
     }
 
+    // confirmView is the final state (#268). The widget never navigates the host page, so
+    // "Book another time" resets the widget's own state instead, and reloads the month,
+    // which no longer offers the slot just taken.
     confirmView(slot) {
+      var self = this;
+      var again = el('button', { class: 'book-another', type: 'button', text: t(this.i18n, 'book_another_time') });
+      again.addEventListener('click', function () { self.bookAnother(); });
       return el('div', {}, [
         el('div', { class: 'confirm-icon', html: SVG_CHECK }),
         el('div', { class: 'confirm-view' }, [
           el('h3', { text: t(this.i18n, 'booking_confirmed') }),
           el('p', { class: 'when', text: shortDay(slot.start, this.locale) + ' · ' + timeLabel(slot.start, this.locale) }),
           el('p', { class: 'sub', text: t(this.i18n, 'confirmation_email_sent') }),
+          again,
         ]),
       ]);
     }
 
+    bookAnother() {
+      this.state.day = null; this.state.slot = null; this.state.view = 'pick';
+      var self = this;
+      this.loadMonth().then(function () { self.render(); });
+    }
+
     nav(delta) {
+      if (this.state.view === 'confirm') return;
       this.state.month = addMonths(this.state.month, delta);
       this.state.day = null; this.state.view = 'pick';
       var self = this;
@@ -802,7 +822,7 @@
     render() {
       var self = this;
       this.wrap.innerHTML = '';
-      this.card = el('div', { class: 'card' }, [this.infoPane(), this.calPane(), this.rightPane()]);
+      this.card = el('div', { class: 'card' + (this.state.view === 'confirm' ? ' is-final' : '') }, [this.infoPane(), this.calPane(), this.rightPane()]);
       // In step-flow, a slots/form view needs a back-to-calendar affordance.
       if (this.narrow && (this.state.view === 'pick' && this.state.day)) {
         var rc = this.card.querySelector('.right-col');

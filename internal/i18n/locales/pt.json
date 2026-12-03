@@ -21,6 +21,7 @@
   "confirming": "A confirmar…",
   "booking_confirmed": "Marcação confirmada",
   "confirmation_email_sent": "Enviámos-lhe um e-mail de confirmação.",
+  "book_another_time": "Reservar outro horário",
   "required_fields_error": "Preencha todos os campos obrigatórios.",
   "slot_taken_error": "Este horário acabou de ser ocupado. Escolha outro.",
   "booking_failed_error": "A marcação falhou. Tente novamente.",

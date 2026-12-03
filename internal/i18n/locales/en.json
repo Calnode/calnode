@@ -21,6 +21,7 @@
   "confirming": "Confirming…",
   "booking_confirmed": "Booking confirmed",
   "confirmation_email_sent": "A confirmation email has been sent to you.",
+  "book_another_time": "Book another time",
   "required_fields_error": "Please fill in all required fields.",
   "slot_taken_error": "That slot was just taken. Please choose another time.",
   "booking_failed_error": "Booking failed. Please try again.",

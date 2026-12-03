@@ -84,6 +84,14 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   the attribute to its primary subtag before sending it, so `lang="fr-CA"` loaded France
   French. The attribute is now sent whole and the server falls back to the primary
   language when there is no exact match, so `lang="de-DE"` still selects German.
+- **A confirmed booking is final on the booking page, the embed widget and the manage
+  page.** After confirming, the booking page left its calendar clickable and re-enabled the
+  submit button, which invited a second booking under a different email (the per-invitee cap
+  cannot catch that). Now the calendar, month navigation, timezone and form stop responding,
+  a second submit sends nothing (including a double click while the first is in flight), and
+  a "Book another time" link starts over from a fresh page. The widget does the same without
+  ever navigating the host page, and the manage page's rescheduled and cancelled screens no
+  longer lead back to actions on a booking that has changed.
 
 ## [0.14.0] - 2026-11-08
 

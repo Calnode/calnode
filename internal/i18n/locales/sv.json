@@ -21,6 +21,7 @@
   "confirming": "Bekräftar…",
   "booking_confirmed": "Bokningen är bekräftad",
   "confirmation_email_sent": "Vi har skickat ett bekräftelsemejl till dig.",
+  "book_another_time": "Boka en annan tid",
   "required_fields_error": "Fyll i alla obligatoriska fält.",
   "slot_taken_error": "Den här tiden blev precis bokad. Välj en annan.",
   "booking_failed_error": "Bokningen misslyckades. Försök igen.",
