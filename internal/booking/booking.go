@@ -72,6 +72,9 @@ type Attendee struct {
 type Answer struct {
 	QuestionID string
 	Value      string
+	// RawValue is what the attendee typed when Value is a normalised form of it (a phone
+	// question's E.164 number, #260); empty otherwise, and stored as NULL.
+	RawValue string
 }
 
 // CreateParams is the input to Service.Create.

@@ -1618,7 +1618,9 @@
 				"active": "Active",
 				"inactive": "Inactive",
 				"listed": "Listed",
-				"unlisted": "Unlisted (link only)"
+				"unlisted": "Unlisted (link only)",
+				"private": "Private",
+				"internal": "Internal"
 			},
 			"durationSuffix": " min"
 		},
@@ -1646,7 +1648,16 @@
 			"showTaken": "Show booked times as unavailable",
 			"showTakenHint": "Booked times appear struck through on the booking page instead of being hidden, so visitors can see the calendar filling up. Only times inside your working hours are shown, never the rest of your day.",
 			"showTakenWarning": "Anyone with the booking link can see which hours are taken.",
-			"allowPhoneCall": "Let invitees choose a phone call by entering their number"
+			"redirectUrl": "Redirect after booking (optional)",
+			"redirectUrlHint": "After a confirmed booking, the booking page sends the booker here, for example your own thank-you page. Must start with https://. The embedded widget never leaves your site: it shows a Continue button that opens this page in a new tab.",
+			"redirectWithBookingId": "Add the booking ID to the address (?booking_id=…)",
+			"showNextAvailable": "Show the next available time",
+			"showNextAvailableHint": "Adds a button above the time list, such as \"Next available: Wed, Nov 18, 10:00 AM\", that opens that day. It uses the same times a visitor can already see.",
+			"allowPhoneCall": "Let invitees choose a phone call by entering their number",
+			"visibilityPublic": "Public (listed and bookable)",
+			"visibilityUnlisted": "Unlisted (link only)",
+			"visibilityPrivate": "Private (not bookable)",
+			"visibilityInternal": "Internal (not available yet)"
 		},
 		"location": {
 			"section": "Location",
@@ -1792,6 +1803,8 @@
 		"notifications": {
 			"reminders": "Reminders",
 			"remindersHint": "Send attendees a reminder email before the meeting. Defaults to 24 hours before if none are set.",
+			"answersInHostEmail": "List intake answers in the host's booking email",
+			"answersInHostEmailHint": "The new-booking email to each host includes the attendee's answers to the intake questions, so they are at hand before the meeting. Only hosts receive them: the attendee's emails and the calendar event never include them. Off by default, because answers can contain personal details.",
 			"addReminder": "+ Add reminder",
 			"customMessages": "Custom messages",
 			"customMessagesHint": "Add an optional note appended to each email type.",
@@ -1856,11 +1869,14 @@
 			"types": {
 				"text": "Text",
 				"checkbox": "Checkbox (yes/no)",
-				"select": "Dropdown"
+				"select": "Dropdown",
+				"phone": "Phone number"
 			},
 			"label": "Label",
 			"options": "Options (one per line)",
 			"optionsPlaceholder": "Option A\nOption B\nOption C",
+			"countryCode": "Default country code (optional)",
+			"countryCodeHint": "Added to numbers typed without one, e.g. 600 100 200 becomes +48600100200. A number starting with + or 00 keeps its own country. Without a default, attendees must include the country code. Answers are stored in international format (E.164).",
 			"labelPlaceholder": "e.g. What's the meeting about?",
 			"add": "Add question",
 			"adding": "Adding…",

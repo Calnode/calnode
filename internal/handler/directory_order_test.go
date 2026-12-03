@@ -139,7 +139,7 @@ func TestDirectories_displayOrder(t *testing.T) {
 	for _, slug := range []string{"hidden", "inactive", "unrelated"} {
 		mustExec(t, database, `INSERT INTO event_types (id,user_id,team_id,slug,name,duration_minutes,display_order) VALUES (?,?,'order-team',?, ?,30,-100)`, slug, ownerID, slug, slug)
 	}
-	mustExec(t, database, `UPDATE event_types SET is_public = 0 WHERE slug = 'hidden'`)
+	mustExec(t, database, `UPDATE event_types SET visibility = 'private' WHERE slug = 'hidden'`)
 	mustExec(t, database, `UPDATE event_types SET is_active = 0 WHERE slug = 'inactive'`)
 	mustExec(t, database, `UPDATE event_types SET user_id = 'other-owner', team_id = NULL WHERE slug = 'unrelated'`)
 	checkPages := func(want []string) {

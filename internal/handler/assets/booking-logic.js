@@ -65,6 +65,32 @@
   }
 
 
+  // earliestFreeSlot — the soonest bookable slot in `slots` (the FREE list from /slots, never
+  // the merged free+taken view: that would advertise a struck-through time), with the
+  // "YYYY-MM-DD" it falls on in the selected tz. `excludeStart` drops one slot (reschedule
+  // excludes the booking's own time). Null when there is none. Does not re-derive the
+  // timezone: the server already applied the requested one, and dateKeyFromISO formats in it.
+  function earliestFreeSlot(slots, tz, excludeStart) {
+    var best = null;
+    (slots || []).forEach(function (s) {
+      if (excludeStart && Date.parse(s.start) === Date.parse(excludeStart)) return;
+      if (best === null || Date.parse(s.start) < Date.parse(best.start)) best = s;
+    });
+    return best === null ? null : { slot: best, day: dateKeyFromISO(best.start, tz) };
+  }
+
+  // monthsToProbe — the months, oldest first, that a search for the next available day should
+  // walk: from `now`'s month up to and including `maxDate`'s month, so it can never run past
+  // the event type's max_future_days. maxDate null means no limit is set, so `capMonths`
+  // (default 12) bounds the walk instead.
+  function monthsToProbe(now, maxDate, capMonths) {
+    var out = [];
+    var first = now.getFullYear() * 12 + now.getMonth();
+    var last = maxDate ? maxDate.getFullYear() * 12 + maxDate.getMonth() : first + (capMonths || 12) - 1;
+    for (var idx = first; idx <= last; idx++) out.push({ year: Math.floor(idx / 12), month: idx % 12 });
+    return out;
+  }
+
   // formatTime — "1:30 PM" in the selected tz.
   function formatTime(iso, tz, locale) {
     return new Intl.DateTimeFormat(locale || [], {
@@ -138,11 +164,29 @@
   // consolidated onto it. If these are ever unified, the shared version must take the
   // locale's list_separator/list_conjunction, not hardcode punctuation.
 
+  // redirectTarget is where to send the booker after a confirmed booking, or '' (#268):
+  // the event type's redirect_url, checked once more right before navigating even though
+  // the server already validated it on save and on serve, then ?booking_id= appended when
+  // the event type asks for it. Absolute https with a host and no credentials, exactly as
+  // the server's validRedirectURL; anything else yields '' and the page simply stays on
+  // its own confirmation. MIRRORED in embed.js (which does not load this module).
+  function redirectTarget(raw, bookingId, withId) {
+    if (typeof raw !== 'string' || raw === '' || /[\u0000-\u0020\u007f]/.test(raw)) return '';
+    var u;
+    try { u = new URL(raw); } catch (e) { return ''; }
+    if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return '';
+    if (withId && bookingId) u.searchParams.set('booking_id', String(bookingId));
+    return u.href;
+  }
+
   return {
+    redirectTarget: redirectTarget,
     dateKeyFromISO: dateKeyFromISO,
     ymd: ymd,
     groupSlotsByDay: groupSlotsByDay,
     mergeDaySlots: mergeDaySlots,
+    earliestFreeSlot: earliestFreeSlot,
+    monthsToProbe: monthsToProbe,
     fmt: fmt,
     formatTime: formatTime,
     formatDay: formatDay,

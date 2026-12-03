@@ -51,6 +51,17 @@
   // t: pure lookup, not a method — mirrors internal/i18n.Locale.T (falls back to the
   // key itself if the string table hasn't loaded yet or the key is missing).
   function t(i18n, key) { return (i18n && i18n[key]) || key; }
+  // redirectTarget: the post-booking redirect, re-checked before use, or '' (#268).
+  // Mirrors BookingLogic.redirectTarget in internal/handler/assets/booking-logic.js; this
+  // widget does NOT load that module, so the two must be kept in step.
+  function redirectTarget(raw, bookingId, withId) {
+    if (typeof raw !== 'string' || raw === '' || /[\u0000-\u0020\u007f]/.test(raw)) return '';
+    var u;
+    try { u = new URL(raw); } catch (e) { return ''; }
+    if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return '';
+    if (withId && bookingId) u.searchParams.set('booking_id', String(bookingId));
+    return u.href;
+  }
   // fmt: argument substitution for the translated strings that carry one — %s in order,
   // plus the indexed %[n]s a translation may use to reorder. Mirrors BookingLogic.fmt in
   // internal/handler/assets/booking-logic.js; this widget does NOT load that module (see
@@ -112,6 +123,23 @@
   function endOfMonth(d) { return new Date(d.getFullYear(), d.getMonth() + 1, 0); }
   function addMonths(d, n) { return new Date(d.getFullYear(), d.getMonth() + n, 1); }
   function mondayIndex(d) { return (d.getDay() + 6) % 7; }
+  // earliestFreeSlot and monthsToProbe mirror BookingLogic's in booking-logic.js, which this
+  // widget does not load; keep them in step. No excludeStart: the widget only books, it
+  // never reschedules, so there is no current booking to leave out.
+  function earliestFreeSlot(slots) {
+    var best = null;
+    (slots || []).forEach(function (s) {
+      if (best === null || Date.parse(s.start) < Date.parse(best.start)) best = s;
+    });
+    return best === null ? null : { slot: best, day: dayKey(best.start) };
+  }
+  function monthsToProbe(now, maxDate, capMonths) {
+    var out = [];
+    var first = now.getFullYear() * 12 + now.getMonth();
+    var last = maxDate ? maxDate.getFullYear() * 12 + maxDate.getMonth() : first + (capMonths || 12) - 1;
+    for (var idx = first; idx <= last; idx++) out.push({ year: Math.floor(idx / 12), month: idx % 12 });
+    return out;
+  }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   // Group host label: "Alex", "Alex & Sam", "Alex, Sam & Jo", "A, B, C & 2 others" — or
   // "Alex, Sam y 2 más" in Spanish. Separator and conjunction come from the locale, not
@@ -175,6 +203,11 @@
     '.card.step-cal .right-col{display:none;}' +
     '.card.step-right .cal-col{display:none;}' +
     '.card.step-right .info{display:none;}' +
+    // Next available (#254): booking.css picks between its two copies on the viewport
+    // width, but the widget steps on its own width, so the step classes pick here.
+    '.right-col .next-available{display:block;}' +
+    '.cal-col .next-available{display:none;}' +
+    '.card.step-cal .cal-col .next-available{display:block;}' +
     '.powered{text-align:center;font-size:.6875rem;color:#9ca3af;padding:10px;}' +
     '.powered a{color:#6b7280;text-decoration:none;font-weight:600;}' +
     '.powered a:hover{text-decoration:underline;}' +
@@ -245,7 +278,9 @@
         this.setAttribute('lang', this.locale || 'en'); // accessibility: announce the resolved language
         this.questions = (r[1] && r[1].items) || [];
         this.ensureAsstDrawer();
-        await this.loadMonth();
+        var month = this.loadMonth();
+        this.loadNextAvailable(); // shares the current month's /slots request with loadMonth
+        await month;
         this.render();
       } catch (e) {
         this.wrap.innerHTML = '';
@@ -255,12 +290,58 @@
       }
     }
 
+    // One /slots request per range at a time: on load, loadMonth and loadNextAvailable ask
+    // for the current month together and share the answer.
+    fetchSlots(from, to) {
+      var path = '/v1/event-types/' + encodeURIComponent(this.slug) + '/slots?from=' + ymd(from) + '&to=' + ymd(to) + '&tz=' + encodeURIComponent(TZ);
+      var inFlight = this._slotsInFlight = this._slotsInFlight || {};
+      return inFlight[path] || (inFlight[path] = api(path).finally(function () { delete inFlight[path]; }));
+    }
+
+    // Next available (#254), the same rule as book.html: the soonest FREE slot, walking
+    // month by month but never past max_future_days, and nothing at all when a request
+    // fails or the calendar check is degraded.
+    async loadNextAvailable() {
+      if (!this.info.show_next_available) return;
+      var today = new Date(); today.setHours(0, 0, 0, 0);
+      var days = this.info.max_future_days;
+      var months = monthsToProbe(today, days > 0 ? new Date(today.getTime() + days * 86400000) : null);
+      for (var i = 0; i < months.length; i++) {
+        var first = new Date(months[i].year, months[i].month, 1), r;
+        try { r = await this.fetchSlots(first < today ? today : first, endOfMonth(first)); } catch (e) { return; }
+        if (r.degraded) return;
+        var hit = earliestFreeSlot(r.slots);
+        if (hit) {
+          this.nextAvailable = hit;
+          if (this.card && this.state.view === 'pick') this.render();
+          return;
+        }
+      }
+    }
+
+    // nextButton — opens the next available day, or null when there is none to offer.
+    nextButton() {
+      var self = this, hit = this.nextAvailable;
+      if (!hit) return null;
+      var b = el('button', {
+        type: 'button', class: 'next-available',
+        text: fmt(t(this.i18n, 'next_available_hint'), [shortDay(hit.slot.start, this.locale), timeLabel(hit.slot.start, this.locale)]),
+      });
+      b.addEventListener('click', function () {
+        var p = hit.day.split('-').map(Number);
+        self.state.month = new Date(p[0], p[1] - 1, 1);
+        self.state.day = hit.day; self.state.view = 'pick';
+        self.loadMonth().then(function () { self.render(); });
+      });
+      return b;
+    }
+
     async loadMonth() {
       var first = this.state.month, last = endOfMonth(first);
       var today = new Date(); today.setHours(0, 0, 0, 0);
       var from = first < today ? today : first;
       try {
-        var r = await api('/v1/event-types/' + encodeURIComponent(this.slug) + '/slots?from=' + ymd(from) + '&to=' + ymd(last) + '&tz=' + encodeURIComponent(TZ));
+        var r = await this.fetchSlots(from, last);
         // `taken` is present only when the event type opts into showing booked times.
         // Tag on the way in so the renderer needs no second lookup, and so a taken entry
         // can never be mistaken for a bookable one further down.
@@ -438,7 +519,17 @@
           this.asstMessages.push({ role: 'assistant', content: botEl.textContent });
           if (booking) botEl.className = 'asst-msg ok';
         }
-        if (booking) this.dispatchEvent(new CustomEvent('calnode:booked', { bubbles: true, composed: true, detail: booking }));
+        if (booking) {
+          // A chat booking ends the widget the same way as the form: the final state, with
+          // "Continue" when a redirect is configured (#268).
+          if (booking.id && this.state.view !== 'confirm') {
+            this.state.slot = { start: booking.start_at };
+            this.state.bookingId = booking.id;
+            this.state.view = 'confirm';
+            this.render();
+          }
+          this.dispatchEvent(new CustomEvent('calnode:booked', { bubbles: true, composed: true, detail: booking }));
+        }
       } catch (e) {
         if (typing.parentNode) typing.remove();
         this.asstAdd(t(this.i18n, 'assistant_error'), 'note');
@@ -464,6 +555,9 @@
 
     calPane() {
       var self = this, st = this.state, first = st.month;
+      // A confirmed booking is final (#268): the calendar renders but no longer responds,
+      // so a second booking cannot start from it. "Book another time" is the way back.
+      var isFinal = st.view === 'confirm';
       var grid = el('div', { class: 'cal-grid' });
       this.dow.forEach(function (d) { grid.appendChild(el('div', { class: 'ch', text: d })); });
       for (var i = 0; i < mondayIndex(first); i++) grid.appendChild(el('div', { class: 'cd', text: '' }));
@@ -473,20 +567,21 @@
         var has = !!st.slotsByDay[key] && key >= todayKey;
         var cls = 'cd' + (has ? ' available' : '') + (st.day === key ? ' sel' : '') + (key === todayKey ? ' today' : '');
         var btn = el('button', { class: cls, text: String(d) });
-        if (!has) btn.disabled = true;
+        if (!has || isFinal) btn.disabled = true;
         else btn.addEventListener('click', (function (k) { return function () { self.state.day = k; self.state.view = 'pick'; self.render(); }; })(key));
         grid.appendChild(btn);
       }
       var prev = el('button', { 'aria-label': t(this.i18n, 'prev_month_aria'), html: SVG_PREV });
-      prev.disabled = !(startOfMonth(first) > startOfMonth(new Date()));
+      prev.disabled = isFinal || !(startOfMonth(first) > startOfMonth(new Date()));
       prev.addEventListener('click', function () { self.nav(-1); });
       var next = el('button', { 'aria-label': t(this.i18n, 'next_month_aria'), html: SVG_NEXT });
+      next.disabled = isFinal;
       next.addEventListener('click', function () { self.nav(1); });
       var nav = el('div', { class: 'cal-nav' }, [
         el('span', { class: 'month-label', text: first.toLocaleDateString(this.locale, { month: 'long', year: 'numeric' }) }),
         prev, next,
       ]);
-      return el('section', { class: 'cal-col' }, [nav, grid, el('p', { class: 'tz-label', text: t(this.i18n, 'times_shown_in') + TZ })]);
+      return el('section', { class: 'cal-col' }, [this.nextButton(), nav, grid, el('p', { class: 'tz-label', text: t(this.i18n, 'times_shown_in') + TZ })]);
     }
 
     // noticeHint — the minimum-notice explanation, or '' when the event type sets none.
@@ -589,7 +684,7 @@
         }
         inner = el('div', {}, kids);
       }
-      return el('section', { class: 'right-col' }, [inner]);
+      return el('section', { class: 'right-col' }, [st.view === 'pick' ? this.nextButton() : null, inner]);
     }
 
     // dayHeader — the selected day's short label when no slot is available to derive it
@@ -643,6 +738,15 @@
           inp = el('select', {}, [el('option', { value: '', text: t(self.i18n, 'choose_option') })].concat((q.options || []).map(function (o) { return el('option', { value: o, text: o }); })));
           if (q.required) inp.required = true;
           field = el('div', { class: 'field' }, [el('label', { html: esc(q.label) + (q.required ? ' <span class="required-star">*</span>' : '') }), inp]);
+        } else if (q.type === 'phone') {
+          // A phone question (#260): a tel input like book.html's. The server normalises
+          // the answer to E.164 and refuses what it can't; the placeholder shows the
+          // default country code, so a national number reads as fine.
+          var telAttrs = { type: 'tel', inputmode: 'tel', autocomplete: 'tel', maxlength: '40' };
+          if (q.default_country_code) telAttrs.placeholder = q.default_country_code + ' …';
+          inp = el('input', telAttrs);
+          if (q.required) inp.required = true;
+          field = el('div', { class: 'field' }, [el('label', { html: esc(q.label) + (q.required ? ' <span class="required-star">*</span>' : '') }), inp]);
         } else {
           inp = el('textarea', { rows: '3' });
           if (q.required) inp.required = true;
@@ -656,6 +760,8 @@
       form.appendChild(errBox); form.appendChild(cta);
       form.addEventListener('submit', function (e) {
         e.preventDefault();
+        // In flight already (double click, Enter), or already booked: never send twice.
+        if (cta.disabled || self.state.view === 'confirm') return;
         errBox.textContent = '';
         if (phoneRequired && !phone.value.trim()) {
           errBox.textContent = t(self.i18n, 'required_fields_error');
@@ -690,6 +796,7 @@
           // Paid event types: the server returns a Stripe Checkout URL. Send the visitor
           // there (top window, so it isn't trapped in the host page's frame).
           if (res.data && res.data.checkout_url) { (window.top || window).location.href = res.data.checkout_url; return; }
+          self.state.bookingId = (res.data && res.data.id) || '';
           self.state.view = 'confirm'; self.render();
           self.dispatchEvent(new CustomEvent('calnode:booked', { bubbles: true, composed: true, detail: res.data }));
         }).catch(function (err) {
@@ -700,18 +807,40 @@
       return el('div', {}, [back, el('p', { class: 'slot-label', text: shortDay(slot.start, this.locale) + ' · ' + timeLabel(slot.start, this.locale) }), form]);
     }
 
+    // confirmView is the final state (#268). The widget never navigates the host page, so
+    // "Book another time" resets the widget's own state instead, and reloads the month,
+    // which no longer offers the slot just taken.
     confirmView(slot) {
+      var self = this;
+      var again = el('button', { class: 'book-another', type: 'button', text: t(this.i18n, 'book_another_time') });
+      again.addEventListener('click', function () { self.bookAnother(); });
+      // A configured redirect is offered, never followed: navigating would take the
+      // customer's own site away. "Continue" opens it in a new tab instead (#268).
+      var info = this.info || {};
+      var target = redirectTarget(info.redirect_url, this.state.bookingId, info.redirect_with_booking_id);
+      var cont = null;
+      if (target) {
+        cont = el('button', { class: 'btn-primary continue-link', type: 'button', text: t(this.i18n, 'continue') });
+        cont.addEventListener('click', function () { window.open(target, '_blank', 'noopener'); });
+      }
       return el('div', {}, [
         el('div', { class: 'confirm-icon', html: SVG_CHECK }),
         el('div', { class: 'confirm-view' }, [
           el('h3', { text: t(this.i18n, 'booking_confirmed') }),
           el('p', { class: 'when', text: shortDay(slot.start, this.locale) + ' · ' + timeLabel(slot.start, this.locale) }),
           el('p', { class: 'sub', text: t(this.i18n, 'confirmation_email_sent') }),
-        ]),
+        ].concat(cont ? [cont] : [], [again])),
       ]);
     }
 
+    bookAnother() {
+      this.state.day = null; this.state.slot = null; this.state.bookingId = ''; this.state.view = 'pick';
+      var self = this;
+      this.loadMonth().then(function () { self.render(); });
+    }
+
     nav(delta) {
+      if (this.state.view === 'confirm') return;
       this.state.month = addMonths(this.state.month, delta);
       this.state.day = null; this.state.view = 'pick';
       var self = this;
@@ -732,7 +861,7 @@
     render() {
       var self = this;
       this.wrap.innerHTML = '';
-      this.card = el('div', { class: 'card' }, [this.infoPane(), this.calPane(), this.rightPane()]);
+      this.card = el('div', { class: 'card' + (this.state.view === 'confirm' ? ' is-final' : '') }, [this.infoPane(), this.calPane(), this.rightPane()]);
       // In step-flow, a slots/form view needs a back-to-calendar affordance.
       if (this.narrow && (this.state.view === 'pick' && this.state.day)) {
         var rc = this.card.querySelector('.right-col');

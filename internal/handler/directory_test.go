@@ -77,8 +77,8 @@ func TestPersonPage_listsPublicActiveEventTypes(t *testing.T) {
 	}
 	slugVisible, _ := seedEventTypeHTTP(t, h, key)
 	slugHidden, _ := seedEventTypeHTTP(t, h, key)
-	// Hide one via is_public.
-	req := authReq(http.MethodPatch, "/v1/event-types/"+slugHidden, `{"is_public":false}`, key)
+	// Hide one via visibility.
+	req := authReq(http.MethodPatch, "/v1/event-types/"+slugHidden, `{"visibility":"private"}`, key)
 	req.SetPathValue("slug", slugHidden)
 	rec := httptest.NewRecorder()
 	h.RequireAuth(h.PatchEventType)(rec, req)

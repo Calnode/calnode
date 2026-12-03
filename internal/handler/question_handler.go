@@ -23,6 +23,25 @@ type questionJSON struct {
 	Options     []string `json:"options,omitempty"`
 	Required    bool     `json:"required"`
 	Position    int      `json:"position"`
+	// DefaultCountryCode ("+48") is prepended to a phone answer typed without an
+	// international prefix. Type 'phone' only; omitted otherwise (#260).
+	DefaultCountryCode string `json:"default_country_code,omitempty"`
+}
+
+// questionColumns is the column list scanQuestion reads, in its order.
+const questionColumns = `id, event_type_id, label, type, options, required, position,
+		COALESCE(default_country_code, '')`
+
+// questionTypesMsg lists the accepted question types for 400 responses.
+const questionTypesMsg = "type must be one of: text, select, checkbox, phone"
+
+// questionCountryCode validates a default_country_code for a question of type qtype:
+// normalised for a phone question, always "" for any other type.
+func questionCountryCode(qtype, raw string) (string, bool) {
+	if qtype != questionTypePhone {
+		return "", true
+	}
+	return normalizeCountryCode(raw)
 }
 
 // answerJSON is the API representation of a booking answer.
@@ -31,6 +50,9 @@ type answerJSON struct {
 	Label      string `json:"label"`
 	Type       string `json:"type"`
 	Value      string `json:"value"`
+	// RawValue is what the attendee typed, when Value is its normalised form (a phone
+	// answer in E.164). Omitted otherwise.
+	RawValue string `json:"raw_value,omitempty"`
 }
 
 // ListQuestions handles GET /v1/event-types/{slug}/questions (public).
@@ -41,7 +63,7 @@ func (h *Handler) ListQuestions(w http.ResponseWriter, r *http.Request) {
 
 	var etID string
 	err := h.db.QueryRowContext(r.Context(),
-		`SELECT id FROM event_types WHERE slug = ? AND is_active = 1 AND is_public = 1`, slug).Scan(&etID)
+		`SELECT id FROM event_types WHERE slug = ? AND is_active = 1 AND visibility IN ('public', 'unlisted')`, slug).Scan(&etID)
 	if errors.Is(err, sql.ErrNoRows) {
 		h.writeError(w, http.StatusNotFound, "event type not found")
 		return
@@ -53,7 +75,7 @@ func (h *Handler) ListQuestions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := h.db.QueryContext(r.Context(), `
-		SELECT id, event_type_id, label, type, options, required, position
+		SELECT `+questionColumns+`
 		FROM event_type_questions
 		WHERE event_type_id = ?
 		ORDER BY position, id`, etID)
@@ -93,7 +115,7 @@ func (h *Handler) ListQuestionsAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := h.db.QueryContext(r.Context(), `
-		SELECT id, event_type_id, label, type, options, required, position
+		SELECT `+questionColumns+`
 		FROM event_type_questions
 		WHERE event_type_id = ?
 		ORDER BY position, id`, etID)
@@ -134,6 +156,8 @@ func (h *Handler) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		Options  []string `json:"options"`
 		Required bool     `json:"required"`
 		Position *int     `json:"position"`
+		// DefaultCountryCode applies to type 'phone' only (#260).
+		DefaultCountryCode string `json:"default_country_code"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -146,14 +170,19 @@ func (h *Handler) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Type {
-	case "text", "checkbox":
+	case "text", "checkbox", questionTypePhone:
 	case "select":
 		if len(req.Options) == 0 {
 			h.writeError(w, http.StatusBadRequest, "options is required for type 'select'")
 			return
 		}
 	default:
-		h.writeError(w, http.StatusBadRequest, "type must be one of: text, select, checkbox")
+		h.writeError(w, http.StatusBadRequest, questionTypesMsg)
+		return
+	}
+	countryCode, ok := questionCountryCode(req.Type, req.DefaultCountryCode)
+	if !ok {
+		h.writeError(w, http.StatusBadRequest, "default_country_code must be a calling code such as +48")
 		return
 	}
 
@@ -181,9 +210,9 @@ func (h *Handler) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 	if req.Position != nil {
 		position = *req.Position
 		if _, err := h.db.ExecContext(r.Context(), `
-			INSERT INTO event_type_questions (id, event_type_id, label, type, options, required, position)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			id, etID, req.Label, req.Type, optJSON, requiredInt, position); err != nil {
+			INSERT INTO event_type_questions (id, event_type_id, label, type, options, required, position, default_country_code)
+			VALUES (?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))`,
+			id, etID, req.Label, req.Type, optJSON, requiredInt, position, countryCode); err != nil {
 			h.logger.ErrorContext(r.Context(), "create question: insert", "error", err)
 			h.writeError(w, http.StatusInternalServerError, "internal error")
 			return
@@ -192,11 +221,12 @@ func (h *Handler) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		// Compute position atomically in the INSERT to avoid a SELECT+INSERT race
 		// when two requests arrive concurrently for the same event type.
 		row := h.db.QueryRowContext(r.Context(), `
-			INSERT INTO event_type_questions (id, event_type_id, label, type, options, required, position)
+			INSERT INTO event_type_questions (id, event_type_id, label, type, options, required, position, default_country_code)
 			VALUES (?, ?, ?, ?, ?, ?,
-				(SELECT COALESCE(MAX(position)+1, 0) FROM event_type_questions WHERE event_type_id = ?))
+				(SELECT COALESCE(MAX(position)+1, 0) FROM event_type_questions WHERE event_type_id = ?),
+				NULLIF(?, ''))
 			RETURNING position`,
-			id, etID, req.Label, req.Type, optJSON, requiredInt, etID)
+			id, etID, req.Label, req.Type, optJSON, requiredInt, etID, countryCode)
 		if err := row.Scan(&position); err != nil {
 			h.logger.ErrorContext(r.Context(), "create question: insert", "error", err)
 			h.writeError(w, http.StatusInternalServerError, "internal error")
@@ -212,6 +242,8 @@ func (h *Handler) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		Options:     req.Options,
 		Required:    req.Required,
 		Position:    position,
+
+		DefaultCountryCode: countryCode,
 	}
 	h.logForeignEventTypeChange(r.Context(), "create_question", etID, ownerID, user)
 	h.writeJSON(w, http.StatusCreated, q)
@@ -230,6 +262,8 @@ func (h *Handler) UpdateQuestion(w http.ResponseWriter, r *http.Request) {
 		Options  []string `json:"options"`
 		Required *bool    `json:"required"`
 		Position *int     `json:"position"`
+		// DefaultCountryCode: nil = unchanged, "" = clear. Phone questions only (#260).
+		DefaultCountryCode *string `json:"default_country_code"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -245,11 +279,11 @@ func (h *Handler) UpdateQuestion(w http.ResponseWriter, r *http.Request) {
 	var optRaw sql.NullString
 	var requiredInt int
 	err := h.db.QueryRowContext(r.Context(), `
-		SELECT id, event_type_id, label, type, options, required, position
+		SELECT `+questionColumns+`
 		FROM event_type_questions
 		WHERE id = ? AND event_type_id = ?`, qID, etID).
 		Scan(&current.ID, &current.EventTypeID, &current.Label, &current.Type,
-			&optRaw, &requiredInt, &current.Position)
+			&optRaw, &requiredInt, &current.Position, &current.DefaultCountryCode)
 	if errors.Is(err, sql.ErrNoRows) {
 		h.writeError(w, http.StatusNotFound, "question not found")
 		return
@@ -274,10 +308,10 @@ func (h *Handler) UpdateQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Type != nil {
 		switch *req.Type {
-		case "text", "checkbox", "select":
+		case "text", "checkbox", "select", questionTypePhone:
 			current.Type = *req.Type
 		default:
-			h.writeError(w, http.StatusBadRequest, "type must be one of: text, select, checkbox")
+			h.writeError(w, http.StatusBadRequest, questionTypesMsg)
 			return
 		}
 	}
@@ -294,6 +328,17 @@ func (h *Handler) UpdateQuestion(w http.ResponseWriter, r *http.Request) {
 	if req.Position != nil {
 		current.Position = *req.Position
 	}
+	if req.DefaultCountryCode != nil {
+		current.DefaultCountryCode = *req.DefaultCountryCode
+	}
+	// Normalised for a phone question; cleared when the type is anything else, so a code
+	// left over from an earlier type can't linger.
+	cc, ok := questionCountryCode(current.Type, current.DefaultCountryCode)
+	if !ok {
+		h.writeError(w, http.StatusBadRequest, "default_country_code must be a calling code such as +48")
+		return
+	}
+	current.DefaultCountryCode = cc
 
 	var optJSON *string
 	if current.Type == "select" {
@@ -307,9 +352,11 @@ func (h *Handler) UpdateQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := h.db.ExecContext(r.Context(), `
 		UPDATE event_type_questions
-		SET label = ?, type = ?, options = ?, required = ?, position = ?
+		SET label = ?, type = ?, options = ?, required = ?, position = ?,
+		    default_country_code = NULLIF(?, '')
 		WHERE id = ?`,
-		current.Label, current.Type, optJSON, requiredSave, current.Position, qID); err != nil {
+		current.Label, current.Type, optJSON, requiredSave, current.Position,
+		current.DefaultCountryCode, qID); err != nil {
 		h.logger.ErrorContext(r.Context(), "update question: save", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
 		return
@@ -368,7 +415,7 @@ func (h *Handler) GetBookingAnswers(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := h.db.QueryContext(r.Context(), `
-		SELECT a.question_id, q.label, q.type, a.value
+		SELECT a.question_id, q.label, q.type, a.value, COALESCE(a.raw_value, '')
 		FROM booking_answers a
 		JOIN event_type_questions q ON q.id = a.question_id
 		WHERE a.booking_id = ?
@@ -383,7 +430,7 @@ func (h *Handler) GetBookingAnswers(w http.ResponseWriter, r *http.Request) {
 	items := []answerJSON{}
 	for rows.Next() {
 		var a answerJSON
-		if err := rows.Scan(&a.QuestionID, &a.Label, &a.Type, &a.Value); err != nil {
+		if err := rows.Scan(&a.QuestionID, &a.Label, &a.Type, &a.Value, &a.RawValue); err != nil {
 			h.logger.ErrorContext(r.Context(), "get booking answers: scan", "error", err)
 			h.writeError(w, http.StatusInternalServerError, "internal error")
 			return
@@ -407,7 +454,7 @@ func scanQuestion(s questionScanner) (*questionJSON, error) {
 	var q questionJSON
 	var optRaw sql.NullString
 	var requiredInt int
-	if err := s.Scan(&q.ID, &q.EventTypeID, &q.Label, &q.Type, &optRaw, &requiredInt, &q.Position); err != nil {
+	if err := s.Scan(&q.ID, &q.EventTypeID, &q.Label, &q.Type, &optRaw, &requiredInt, &q.Position, &q.DefaultCountryCode); err != nil {
 		return nil, err
 	}
 	q.Required = requiredInt != 0
@@ -478,7 +525,7 @@ func checkboxTicked(v string) bool {
 func (h *Handler) validateAnswersCore(ctx context.Context, eventTypeID string, rawAnswers []booking.Answer, loc *i18n.Locale) ([]booking.Answer, error) {
 	// Load all questions for this event type (label included for error messages).
 	rows, err := h.db.QueryContext(ctx, `
-		SELECT id, label, type, options, required
+		SELECT id, label, type, options, required, COALESCE(default_country_code, '')
 		FROM event_type_questions WHERE event_type_id = ?`, eventTypeID)
 	if err != nil {
 		return nil, fmt.Errorf("validate answers: load questions: %w", err)
@@ -491,13 +538,14 @@ func (h *Handler) validateAnswersCore(ctx context.Context, eventTypeID string, r
 		qtype    string
 		options  []string
 		required bool
+		cc       string // default country code, phone questions only
 	}
 	questions := map[string]question{}
 	for rows.Next() {
 		var q question
 		var optRaw sql.NullString
 		var reqInt int
-		if err := rows.Scan(&q.id, &q.label, &q.qtype, &optRaw, &reqInt); err != nil {
+		if err := rows.Scan(&q.id, &q.label, &q.qtype, &optRaw, &reqInt, &q.cc); err != nil {
 			return nil, fmt.Errorf("validate answers: scan: %w", err)
 		}
 		q.required = reqInt != 0
@@ -551,6 +599,32 @@ func (h *Handler) validateAnswersCore(ctx context.Context, eventTypeID string, r
 
 		if q.required && (!answered || strings.TrimSpace(val) == "") {
 			return nil, &answerError{loc.Tf("err_required_field", q.label)}
+		}
+		// Phone answers are stored in E.164, with the attendee's input kept as RawValue.
+		// One that can't be normalised is refused, never stored as typed: the value is
+		// meant to go to an SMS gateway or a dialler as is (#260).
+		if q.qtype == questionTypePhone {
+			raw := strings.TrimSpace(val)
+			if raw == "" {
+				continue // optional and left blank (required was checked above)
+			}
+			e164, ok := normalizePhoneAnswer(raw, q.cc)
+			if !ok {
+				// Asking for the country code helps only when it is what's missing: a
+				// national number on a question without a default. Otherwise the code is
+				// there (typed or applied) and the number itself is the problem.
+				key := "err_invalid_phone"
+				if q.cc == "" && !hasInternationalPrefix(raw) {
+					key = "err_phone_country_code"
+				}
+				return nil, &answerError{loc.Tf(key, q.label)}
+			}
+			rawValue := raw
+			if rawValue == e164 {
+				rawValue = "" // nothing to keep alongside
+			}
+			out = append(out, booking.Answer{QuestionID: q.id, Value: e164, RawValue: rawValue})
+			continue
 		}
 		if q.qtype == "select" && answered && val != "" {
 			valid := false

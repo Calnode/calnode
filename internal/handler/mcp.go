@@ -100,7 +100,7 @@ func (h *Handler) mcpListEventTypes(ctx context.Context, _ *mcp.CallToolRequest,
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT slug, name, duration_minutes, location_type, COALESCE(description, '')
 		FROM event_types
-		WHERE is_active = 1 AND is_public = 1
+		WHERE is_active = 1 AND visibility = 'public'
 		ORDER BY name`)
 	if err != nil {
 		return nil, listEventTypesOut{}, fmt.Errorf("list event types: %w", err)

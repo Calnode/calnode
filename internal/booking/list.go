@@ -44,7 +44,30 @@ type ListFilter struct {
 
 	Limit  int // 0 means unlimited - only the internal wrappers should use that
 	Offset int
+
+	// UpdatedSince turns the listing into a change feed: bookings whose row changed at
+	// or after this instant (updated_at >= UpdatedSince), ordered by (updated_at, id)
+	// ascending, cancelled ones included unless Status says otherwise - a cancellation
+	// is the change a poller most needs to see. Order is ignored.
+	//
+	// AfterID makes the bound exclusive as a keyset cursor: (updated_at, id) strictly
+	// after (UpdatedSince, AfterID). updated_at has whole-second resolution (migration
+	// 00075), so several bookings can share one; resuming from the last item's
+	// updated_at and id neither repeats nor skips any of them. Without AfterID the
+	// bound is inclusive, so a client that keeps only a timestamp sees the boundary
+	// rows again rather than losing one.
+	//
+	// The current second (from Now) is held back: a write later in this second would
+	// share its updated_at and could sort before a cursor already handed out. Holding
+	// it back means a second's group is complete before anyone sees it, at the cost of
+	// changes appearing up to a second late. Writes are serialised on the single
+	// connection (§17), so a later write never gets an earlier second.
+	UpdatedSince time.Time
+	AfterID      string
 }
+
+// feed reports whether f is a change-feed listing (UpdatedSince set).
+func (f ListFilter) feed() bool { return !f.UpdatedSince.IsZero() }
 
 // Counts reports how many bookings match a filter on each side of "now", ignoring
 // the filter's own When, Limit and Offset. The bookings page needs both numbers for
@@ -96,11 +119,30 @@ func (f ListFilter) where(includeWhen bool) (string, []any) {
 	var conds []string
 	var args []any
 
-	if f.Status != "" {
+	switch {
+	case f.Status != "":
 		conds = append(conds, "bookings.status = ?")
 		args = append(args, f.Status)
-	} else {
+	case f.feed():
+		// No default exclusion: the feed must report cancellations.
+	default:
 		conds = append(conds, "bookings.status != 'cancelled'")
+	}
+	if f.feed() {
+		since := sqlTime(f.UpdatedSince)
+		if f.AfterID != "" {
+			conds = append(conds, "(bookings.updated_at > ? OR (bookings.updated_at = ? AND bookings.id > ?))")
+			args = append(args, since, since, f.AfterID)
+		} else {
+			conds = append(conds, "bookings.updated_at >= ?")
+			args = append(args, since)
+		}
+		now := f.Now
+		if now.IsZero() {
+			now = time.Now()
+		}
+		conds = append(conds, "bookings.updated_at < ?")
+		args = append(args, sqlTime(now))
 	}
 	if f.ViewerID != "" {
 		conds = append(conds, hostsBooking)
@@ -149,9 +191,15 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]Booking, error) {
 	// start_at is not unique, so a second key keeps paging stable across requests -
 	// without it two bookings at the same time can swap places between pages and one
 	// of them is never shown.
+	orderBy := `start_at ` + order + `, id ` + order
+	if f.feed() {
+		// The feed's cursor is (updated_at, id), so it must be the sort key too, and
+		// always ascending (idx_bookings_updated).
+		orderBy = `updated_at ASC, id ASC`
+	}
 	q := `SELECT ` + bookingColumns + ` FROM bookings
 		` + whereSQL + `
-		ORDER BY start_at ` + order + `, id ` + order //#nosec G202 -- whereSQL is assembled from literal fragments only; every value is bound via args
+		ORDER BY ` + orderBy //#nosec G202 -- whereSQL and orderBy are assembled from literal fragments only; every value is bound via args
 
 	if f.Limit > 0 {
 		q += "\n\t\tLIMIT ? OFFSET ?"

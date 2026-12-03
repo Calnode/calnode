@@ -84,10 +84,30 @@
 	// Any location that produces a join link the booker has to receive somehow.
 	const isOnlineLocation = (t: string) => isOnlineMeeting(t) || t === 'zoom' || t === 'livekit';
 
+	// Visibility is a closed set (#272). The read-only view labels all four in case a
+	// row arrives with a state this build cannot set (internal, until step 2).
+	function visibilityLabel(v: EventType['visibility']) {
+		switch (v) {
+			case 'unlisted': return $t('eventTypeEditor.readOnly.status.unlisted');
+			case 'private': return $t('eventTypeEditor.readOnly.status.private');
+			case 'internal': return $t('eventTypeEditor.readOnly.status.internal');
+			default: return $t('eventTypeEditor.readOnly.status.listed');
+		}
+	}
+	function visibilityKey(v: EventType['visibility']) {
+		switch (v) {
+			case 'unlisted': return 'eventTypeEditor.general.visibilityUnlisted';
+			case 'private': return 'eventTypeEditor.general.visibilityPrivate';
+			case 'internal': return 'eventTypeEditor.general.visibilityInternal';
+			default: return 'eventTypeEditor.general.visibilityPublic';
+		}
+	}
+
 	let form = $state({
 		display_order: 0,
 		name: '', slug: '', description: '', duration_minutes: 30, slot_interval_minutes: 30,
-		is_active: true, is_public: true, show_taken_slots: false,
+		is_active: true, visibility: 'public' as EventType['visibility'], show_taken_slots: false, show_next_available: false,
+		redirect_url: '', redirect_with_booking_id: false,
 		invite_delivery: 'calendar' as EventType['invite_delivery'],
 		location_type: 'link', location_value: '',
 		buffer_before_minutes: 0, buffer_after_minutes: 0,
@@ -296,6 +316,7 @@
 		{ value: 168, label: $t('eventTypeEditor.reminders.option.168h') },
 	]);
 	let reminders = $state<number[]>([]);
+	let answersInHostEmail = $state(false);
 	let msg_confirmation = $state('');
 	let msg_cancellation = $state('');
 	let msg_reschedule = $state('');
@@ -334,8 +355,11 @@
 				duration_minutes: et.duration_minutes,
 				slot_interval_minutes: et.slot_interval_minutes,
 				is_active: et.is_active,
-				is_public: et.is_public,
+				visibility: et.visibility,
 				show_taken_slots: et.show_taken_slots ?? false,
+				redirect_url: et.redirect_url ?? '',
+				redirect_with_booking_id: et.redirect_with_booking_id ?? false,
+				show_next_available: et.show_next_available ?? false,
 				invite_delivery: et.invite_delivery ?? 'calendar',
 				location_type: et.location_type,
 				location_value: et.location_value ?? '',
@@ -349,6 +373,7 @@
 			};
 			priceMajor = ((et.price_cents ?? 0) / 100).toFixed(2);
 			reminders = et.reminders ?? [];
+			answersInHostEmail = et.answers_in_host_email ?? false;
 			if (et.routing_mode === 'round_robin') { hostScope = 'people'; staffing = 'rotate'; }
 			else if (et.routing_mode === 'collective') { hostScope = 'people'; staffing = 'together'; }
 			else { hostScope = 'me'; }
@@ -395,8 +420,12 @@
 				duration_minutes: Number(form.duration_minutes),
 				slot_interval_minutes: Number(form.slot_interval_minutes),
 				is_active: form.is_active,
-				is_public: form.is_public,
+				visibility: form.visibility,
 				show_taken_slots: form.show_taken_slots,
+				// '' clears it server-side (null would mean "leave unchanged").
+				redirect_url: form.redirect_url.trim(),
+				redirect_with_booking_id: form.redirect_with_booking_id,
+				show_next_available: form.show_next_available,
 				invite_delivery: form.invite_delivery,
 				allow_phone_call: allowPhoneCall,
 				location_type: form.location_type,
@@ -412,6 +441,7 @@
 				routing_mode: routingMode,
 				rr_strategy: rrStrategy,
 				reminders,
+				answers_in_host_email: answersInHostEmail,
 				// Not `|| null`: this form always saves the whole page state, so a blanked
 				// field must send '' to actually clear it. The API treats null as "leave
 				// unchanged" (for partial-PATCH callers), which would silently keep the old
@@ -612,7 +642,7 @@
 		{/if}
 		<dt class="text-muted-foreground">{$t('eventTypeEditor.readOnly.labels.location')}</dt><dd>{LOCATION_TYPES.find((l) => l.value === et?.location_type)?.label ?? et.location_type}{#if et.location_value} · {et.location_value}{/if}</dd>
 		<dt class="text-muted-foreground">{$t('eventTypeEditor.readOnly.labels.routing')}</dt><dd class="capitalize">{et.routing_mode.replace('_', ' ')}</dd>
-		<dt class="text-muted-foreground">{$t('eventTypeEditor.readOnly.labels.status')}</dt><dd>{et.is_active ? $t('eventTypeEditor.readOnly.status.active') : $t('eventTypeEditor.readOnly.status.inactive')} · {et.is_public ? $t('eventTypeEditor.readOnly.status.listed') : $t('eventTypeEditor.readOnly.status.unlisted')}</dd>
+		<dt class="text-muted-foreground">{$t('eventTypeEditor.readOnly.labels.status')}</dt><dd>{et.is_active ? $t('eventTypeEditor.readOnly.status.active') : $t('eventTypeEditor.readOnly.status.inactive')} · {visibilityLabel(et.visibility)}</dd>
 		<dt class="text-muted-foreground">{$t('eventTypeEditor.readOnly.labels.bookingPage')}</dt><dd><a href="/book/{et.slug}" target="_blank" rel="noopener" class="text-primary underline">/book/{et.slug}</a></dd>
 	</dl>
 </div>
@@ -682,11 +712,15 @@
 				</div>
 			</div>
 			<div class="space-y-1.5">
-				<p class="text-sm font-medium">{$t('eventTypeEditor.general.visibility')}</p>
-				<div class="flex items-center gap-2">
-					<Checkbox id="is-public" bind:checked={form.is_public} />
-					<Label for="is-public" class="cursor-pointer font-normal">{$t('eventTypeEditor.general.public')}</Label>
-				</div>
+				<Label for="visibility">{$t('eventTypeEditor.general.visibility')}</Label>
+				<Select.Root type="single" bind:value={form.visibility}>
+					<Select.Trigger id="visibility" class="w-full">{$t(visibilityKey(form.visibility))}</Select.Trigger>
+					<Select.Content>
+						<Select.Item value="public" label={$t('eventTypeEditor.general.visibilityPublic')}>{$t('eventTypeEditor.general.visibilityPublic')}</Select.Item>
+						<Select.Item value="unlisted" label={$t('eventTypeEditor.general.visibilityUnlisted')}>{$t('eventTypeEditor.general.visibilityUnlisted')}</Select.Item>
+						<Select.Item value="private" label={$t('eventTypeEditor.general.visibilityPrivate')}>{$t('eventTypeEditor.general.visibilityPrivate')}</Select.Item>
+					</Select.Content>
+				</Select.Root>
 			</div>
 		</div>
 
@@ -703,6 +737,24 @@
 					</span>
 				{/if}
 			</p>
+		</div>
+
+		<div class="mt-4 space-y-1.5">
+			<div class="flex items-center gap-2">
+				<Checkbox id="show-next-available" bind:checked={form.show_next_available} />
+				<Label for="show-next-available" class="cursor-pointer font-normal">{$t('eventTypeEditor.general.showNextAvailable')}</Label>
+			</div>
+			<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.general.showNextAvailableHint')}</p>
+		</div>
+
+		<div class="mt-4 space-y-1.5">
+			<Label for="redirect-url">{$t('eventTypeEditor.general.redirectUrl')}</Label>
+			<Input id="redirect-url" type="url" inputmode="url" placeholder="https://example.com/thank-you" bind:value={form.redirect_url} />
+			<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.general.redirectUrlHint')}</p>
+			<div class="flex items-center gap-2 pt-1">
+				<Checkbox id="redirect-with-id" bind:checked={form.redirect_with_booking_id} disabled={!form.redirect_url.trim()} />
+				<Label for="redirect-with-id" class="cursor-pointer font-normal">{$t('eventTypeEditor.general.redirectWithBookingId')}</Label>
+			</div>
 		</div>
 
 		{#if isOnlineMeeting(form.location_type)}
@@ -1117,6 +1169,15 @@
 					</Button>
 				{/if}
 			</div>
+		</div>
+
+		<!-- Intake answers in the host's email -->
+		<div class="border-t pt-5 space-y-1.5">
+			<div class="flex items-center gap-2">
+				<Checkbox id="answers-in-host-email" bind:checked={answersInHostEmail} />
+				<Label for="answers-in-host-email" class="cursor-pointer font-normal">{$t('eventTypeEditor.notifications.answersInHostEmail')}</Label>
+			</div>
+			<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.notifications.answersInHostEmailHint')}</p>
 		</div>
 
 		<!-- Custom messages -->
