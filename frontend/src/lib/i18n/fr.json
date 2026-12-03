@@ -1618,7 +1618,9 @@
 				"active": "Actif",
 				"inactive": "Inactif",
 				"listed": "Répertorié",
-				"unlisted": "Non répertorié (lien uniquement)"
+				"unlisted": "Non répertorié (lien uniquement)",
+				"private": "Privé",
+				"internal": "Interne"
 			},
 			"durationSuffix": " min"
 		},
@@ -1651,7 +1653,11 @@
 			"redirectWithBookingId": "Ajouter l'identifiant de réservation à l'adresse (?booking_id=…)",
 			"showNextAvailable": "Afficher le prochain horaire disponible",
 			"showNextAvailableHint": "Ajoute au-dessus de la liste des horaires un bouton, par exemple « Prochain créneau disponible : mer. 18 nov., 10:00 », qui ouvre ce jour. Il utilise les mêmes horaires que ceux déjà visibles par un visiteur.",
-			"allowPhoneCall": "Permettre aux invités de choisir un appel téléphonique en saisissant leur numéro"
+			"allowPhoneCall": "Permettre aux invités de choisir un appel téléphonique en saisissant leur numéro",
+			"visibilityPublic": "Public (listé et réservable)",
+			"visibilityUnlisted": "Non listé (lien uniquement)",
+			"visibilityPrivate": "Privé (non réservable)",
+			"visibilityInternal": "Interne (pas encore disponible)"
 		},
 		"location": {
 			"section": "Lieu",

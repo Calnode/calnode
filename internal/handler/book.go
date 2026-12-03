@@ -373,7 +373,7 @@ func (h *Handler) PublicEventType(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(et.redirect_url, ''), et.redirect_with_booking_id
 		FROM event_types et
 		JOIN users u ON u.id = et.user_id
-		WHERE et.slug = ? AND et.is_active = 1 AND et.is_public = 1`,
+		WHERE et.slug = ? AND et.is_active = 1 AND et.visibility IN ('public', 'unlisted')`,
 		slug).Scan(&etID, &name, &description, &durMins, &locType, &locValue, &maxDays, &minNotice, &routingMode, &hostName, &avatarURL, &priceCents, &currency, &msgGreeting, &allowPhoneCall, &accentColor, &showNext,
 		&redirectRaw, &redirectWithID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -503,7 +503,7 @@ func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(et.redirect_url, ''), et.redirect_with_booking_id
 		FROM event_types et
 		JOIN users u ON u.id = et.user_id
-		WHERE et.slug = ? AND et.is_active = 1 AND et.is_public = 1`,
+		WHERE et.slug = ? AND et.is_active = 1 AND et.visibility IN ('public', 'unlisted')`,
 		slug).Scan(&etID, &name, &description, &durMins, &locType, &locValue, &maxDays, &minNotice, &routingMode, &hostName, &avatarURL, &priceCents, &currency, &msgGreeting, &allowPhoneCall, &accentColor, &showNext,
 		&redirectRaw, &redirectWithID)
 

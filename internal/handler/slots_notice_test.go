@@ -25,8 +25,8 @@ func seedNoticeEventType(t *testing.T, database *sql.DB, ownerID, slug string, m
 	etID := uid.New()
 	if _, err := database.Exec(`
 		INSERT INTO event_types (id, user_id, slug, name, duration_minutes, slot_interval_minutes,
-		                         min_notice_minutes, max_future_days, is_active, is_public)
-		VALUES (?, ?, ?, 'Intro Call', 30, 30, ?, 0, 1, 1)`,
+		                         min_notice_minutes, max_future_days, is_active, visibility)
+		VALUES (?, ?, ?, 'Intro Call', 30, 30, ?, 0, 1, 'public')`,
 		etID, ownerID, slug, minNoticeMinutes); err != nil {
 		t.Fatalf("seed event type: %v", err)
 	}

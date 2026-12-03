@@ -84,10 +84,29 @@
 	// Any location that produces a join link the booker has to receive somehow.
 	const isOnlineLocation = (t: string) => isOnlineMeeting(t) || t === 'zoom' || t === 'livekit';
 
+	// Visibility is a closed set (#272). The read-only view labels all four in case a
+	// row arrives with a state this build cannot set (internal, until step 2).
+	function visibilityLabel(v: EventType['visibility']) {
+		switch (v) {
+			case 'unlisted': return $t('eventTypeEditor.readOnly.status.unlisted');
+			case 'private': return $t('eventTypeEditor.readOnly.status.private');
+			case 'internal': return $t('eventTypeEditor.readOnly.status.internal');
+			default: return $t('eventTypeEditor.readOnly.status.listed');
+		}
+	}
+	function visibilityKey(v: EventType['visibility']) {
+		switch (v) {
+			case 'unlisted': return 'eventTypeEditor.general.visibilityUnlisted';
+			case 'private': return 'eventTypeEditor.general.visibilityPrivate';
+			case 'internal': return 'eventTypeEditor.general.visibilityInternal';
+			default: return 'eventTypeEditor.general.visibilityPublic';
+		}
+	}
+
 	let form = $state({
 		display_order: 0,
 		name: '', slug: '', description: '', duration_minutes: 30, slot_interval_minutes: 30,
-		is_active: true, is_public: true, show_taken_slots: false, show_next_available: false,
+		is_active: true, visibility: 'public' as EventType['visibility'], show_taken_slots: false, show_next_available: false,
 		redirect_url: '', redirect_with_booking_id: false,
 		invite_delivery: 'calendar' as EventType['invite_delivery'],
 		location_type: 'link', location_value: '',
@@ -336,7 +355,7 @@
 				duration_minutes: et.duration_minutes,
 				slot_interval_minutes: et.slot_interval_minutes,
 				is_active: et.is_active,
-				is_public: et.is_public,
+				visibility: et.visibility,
 				show_taken_slots: et.show_taken_slots ?? false,
 				redirect_url: et.redirect_url ?? '',
 				redirect_with_booking_id: et.redirect_with_booking_id ?? false,
@@ -401,7 +420,7 @@
 				duration_minutes: Number(form.duration_minutes),
 				slot_interval_minutes: Number(form.slot_interval_minutes),
 				is_active: form.is_active,
-				is_public: form.is_public,
+				visibility: form.visibility,
 				show_taken_slots: form.show_taken_slots,
 				// '' clears it server-side (null would mean "leave unchanged").
 				redirect_url: form.redirect_url.trim(),
@@ -623,7 +642,7 @@
 		{/if}
 		<dt class="text-muted-foreground">{$t('eventTypeEditor.readOnly.labels.location')}</dt><dd>{LOCATION_TYPES.find((l) => l.value === et?.location_type)?.label ?? et.location_type}{#if et.location_value} · {et.location_value}{/if}</dd>
 		<dt class="text-muted-foreground">{$t('eventTypeEditor.readOnly.labels.routing')}</dt><dd class="capitalize">{et.routing_mode.replace('_', ' ')}</dd>
-		<dt class="text-muted-foreground">{$t('eventTypeEditor.readOnly.labels.status')}</dt><dd>{et.is_active ? $t('eventTypeEditor.readOnly.status.active') : $t('eventTypeEditor.readOnly.status.inactive')} · {et.is_public ? $t('eventTypeEditor.readOnly.status.listed') : $t('eventTypeEditor.readOnly.status.unlisted')}</dd>
+		<dt class="text-muted-foreground">{$t('eventTypeEditor.readOnly.labels.status')}</dt><dd>{et.is_active ? $t('eventTypeEditor.readOnly.status.active') : $t('eventTypeEditor.readOnly.status.inactive')} · {visibilityLabel(et.visibility)}</dd>
 		<dt class="text-muted-foreground">{$t('eventTypeEditor.readOnly.labels.bookingPage')}</dt><dd><a href="/book/{et.slug}" target="_blank" rel="noopener" class="text-primary underline">/book/{et.slug}</a></dd>
 	</dl>
 </div>
@@ -693,11 +712,15 @@
 				</div>
 			</div>
 			<div class="space-y-1.5">
-				<p class="text-sm font-medium">{$t('eventTypeEditor.general.visibility')}</p>
-				<div class="flex items-center gap-2">
-					<Checkbox id="is-public" bind:checked={form.is_public} />
-					<Label for="is-public" class="cursor-pointer font-normal">{$t('eventTypeEditor.general.public')}</Label>
-				</div>
+				<Label for="visibility">{$t('eventTypeEditor.general.visibility')}</Label>
+				<Select.Root type="single" bind:value={form.visibility}>
+					<Select.Trigger id="visibility" class="w-full">{$t(visibilityKey(form.visibility))}</Select.Trigger>
+					<Select.Content>
+						<Select.Item value="public" label={$t('eventTypeEditor.general.visibilityPublic')}>{$t('eventTypeEditor.general.visibilityPublic')}</Select.Item>
+						<Select.Item value="unlisted" label={$t('eventTypeEditor.general.visibilityUnlisted')}>{$t('eventTypeEditor.general.visibilityUnlisted')}</Select.Item>
+						<Select.Item value="private" label={$t('eventTypeEditor.general.visibilityPrivate')}>{$t('eventTypeEditor.general.visibilityPrivate')}</Select.Item>
+					</Select.Content>
+				</Select.Root>
 			</div>
 		</div>
 

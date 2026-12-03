@@ -516,6 +516,7 @@ type bookableEventType struct {
 	BufferAfterMinutes  int
 	MinNoticeMinutes    int
 	MaxFutureDays       int
+	Visibility          Visibility
 	MaxActiveBookings   int
 	PriceCents          int
 	Currency            string
@@ -535,20 +536,27 @@ type bookableEventType struct {
 // everywhere, not just hidden from its own page.
 func (h *Handler) loadBookableEventType(ctx context.Context, slug string) (*bookableEventType, error) {
 	var et bookableEventType
-	var isActive, isPublic, showTaken int
+	var isActive, showTaken int
+	var visibilityRaw string
 	err := h.db.QueryRowContext(ctx, `
 		SELECT id, user_id, name, duration_minutes, slot_interval_minutes,
 		       location_type, location_value, allow_phone_call, routing_mode, rr_strategy,
 		       buffer_before_minutes, buffer_after_minutes, min_notice_minutes, max_future_days,
-		       is_active, is_public, show_taken_slots, max_active_bookings, price_cents, currency,
+		       is_active, visibility, show_taken_slots, max_active_bookings, price_cents, currency,
 		       invite_delivery
 		FROM event_types WHERE slug = ?`, slug).
 		Scan(&et.ID, &et.UserID, &et.Name, &et.DurationMinutes, &et.SlotIntervalMinutes,
 			&et.LocationType, &et.LocationValue, &et.AllowPhoneCall, &et.RoutingMode, &et.RRStrategy,
 			&et.BufferBeforeMinutes, &et.BufferAfterMinutes, &et.MinNoticeMinutes, &et.MaxFutureDays,
-			&isActive, &isPublic, &showTaken, &et.MaxActiveBookings, &et.PriceCents, &et.Currency,
+			&isActive, &visibilityRaw, &showTaken, &et.MaxActiveBookings, &et.PriceCents, &et.Currency,
 			&et.InviteDelivery)
-	if err != nil || isActive == 0 || isPublic == 0 {
+	if err != nil || isActive == 0 {
+		return nil, errEventTypeNotFound
+	}
+	// Step 1 (#272): no caller of this gate is authenticated yet, so "internal" is not
+	// reachable here. Step 2 (#269) threads an authenticated flag through instead.
+	et.Visibility = parseVisibility(visibilityRaw)
+	if !et.Visibility.Bookable(false) {
 		return nil, errEventTypeNotFound
 	}
 	et.ShowTakenSlots = showTaken != 0
