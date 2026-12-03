@@ -1646,6 +1646,8 @@
 			"showTaken": "Show booked times as unavailable",
 			"showTakenHint": "Booked times appear struck through on the booking page instead of being hidden, so visitors can see the calendar filling up. Only times inside your working hours are shown, never the rest of your day.",
 			"showTakenWarning": "Anyone with the booking link can see which hours are taken.",
+			"showNextAvailable": "Show the next available time",
+			"showNextAvailableHint": "Adds a button above the time list, such as \"Next available: Wed, Nov 18, 10:00 AM\", that opens that day. It uses the same times a visitor can already see.",
 			"allowPhoneCall": "Let invitees choose a phone call by entering their number"
 		},
 		"location": {
@@ -1792,6 +1794,8 @@
 		"notifications": {
 			"reminders": "Reminders",
 			"remindersHint": "Send attendees a reminder email before the meeting. Defaults to 24 hours before if none are set.",
+			"answersInHostEmail": "List intake answers in the host's booking email",
+			"answersInHostEmailHint": "The new-booking email to each host includes the attendee's answers to the intake questions, so they are at hand before the meeting. Only hosts receive them: the attendee's emails and the calendar event never include them. Off by default, because answers can contain personal details.",
 			"addReminder": "+ Add reminder",
 			"customMessages": "Custom messages",
 			"customMessagesHint": "Add an optional note appended to each email type.",

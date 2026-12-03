@@ -244,7 +244,7 @@ func (s *Service) clearNeedsSync(ctx context.Context, bookingID string) {
 // if the booking does not exist or belongs to a different host, and
 // ErrAlreadyCancelled if it is already in that state.
 func (s *Service) Cancel(ctx context.Context, hostID, id, reason string) error {
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE bookings
 		SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
@@ -276,7 +276,7 @@ func (s *Service) Cancel(ctx context.Context, hostID, id, reason string) error {
 // resolving a departing member's meetings during archiving. Ownership is
 // enforced by the caller (admin check in the handler), not here.
 func (s *Service) CancelByID(ctx context.Context, id, reason string) error {
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE bookings
 		SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
@@ -525,7 +525,7 @@ func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, ne
 		}
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE bookings SET start_at = ?, end_at = ?, updated_at = ? WHERE id = ?`,
 		startStr, endStr, now, bookingID); err != nil {
@@ -592,7 +592,7 @@ func (s *Service) ReassignHost(ctx context.Context, bookingID, newHostID string)
 		return nil, ErrHostAlreadyAssigned
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE bookings SET host_id = ?, updated_at = ? WHERE id = ?`,
 		newHostID, now, bookingID); err != nil {
@@ -643,7 +643,7 @@ func (s *Service) CancelByToken(ctx context.Context, rawToken, reason string) (*
 	if b.Status == "cancelled" {
 		return nil, ErrAlreadyCancelled
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE bookings SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
 		WHERE id = ? AND status != 'cancelled'`,
