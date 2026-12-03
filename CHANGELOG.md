@@ -52,6 +52,13 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   is still pending is refused until the reconciler has removed it. A past meeting's event stays on
   the host's calendar, because removing it through the provider would email the guest; the
   dialog says so. Database backups keep the data until their own retention ends.
+- **Intake answers in the host's booking email.** A per-event-type option (Notifications
+  tab, `answers_in_host_email`, off by default) lists the attendee's answers to the intake
+  questions in each host's new-booking email, and in the new host's email when a booking is
+  reassigned, so the context is at hand before the call. Only hosts get them. The
+  attendee's emails and the calendar event do not, because on Google, Microsoft and CalDAV
+  the attendee sees the event description in their own invite. Migration `00076` adds the
+  column.
 - **German without du or Sie (`de-x-neutral`).** An opt-in wording variant of the German
   booker catalogue that addresses nobody: "Tag auswählen" rather than "Wählen Sie einen
   Tag". It is for operators whose own site is informal, where the formal widget stands out

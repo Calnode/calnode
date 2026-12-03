@@ -1794,6 +1794,8 @@
 		"notifications": {
 			"reminders": "Rappels",
 			"remindersHint": "Envoyer aux participants un e-mail de rappel avant la réunion. Par défaut 24 heures avant si aucun n'est défini.",
+			"answersInHostEmail": "Inclure les réponses au questionnaire dans l'e-mail à l'hôte",
+			"answersInHostEmailHint": "L'e-mail de nouvelle réservation envoyé à chaque hôte contient les réponses du participant aux questions du formulaire, pour les avoir sous la main avant la réunion. Seuls les hôtes les reçoivent : les e-mails du participant et l'événement du calendrier ne les contiennent jamais. Désactivé par défaut, car les réponses peuvent contenir des données personnelles.",
 			"addReminder": "+ Ajouter un rappel",
 			"customMessages": "Messages personnalisés",
 			"customMessagesHint": "Ajoutez une note facultative à la fin de chaque type d'e-mail.",

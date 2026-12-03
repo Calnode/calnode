@@ -1794,6 +1794,8 @@
 		"notifications": {
 			"reminders": "Reminders",
 			"remindersHint": "Send attendees a reminder email before the meeting. Defaults to 24 hours before if none are set.",
+			"answersInHostEmail": "List intake answers in the host's booking email",
+			"answersInHostEmailHint": "The new-booking email to each host includes the attendee's answers to the intake questions, so they are at hand before the meeting. Only hosts receive them: the attendee's emails and the calendar event never include them. Off by default, because answers can contain personal details.",
 			"addReminder": "+ Add reminder",
 			"customMessages": "Custom messages",
 			"customMessagesHint": "Add an optional note appended to each email type.",

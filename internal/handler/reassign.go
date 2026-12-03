@@ -223,6 +223,9 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 			hd := d
 			h.applyHostInvite(ctx, &hd, inviteMode, newHostID)
 			hd.ICSSequence = int(time.Now().Unix())
+			// The new host is meeting this attendee for the first time, so they get the
+			// same answers the original host's confirmation carried.
+			hd.HostAnswers = h.hostEmailAnswers(ctx, bCopy.EventTypeID, bCopy.ID)
 			if err := mailer.SendConfirmationToHost(ctx, h.mailer, hd); err != nil {
 				h.logger.Error("reassign: email new host", "error", err, "booking_id", bCopy.ID)
 			}
