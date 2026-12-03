@@ -16,15 +16,20 @@ import (
 )
 
 // bookPageScript renders book.html and returns its main page script: the inline
-// <script> that defines SLUG, as the browser would run it.
-func bookPageScript(t *testing.T) string {
+// <script> that defines SLUG, as the browser would run it. redirect and withID fill the
+// post-booking redirect exactly as BookPage would after its own validation; the
+// "refused" scenario passes a value that validation would never let through, to show
+// the browser-side check stands on its own.
+func bookPageScript(t *testing.T, redirect string, withID bool) string {
 	t.Helper()
 	var buf bytes.Buffer
 	if err := bookTmpl.Execute(&buf, bookPageData{
-		T:              i18n.Default().T,
-		Slug:           "intro",
-		Locale:         "en",
-		BookingLogicJS: template.JS(bookingLogicJS), // #nosec G203 -- our own bundled JS constant
+		T:                     i18n.Default().T,
+		Slug:                  "intro",
+		Locale:                "en",
+		BookingLogicJS:        template.JS(bookingLogicJS), // #nosec G203 -- our own bundled JS constant
+		RedirectURL:           redirect,
+		RedirectWithBookingID: withID,
 	}); err != nil {
 		t.Fatalf("render book.html: %v", err)
 	}
@@ -49,11 +54,7 @@ func TestBookPage_confirmationIsFinal(t *testing.T) {
 		t.Skip("node not available; skipping the book.html behaviour test")
 	}
 	dir := t.TempDir()
-	page := filepath.Join(dir, "page.js")
 	logic := filepath.Join(dir, "booking-logic.js")
-	if err := os.WriteFile(page, []byte(bookPageScript(t)), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.WriteFile(logic, []byte(bookingLogicJS), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -61,9 +62,25 @@ func TestBookPage_confirmationIsFinal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"submit", "paid"} {
-		t.Run(scenario, func(t *testing.T) {
-			out, err := exec.Command(node, harness, page, logic, scenario).CombinedOutput() // #nosec G204 -- fixed test inputs
+	const thanks = "https://thanks.example/done?src=cal"
+	for _, tc := range []struct {
+		scenario string
+		redirect string
+		withID   bool
+	}{
+		{"submit", "", false},
+		{"paid", "", false},
+		{"redirect", thanks, true},
+		{"redirect-paid", thanks, true},
+		{"redirect-refused", "http://thanks.example/done", true},
+		{"redirect-assistant", thanks, true},
+	} {
+		t.Run(tc.scenario, func(t *testing.T) {
+			page := filepath.Join(t.TempDir(), "page.js")
+			if err := os.WriteFile(page, []byte(bookPageScript(t, tc.redirect, tc.withID)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			out, err := exec.Command(node, harness, page, logic, tc.scenario).CombinedOutput() // #nosec G204 -- fixed test inputs
 			if err != nil {
 				t.Fatalf("%s\n%v", out, err)
 			}

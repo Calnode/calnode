@@ -107,6 +107,18 @@ test('fmt leaves a string with no verbs untouched', () => {
   assert.equal(B.fmt('Inga lediga tider.'), 'Inga lediga tider.');
 });
 
+test('redirectTarget: https only, no credentials, optional booking_id', () => {
+  assert.equal(B.redirectTarget('https://example.com/thanks', 'b1', false), 'https://example.com/thanks');
+  assert.equal(B.redirectTarget('https://example.com/thanks?src=cal', 'b 1', true),
+    'https://example.com/thanks?src=cal&booking_id=b+1');
+  assert.equal(B.redirectTarget('https://example.com/thanks', '', true), 'https://example.com/thanks');
+  for (const bad of ['', 'http://example.com/', 'javascript:alert(1)', '//example.com/x', '/thanks',
+    'https://user:pw@example.com/', 'https://trusted.example@evil.example/', 'https://exa mple.com/',
+    'https://example.com/\nx', 'data:text/html,hi', null, undefined]) {
+    assert.equal(B.redirectTarget(bad, 'b1', true), '', String(bad));
+  }
+});
+
 test('earliestFreeSlot picks the soonest slot and the day it falls on in the selected tz', () => {
   const slots = [
     { start: '2026-06-16T09:00:00Z' },

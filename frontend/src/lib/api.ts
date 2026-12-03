@@ -42,6 +42,12 @@ export type EventType = {
 	/** List the attendee's intake answers in each host's new-booking email. Off by
 	 *  default; never added to the attendee's emails or the calendar event. */
 	answers_in_host_email: boolean;
+	/** Where the booking page sends the booker after a confirmed booking (absolute https,
+	 *  no credentials). Absent/null = no redirect. The embed widget only offers it as a
+	 *  "Continue" button that opens a new tab. */
+	redirect_url?: string | null;
+	/** Append ?booking_id=<id> to redirect_url. */
+	redirect_with_booking_id: boolean;
 	/** Show the next free time above the booking page's time list, as a button that
 	 *  opens that day. Off by default. */
 	show_next_available: boolean;

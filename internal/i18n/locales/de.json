@@ -22,6 +22,7 @@
   "booking_confirmed": "Buchung bestätigt",
   "confirmation_email_sent": "Wir haben Ihnen eine Bestätigungs-E-Mail gesendet.",
   "book_another_time": "Weiteren Termin buchen",
+  "continue": "Weiter",
   "required_fields_error": "Bitte füllen Sie alle Pflichtfelder aus.",
   "slot_taken_error": "Dieser Termin wurde gerade vergeben. Bitte wählen Sie einen anderen.",
   "booking_failed_error": "Die Buchung ist fehlgeschlagen. Bitte versuchen Sie es erneut.",

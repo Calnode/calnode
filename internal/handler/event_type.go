@@ -46,6 +46,11 @@ type eventTypeJSON struct {
 	// email. Off by default: answers are often the sensitive part of a booking, and only
 	// the host's own email carries them, never the attendee's or the calendar event (#264).
 	AnswersInHostEmail bool `json:"answers_in_host_email"`
+	// RedirectURL is where the booking page sends the booker after a confirmed booking
+	// (nil = no redirect; the page shows its own final confirmation). Absolute https, no
+	// credentials: validRedirectURL. RedirectWithBookingID appends ?booking_id=. (#268)
+	RedirectURL           *string `json:"redirect_url"`
+	RedirectWithBookingID bool    `json:"redirect_with_booking_id"`
 	// ShowNextAvailable shows the next free time above the booking page's time list, as a
 	// button that opens that day. Off by default (#254).
 	ShowNextAvailable bool `json:"show_next_available"`
@@ -111,9 +116,9 @@ func scanEventType(s rowScanner) (*eventTypeJSON, error) {
 // pointers (e.g. the computed `owned` column from the list/get queries).
 func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 	var et eventTypeJSON
-	var desc, locVal, msgConf, msgCancel, msgResched, msgRemind, msgGreeting sql.NullString
+	var desc, locVal, msgConf, msgCancel, msgResched, msgRemind, msgGreeting, redirectURL sql.NullString
 	var subjConf, subjCancel, subjResched, subjRemind sql.NullString
-	var isActive, isPublic, showTaken, showNext, answersInHostEmail int
+	var isActive, isPublic, showTaken, showNext, answersInHostEmail, redirectWithID int
 
 	dests := []any{
 		&et.ID, &et.Slug, &et.Name, &desc,
@@ -126,7 +131,7 @@ func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 		&msgConf, &msgCancel, &msgResched, &msgRemind, &msgGreeting,
 		&subjConf, &subjCancel, &subjResched, &subjRemind,
 		&et.PriceCents, &et.Currency, &et.InviteDelivery, &et.DisplayOrder,
-		&answersInHostEmail,
+		&answersInHostEmail, &redirectURL, &redirectWithID,
 	}
 	dests = append(dests, trailing...)
 	err := s.Scan(dests...)
@@ -146,6 +151,10 @@ func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 	et.IsPublic = isPublic != 0
 	et.ShowTakenSlots = showTaken != 0
 	et.AnswersInHostEmail = answersInHostEmail != 0
+	if redirectURL.Valid && redirectURL.String != "" {
+		et.RedirectURL = &redirectURL.String
+	}
+	et.RedirectWithBookingID = redirectWithID != 0
 	et.ShowNextAvailable = showNext != 0
 	if msgConf.Valid {
 		et.MsgConfirmation = &msgConf.String
@@ -188,7 +197,7 @@ const etColumns = `id, slug, name, description,
 	msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, msg_greeting,
 	subj_confirmation, subj_cancellation, subj_reschedule, subj_reminder,
 	price_cents, currency, invite_delivery, display_order,
-	answers_in_host_email`
+	answers_in_host_email, redirect_url, redirect_with_booking_id`
 
 // selectETCols fetches a single event type without the caller-relative columns.
 const selectETCols = "SELECT " + etColumns + " FROM event_types"
@@ -296,6 +305,8 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 		AnswersInHostEmail  *bool   `json:"answers_in_host_email"`
 		ShowNextAvailable   *bool   `json:"show_next_available"`
 		InviteDelivery      *string `json:"invite_delivery"`
+		RedirectURL         *string `json:"redirect_url"`
+		RedirectWithID      *bool   `json:"redirect_with_booking_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -373,6 +384,18 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 	// Off unless asked for, for the same reason: intake answers leave Calnode in an
 	// email, so that is chosen per event type (#264).
 	answersInHostEmail := req.AnswersInHostEmail != nil && *req.AnswersInHostEmail
+	var redirectURL any // NULL unless a non-empty, valid URL was given
+	if req.RedirectURL != nil {
+		v, ok := validRedirectURL(*req.RedirectURL)
+		if !ok {
+			h.writeError(w, http.StatusBadRequest, errRedirectURL)
+			return
+		}
+		if v != "" {
+			redirectURL = v
+		}
+	}
+	redirectWithID := req.RedirectWithID != nil && *req.RedirectWithID
 	showNext := 0
 	if req.ShowNextAvailable != nil && *req.ShowNextAvailable {
 		showNext = 1
@@ -407,13 +430,13 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 		   routing_mode, buffer_before_minutes, buffer_after_minutes,
 		   min_notice_minutes, max_future_days, max_active_bookings, show_taken_slots, show_next_available, invite_delivery,
 		   msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, display_order,
-		   answers_in_host_email)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		   answers_in_host_email, redirect_url, redirect_with_booking_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, user.ID, req.Slug, req.Name, req.Description,
 		req.DurationMinutes, slotInterval, locType, req.LocationValue, req.AllowPhoneCall != nil && *req.AllowPhoneCall,
 		routingMode, bufBefore, bufAfter, minNotice, maxFuture, maxActive, showTaken, showNext, inviteDelivery,
 		defaultMsgConfirmation, defaultMsgCancellation, defaultMsgReschedule, defaultMsgReminder, req.DisplayOrder,
-		answersInHostEmail)
+		answersInHostEmail, redirectURL, redirectWithID)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
 			h.writeError(w, http.StatusConflict, "slug already in use")
@@ -545,6 +568,8 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 		AnswersInHostEmail  *bool   `json:"answers_in_host_email"`
 		ShowNextAvailable   *bool   `json:"show_next_available"`
 		InviteDelivery      *string `json:"invite_delivery"`
+		RedirectURL         *string `json:"redirect_url"` // "" clears it
+		RedirectWithID      *bool   `json:"redirect_with_booking_id"`
 		Archived            *bool   `json:"archived"`
 		MsgConfirmation     *string `json:"msg_confirmation"`
 		MsgCancellation     *string `json:"msg_cancellation"`
@@ -702,6 +727,9 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 		}
 		set("show_taken_slots", v)
 	}
+	if req.RedirectWithID != nil {
+		set("redirect_with_booking_id", *req.RedirectWithID)
+	}
 	if req.AnswersInHostEmail != nil {
 		set("answers_in_host_email", *req.AnswersInHostEmail)
 	}
@@ -790,10 +818,10 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 	// Look up the event type ID, owner + current location (needed for reminder upsert,
 	// to verify the caller may edit it, and to validate the effective online-meeting
 	// location below).
-	var etID, ownerID, curLocType, curLocVal, curInviteDelivery string
+	var etID, ownerID, curLocType, curLocVal, curInviteDelivery, curRedirectURL string
 	err := h.db.QueryRowContext(r.Context(),
-		`SELECT id, user_id, location_type, COALESCE(location_value, ''), invite_delivery FROM event_types WHERE slug = ?`, slug).
-		Scan(&etID, &ownerID, &curLocType, &curLocVal, &curInviteDelivery)
+		`SELECT id, user_id, location_type, COALESCE(location_value, ''), invite_delivery, COALESCE(redirect_url, '') FROM event_types WHERE slug = ?`, slug).
+		Scan(&etID, &ownerID, &curLocType, &curLocVal, &curInviteDelivery, &curRedirectURL)
 	if err == sql.ErrNoRows || (err == nil && !canManageEventType(user, ownerID)) {
 		h.writeError(w, http.StatusNotFound, "event type not found")
 		return
@@ -851,6 +879,23 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		set("invite_delivery", newInviteDelivery)
+	}
+
+	// And for the redirect: the editor re-submits it on every save, so a stored value that
+	// no longer passes (written by hand, or before a rule was tightened; servedRedirectURL
+	// already serves it as no redirect) must not lock the operator out of other fields.
+	// A changed value is validated; an unchanged one is left as it is.
+	if req.RedirectURL != nil && strings.TrimSpace(*req.RedirectURL) != curRedirectURL {
+		v, ok := validRedirectURL(*req.RedirectURL)
+		if !ok {
+			h.writeError(w, http.StatusBadRequest, errRedirectURL)
+			return
+		}
+		if v == "" {
+			set("redirect_url", nil)
+		} else {
+			set("redirect_url", v)
+		}
 	}
 
 	// The slug is the public booking URL, so renaming one that is already in circulation
