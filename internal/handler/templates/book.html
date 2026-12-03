@@ -244,6 +244,11 @@ body {
             <option value="">{{call $.T "choose_option"}}</option>
             {{range .Options}}<option value="{{.}}">{{.}}</option>{{end}}
           </select>
+          {{else if eq .QType "phone"}}
+          <label for="ans-{{.ID}}">{{.Label}}{{if .Required}} <span class="required-star">*</span>{{end}}</label>
+          <!-- The server normalises the answer to E.164 and refuses what it can't (#260). The
+               placeholder shows the default country code, so a national number reads as fine. -->
+          <input id="ans-{{.ID}}" name="ans-{{.ID}}" type="tel" inputmode="tel" autocomplete="tel" maxlength="40"{{if .DefaultCountryCode}} placeholder="{{.DefaultCountryCode}} …"{{end}}{{if .Required}} required{{end}}>  <!-- nosemgrep: generic.html-templates.security.unquoted-attribute-var.unquoted-attribute-var -->
           {{else}}
           <label for="ans-{{.ID}}">{{.Label}}{{if .Required}} <span class="required-star">*</span>{{end}}</label>
           <textarea id="ans-{{.ID}}" name="ans-{{.ID}}" rows="3"{{if .Required}} required{{end}}></textarea>  <!-- nosemgrep: generic.html-templates.security.unquoted-attribute-var.unquoted-attribute-var -->

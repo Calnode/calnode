@@ -152,6 +152,8 @@
   "err_booking_limit": "Je hebt al het maximale aantal komende boekingen voor dit evenement bereikt. Annuleer een bestaande boeking of wacht tot die voorbij is voordat je een nieuwe maakt.",
   "err_email_throttled": "Te veel recente boekingen vanaf dit e-mailadres. Probeer het later opnieuw.",
   "err_required_field": "verplicht veld %q ontbreekt",
+  "err_invalid_phone": "ongeldig telefoonnummer voor %q: controleer het nummer en laat een toestelnummer weg",
+  "err_phone_country_code": "ongeldig telefoonnummer voor %q: vul het in met de landcode, bijv. +31 20 123 4567",
   "err_required_checkbox": "%q moet aangevinkt zijn",
   "err_invalid_option": "ongeldige optie voor %[1]q: %[2]q is geen toegestane keuze",
   "assistant_unavailable": "De boekingsassistent is momenteel niet beschikbaar. Kies een tijd in de agenda hieronder.",
