@@ -1354,10 +1354,65 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 	wg.Wait()
 }
 
+// hostEmailAnswers returns the booking's intake answers for the host's new-booking
+// email, or nil when the event type has not opted in (answers_in_host_email, #264).
+// Unanswered optional questions are left out. Errors are logged and yield nil: a
+// missing answers block must not hold up the confirmation itself.
+func (h *Handler) hostEmailAnswers(ctx context.Context, eventTypeID, bookingID string) []mailer.Answer {
+	var optedIn bool
+	if err := h.db.QueryRowContext(ctx,
+		`SELECT answers_in_host_email FROM event_types WHERE id = ?`, eventTypeID).Scan(&optedIn); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			h.logger.Error("host email answers: load opt-in", "error", err, "booking_id", bookingID)
+		}
+		return nil
+	}
+	if !optedIn {
+		return nil
+	}
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT q.label, q.type, a.value
+		FROM booking_answers a
+		JOIN event_type_questions q ON q.id = a.question_id
+		WHERE a.booking_id = ? AND a.value != ''
+		ORDER BY q.position, q.id`, bookingID)
+	if err != nil {
+		h.logger.Error("host email answers: query", "error", err, "booking_id", bookingID)
+		return nil
+	}
+	defer rows.Close()
+	var answers []mailer.Answer
+	for rows.Next() {
+		var a mailer.Answer
+		var typ string
+		if err := rows.Scan(&a.Question, &typ, &a.Value); err != nil {
+			h.logger.Error("host email answers: scan", "error", err, "booking_id", bookingID)
+			return nil
+		}
+		// A checkbox reads as Yes/No, as in the admin booking view: older rows hold
+		// whatever the surface sent ("Yes", "1", "on"), and a consent box must never read
+		// as the opposite of what the guest ticked.
+		if typ == "checkbox" {
+			if checkboxTicked(a.Value) {
+				a.Value = "Yes"
+			} else {
+				a.Value = "No"
+			}
+		}
+		answers = append(answers, a)
+	}
+	if err := rows.Err(); err != nil {
+		h.logger.Error("host email answers: rows", "error", err, "booking_id", bookingID)
+		return nil
+	}
+	return answers
+}
+
 // notifyHosts emails each host that has host-booking notifications on. Returns the
 // primary host's notification prefs, for the caller's single attendee-confirmation send,
-// and whether any host email failed.
-func (h *Handler) notifyHosts(ctx context.Context, b *booking.Booking, bData mailer.BookingData, hosts []assignedHost, livekitHostURL string) (hostPrefs, bool) {
+// and whether any host email failed. answers (see hostEmailAnswers) go on each host's
+// copy only, never on bData, which the caller goes on to send to the attendee.
+func (h *Handler) notifyHosts(ctx context.Context, b *booking.Booking, bData mailer.BookingData, hosts []assignedHost, livekitHostURL string, answers []mailer.Answer) (hostPrefs, bool) {
 	primaryPrefs := allOnPrefs
 	confirmFailed := false
 	for _, host := range hosts {
@@ -1367,6 +1422,7 @@ func (h *Handler) notifyHosts(ctx context.Context, b *booking.Booking, bData mai
 		}
 		if prefs.NotifyHostBooking {
 			hd := h.hostBookingData(ctx, bData, host, b.InviteDelivery, b.UpdatedAt)
+			hd.HostAnswers = answers
 			if livekitHostURL != "" {
 				hd.LocationValue = livekitHostURL // host email gets the controls-enabled link
 			}
@@ -1491,7 +1547,8 @@ func (h *Handler) dispatchBookingConfirmation(b *booking.Booking, in bookingConf
 
 	mailCtx, cancelMail := context.WithTimeout(context.Background(), dispatchMailBudget)
 	defer cancelMail()
-	primaryPrefs, confirmFailed := h.notifyHosts(mailCtx, b, bData, hosts, livekitHostURL)
+	answers := h.hostEmailAnswers(mailCtx, b.EventTypeID, b.ID)
+	primaryPrefs, confirmFailed := h.notifyHosts(mailCtx, b, bData, hosts, livekitHostURL, answers)
 
 	// Attendee confirmation, once. "With:" names the primary host; gated on the
 	// primary host's notification preference (matches prior behaviour).
@@ -1590,6 +1647,35 @@ func (h *Handler) parseBookingListFilter(ctx context.Context, q url.Values, user
 		f.To = f.To.AddDate(0, 0, 1) // "to" names a day, and the whole of it is included
 	}
 
+	// updated_since turns the list into a change feed (booking.ListFilter.UpdatedSince):
+	// every booking changed since then, cancelled ones included, ordered by
+	// (updated_at, id). after_id, the id of the last item processed, makes it an
+	// exact cursor.
+	if v := q.Get("updated_since"); v != "" {
+		t, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			return f, fmt.Errorf("updated_since must be an RFC 3339 timestamp")
+		}
+		if f.Order == "desc" {
+			return f, fmt.Errorf("updated_since lists oldest change first; order=desc is not supported with it")
+		}
+		// The zero instant (0001-01-01T00:00:00Z, what a client's zero time value formats
+		// as) is a natural "from the beginning" cursor, but a zero UpdatedSince means "no
+		// feed" to booking.ListFilter. Anything before the Unix epoch is clamped to it: no
+		// row can have changed earlier, so the result is the same, and the request stays a
+		// feed with cancelled bookings included.
+		if epoch := time.Unix(0, 0).UTC(); t.Before(epoch) {
+			t = epoch
+		}
+		f.UpdatedSince = t
+	}
+	if v := q.Get("after_id"); v != "" {
+		if f.UpdatedSince.IsZero() {
+			return f, fmt.Errorf("after_id requires updated_since")
+		}
+		f.AfterID = v
+	}
+
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 {
@@ -1631,8 +1717,9 @@ func parseDayStart(s string) (time.Time, error) {
 // ListBookings handles GET /v1/bookings (admin — lists bookings for the current user).
 // Returns bookings enriched with event_type_slug and the organizer attendee.
 //
-// Filters (event_type, host, team, status, when, from, to) and pagination are applied
-// in SQL by booking.List; see parseBookingListFilter for the visibility rule.
+// Filters (event_type, host, team, status, when, from, to, updated_since/after_id) and
+// pagination are applied in SQL by booking.List; see parseBookingListFilter for the
+// visibility rule.
 func (h *Handler) ListBookings(w http.ResponseWriter, r *http.Request) {
 	user, _ := userFromContext(r.Context())
 

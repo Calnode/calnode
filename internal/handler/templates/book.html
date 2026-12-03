@@ -264,6 +264,8 @@ body {
         <h3>{{call .T "booking_confirmed"}}</h3>
         <p class="when" id="confirm-time"></p>
         <p class="sub">{{call .T "confirmation_email_sent"}}</p>
+        <a id="continue-link" class="btn-primary continue-link hidden" href="">{{call .T "continue"}}</a>
+        <a id="book-another" class="book-another" href="">{{call .T "book_another_time"}}</a>
       </div>
     </div>
 
@@ -291,6 +293,14 @@ body {
   const SOLE_HOST        = {{.SoleHostName}};
   const MIN_NOTICE_LABEL = {{.MinNoticeLabel}};
   const LOCALE   = "{{.Locale}}";
+  // Post-booking redirect (#268): "" when the event type sets none. Validated on save and
+  // on serve, and once more by BookingLogic.redirectTarget before navigating.
+  const REDIRECT_URL     = {{.RedirectURL}};
+  const REDIRECT_WITH_ID = {{.RedirectWithBookingID}};
+  // Long enough for the confirmation to register and the dataLayer/GA4 conversion pushed
+  // right after finalize() to go out; short enough not to feel like a stall. The
+  // "Continue" button is there for anyone who doesn't want to wait.
+  const REDIRECT_DELAY_MS = 1500;
   const I18N     = window.__CALNODE_I18N || {};
   function t(key) { return I18N[key] || key; } // key itself as a last-resort fallback, matching Locale.T server-side
   let TZ         = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -306,6 +316,12 @@ body {
   let noticeDates = new Set();    // days the minimum-notice policy took starts away from
   let slotsDegraded = false;      // an external calendar check failed: busy data is
                                   // incomplete, so offered times may be unbookable
+  // finalized: a booking was confirmed (here, or on return from Stripe Checkout). The
+  // confirmation is then a final state: the calendar, slots, form and timezone stop
+  // responding, and "Book another time" reloads the page for a clean start. Leaving them
+  // live invited a second booking under a different email, which max_active_bookings
+  // cannot catch (#268). Every handler below checks this flag, not just the markup.
+  let finalized = false;
 
   const $ = id => document.getElementById(id);
   const pad = n => String(n).padStart(2, '0');
@@ -379,6 +395,39 @@ body {
     );
   }
 
+  // finalize puts the page in its final, confirmed state (see `finalized`). Safe to call
+  // before the calendar has rendered: renderCal reads the flag when it next runs.
+  // bookingId feeds the redirect's optional ?booking_id=; it may be empty.
+  function finalize(bookingId) {
+    finalized = true;
+    const card = document.querySelector('.card');
+    if (card) card.classList.add('is-final');
+    $('booking-form').reset();
+    $('submit-btn').disabled = true;
+    $('tz-select').disabled = true;
+    $('prev-btn').disabled = true;
+    $('next-btn').disabled = true;
+    $('empty-hint').classList.add('hidden');
+    $('notice-hint').classList.add('hidden');
+    // A fresh load is the reset: no picked day, slot, hosts or form state can survive it.
+    // The Stripe return parameters are dropped so the page doesn't land here again.
+    const url = new URL(window.location.href);
+    url.searchParams.delete('paid');
+    url.searchParams.delete('session_id');
+    $('book-another').href = url.pathname + url.search;
+    showView('confirm-view');
+
+    // With a redirect, the confirmation is a waypoint: show where the booker is going
+    // and go. "Book another time" is hidden then, since the page is about to leave.
+    const target = BookingLogic.redirectTarget(REDIRECT_URL, bookingId, REDIRECT_WITH_ID);
+    if (target) {
+      $('continue-link').href = target;
+      $('continue-link').classList.remove('hidden');
+      $('book-another').classList.add('hidden');
+      setTimeout(() => window.location.assign(target), REDIRECT_DELAY_MS);
+    }
+  }
+
   // Returning from Stripe Checkout (success_url): the payment was captured and the booking
   // is confirmed by webhook. Show a payment-received confirmation instead of the picker.
   (function () {
@@ -388,7 +437,7 @@ body {
     var _csub = document.querySelector('#confirm-view .sub');
     if (_ch3) _ch3.textContent = t('payment_received');
     if (_csub) _csub.textContent = t('payment_confirmed_sub');
-    showView('confirm-view');
+    finalize(params.get('booking_id') || '');
     // Fire the conversion event for paid bookings too (the form-submit path redirected to
     // Stripe before it could). transaction_id lets GA4/GTM dedupe on refresh.
     if (window.__CALNODE_DL && typeof calnodePush === 'function') {
@@ -405,6 +454,17 @@ body {
     if (typeof ga4Convert === 'function') ga4Convert(true, PRICE_CENTS / 100, CURRENCY, params.get('session_id'));
   })();
 
+  // A booking made in the assistant chat (its own script, further down) ends the page
+  // the same way as the form: the final state, and the redirect if one is configured.
+  document.addEventListener('calnode:assistant-booked', (e) => {
+    const b = (e && e.detail) || {};
+    if (finalized || !b.id) return;
+    if (b.start_at) $('confirm-time').textContent = `${fmtDate(new Date(b.start_at))} · ${fmtTime(b.start_at)}`;
+    finalize(b.id);
+    setStep('right');
+    renderCal();
+  });
+
   // ── Mobile step-flow ────────────────────────────────────────────────────────
   // On narrow viewports (CSS-gated) we show one section at a time: calendar, then
   // the right pane (slots → form → confirm). On desktop the classes are inert.
@@ -414,7 +474,9 @@ body {
     cardEl.classList.toggle('m-cal', s === 'cal');
     cardEl.classList.toggle('m-right', s === 'right');
   }
-  setStep('cal');
+  // A page that is already final (the Stripe return) opens on the right pane, where the
+  // confirmation lives; the calendar step would hide it on a narrow viewport.
+  setStep(finalized ? 'right' : 'cal');
 
   // ── Description clamp + "Show more" ─────────────────────────────────────────
   // Clamp to 2 lines only in constrained layouts (where the 3 columns can't fit);
@@ -513,10 +575,10 @@ body {
 
     const thisMonFirst = new Date(today.getFullYear(), today.getMonth(), 1);
     const navFirst     = new Date(navYear, navMonth, 1);
-    $('prev-btn').disabled = navFirst <= thisMonFirst;
-    $('next-btn').disabled = maxDate
+    $('prev-btn').disabled = finalized || navFirst <= thisMonFirst;
+    $('next-btn').disabled = finalized || (maxDate
       ? navFirst >= new Date(maxDate.getFullYear(), maxDate.getMonth(), 1)
-      : false;
+      : false);
 
     let h = DOW_LABELS.map(d => `<div class="ch">${d}</div>`).join('');
     for (let i = 0; i < startOffset; i++) h += '<div></div>';
@@ -537,7 +599,7 @@ body {
       if (isSel)                 cls += ' sel';
       if (isToday)               cls += ' today';
 
-      if (disabled || !hasSlots) {
+      if (disabled || !hasSlots || finalized) {
         h += `<button class="${cls}" disabled>${d}</button>`;
       } else {
         h += `<button class="${cls}" data-ds="${ds}" data-y="${navYear}" data-m="${navMonth}" data-d="${d}">${d}</button>`;
@@ -548,15 +610,18 @@ body {
   }
 
   $('prev-btn').addEventListener('click', () => {
+    if (finalized) return;
     if (navMonth-- === 0) { navMonth = 11; navYear--; }
     loadMonthAvailability(navYear, navMonth);
   });
   $('next-btn').addEventListener('click', () => {
+    if (finalized) return;
     if (navMonth++ === 11) { navMonth = 0; navYear++; }
     loadMonthAvailability(navYear, navMonth);
   });
 
   $('cal').addEventListener('click', e => {
+    if (finalized) return;
     const btn = e.target.closest('.cd');
     if (!btn || btn.disabled) return;
     pickDate(btn.dataset.ds, +btn.dataset.y, +btn.dataset.m, +btn.dataset.d);
@@ -575,7 +640,7 @@ body {
     const el = $('notice-hint');
     if (!el) return;
     const text = noticeHintText();
-    const show = !pickedDate && noticeDates.size > 0 && text !== '';
+    const show = !finalized && !pickedDate && noticeDates.size > 0 && text !== '';
     el.textContent = show ? text : '';
     el.classList.toggle('hidden', !show);
   }
@@ -629,6 +694,7 @@ body {
   }
 
   async function pickDate(ds, y, m, d) {
+    if (finalized) return;
     pickedDate = new Date(y, m, d);
     pickedSlot = null;
     restoreDefaultHosts();
@@ -663,6 +729,7 @@ body {
   }
 
   $('slots-list').addEventListener('click', e => {
+    if (finalized) return;
     const period = e.target.closest('[data-period]');
     if (period) {
       selectedPeriod = Number(period.dataset.period);
@@ -677,6 +744,7 @@ body {
 
   // ── Slot pick ─────────────────────────────────────────────────────────────
   function pickSlot(i) {
+    if (finalized) return;
     if (i < 0 || i >= slotsCache.length) return;
     if (slotsCache[i].taken) return; // never bookable, whatever route got us here
     pickedSlot = slotsCache[i];
@@ -688,13 +756,16 @@ body {
     showView('form-view');
   }
 
-  $('back-btn').addEventListener('click', () => showView('slots-view'));
-  $('cal-back-btn').addEventListener('click', () => setStep('cal'));
+  $('back-btn').addEventListener('click', () => { if (!finalized) showView('slots-view'); });
+  $('cal-back-btn').addEventListener('click', () => { if (!finalized) setStep('cal'); });
 
   // ── Booking form ──────────────────────────────────────────────────────────
+  // `submitting` closes the window between the click and the response, where a double
+  // click or Enter would otherwise send the same booking twice.
+  let submitting = false;
   $('booking-form').addEventListener('submit', async e => {
     e.preventDefault();
-    if (!pickedSlot) return;
+    if (finalized || submitting || !pickedSlot) return;
     const form  = e.target;
     const btn   = $('submit-btn');
     const errEl = $('form-error');
@@ -735,6 +806,7 @@ body {
     }
 
     btn.disabled = true; btn.textContent = t('confirming'); errEl.textContent = '';
+    submitting = true;
 
     try {
       const r = await fetch('/v1/bookings', {
@@ -784,7 +856,12 @@ body {
       }
 
       $('confirm-time').textContent = `${fmtDate(pickedDate)} · ${fmtTime(pickedSlot.start)}`;
-      showView('confirm-view');
+      // Read before finalize() resets the form: the dataLayer event below reports them.
+      const attendeeName = form.name.value.trim();
+      const attendeeEmail = form.email.value.trim();
+      const attendeePhone = form.elements.phone?.value.trim() || "";
+      finalize((booked && booked.id) || '');
+      renderCal();
 
       if (window.__CALNODE_DL && typeof calnodePush === 'function') {
         var dlAnswers = {};
@@ -801,9 +878,9 @@ body {
           status: 'confirmed',
           location: (booked && booked.location_value) || '',
           host_name: (booked && Array.isArray(booked.hosts)) ? booked.hosts.map(function (h) { return h.name; }).join(', ') : '',
-          attendee_name: form.name.value.trim(),
-          attendee_email: form.email.value.trim(),
-          phone: form.elements.phone?.value.trim() || "",
+          attendee_name: attendeeName,
+          attendee_email: attendeeEmail,
+          phone: attendeePhone,
           attendee_timezone: TZ,
           answers: dlAnswers,
           is_paid: false,
@@ -813,17 +890,15 @@ body {
       }
       if (typeof ga4Convert === 'function') ga4Convert(false, PRICE_CENTS / 100, CURRENCY, booked && booked.id);
 
-      // Booking succeeded. Re-enable the button so a second booking attempt in the
-      // same session (before the page is refreshed) isn't silently blocked by a
-      // button left disabled from this success. Every error path already resets it;
-      // the success path didn't, which is what left it stuck on "Confirming…".
-      // The server enforces the per-invitee active-booking cap and returns a clear
-      // message, so the resubmit surfaces that instead of hanging.
-      btn.disabled = false; btn.textContent = t('confirm_booking');
+      // Booking succeeded: the button stays disabled. The confirmation is final
+      // (finalize), and another booking starts from "Book another time", a fresh load.
+      btn.textContent = t('confirm_booking');
 
     } catch {
       errEl.textContent = t('network_error');
       btn.disabled = false; btn.textContent = t('confirm_booking');
+    } finally {
+      submitting = false;
     }
   });
 
@@ -901,6 +976,7 @@ body {
   }));
 
   $('tz-select').addEventListener('change', async e => {
+    if (finalized) return;
     TZ = e.target.value;
     resizeTzSelect();
     loadNextAvailable(); // the soonest time is a different wall-clock time in the new tz
@@ -1020,6 +1096,7 @@ body {
         calnodePush('calnode_booking_confirmed', { booking_id: booking.id, via: 'assistant' });
       }
       if (booking && typeof ga4Convert === 'function') ga4Convert(false, 0, '', booking.id);
+      if (booking) document.dispatchEvent(new CustomEvent('calnode:assistant-booked', { detail: booking }));
     } catch (err) {
       if (typing.parentNode) typing.remove();
       add(t('assistant_error'), 'note');

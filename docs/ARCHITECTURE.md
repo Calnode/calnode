@@ -437,6 +437,10 @@ Google Meet and Teams event types can opt into `allow_phone_call`. Their booking
 
 The `phone_outbound` location type ("we'll call you") is the outbound counterpart: the host calls the attendee. The event type carries no number (`validateLocation` requires none); the booking page and widget show a required `phone` field instead, and `CreateBooking` refuses a missing or invalid number with HTTP 400 rather than falling back to another meeting type. A valid number is stored exactly like the `allow_phone_call` path (`bookings.location_type = "phone"`, `location_value = "tel:<number>"`), so calendar events, emails, webhooks and the manage page treat it as an ordinary telephone appointment. The manage page needs no field of its own: a reschedule keeps the booking's stored number. The shared booking core (`createBookingForSlug`) refuses these event types, because the assistant and MCP cannot collect the number, and the booking page and widget hide the assistant for them.
 
+A confirmed booking is a **final state** on all three booking surfaces (#268). A page that kept its calendar live and re-enabled its submit button after confirming invited a second booking under a different email, which `max_active_bookings` cannot catch. On `book.html`, `finalize()` (on success, and on the return from Stripe Checkout) disables the calendar, month navigation, timezone and submit, resets the form, and every handler checks the `finalized` flag rather than relying on the markup alone; a `submitting` flag also drops a second submit while the first request is in flight. "Book another time" is a fresh load of the page without the Stripe return parameters, so no picked day, slot or host state survives. The embed widget renders its calendar disabled while `state.view === 'confirm'` and refuses a second submit; its "Book another time" resets the widget's own state and reloads the month, never navigating the host page. On `manage.html` the success views (rescheduled, cancelled) are final: `showView` no longer leaves them and neither action can be sent again, because the page's times describe the booking as it was; a reload shows it as it now is. `TestBookPage_confirmationIsFinal` runs book.html's real page script under node against a small fake DOM (`testdata/book_final_state.js`) to check that a second submit sends nothing; the widget and manage page are pinned at source level.
+
+An event type can set a **post-booking redirect** (`redirect_url`, `redirect_with_booking_id`, migration 00077, #268), typically the operator's own thank-you page, where site analytics count the conversion. Although admin-configured, it is an open-redirect surface, so it is checked three times: `validRedirectURL` when the event type is saved (absolute https, a host, no credentials: `https://trusted.example@evil.example/` reads as one site and goes to another; no whitespace or control characters; at most 2000 characters), `servedRedirectURL` when a page or the widget is given it (a stored value that no longer passes is served as no redirect and logged), and `redirectTarget` in the browser right before use (`booking-logic.js`, mirrored in `embed.js`). `redirect_with_booking_id` appends `?booking_id=`; it is off by default because the booking id is a lookup key (`GET /v1/bookings/{id}` is public). On `book.html`, `finalize()` shows a "Continue" button and navigates after a short delay (`REDIRECT_DELAY_MS`), which leaves time for the dataLayer/GA4 conversion pushed right after it; this covers the return from Stripe Checkout too, whose success URL carries `booking_id` for that purpose. The **embed widget never navigates the host page**: its confirmation offers "Continue", which opens the redirect in a new tab (`noopener`). The manage page does not redirect: a reschedule or a cancellation is not a conversion.
+
 `internal/booking/service.go` (transactions) + `internal/handler/booking_handler.go`
 (HTTP + async side effects).
 
@@ -483,6 +487,30 @@ The `phone_outbound` location type ("we'll call you") is the outbound counterpar
   - **Teams resolve through membership**, not `event_types.team_id`: that column exists
     but nothing writes it, because a team is a shortcut for populating
     `event_type_hosts`. A member of two teams therefore appears under both.
+  - **Change feed: `updated_since` (+ `after_id`).** `GET /v1/bookings?updated_since=<RFC 3339>`
+    returns every booking whose row changed at or after that instant, **cancelled
+    ones included** (an explicit `status` still narrows), ordered by
+    `(updated_at, id)` ascending; `order=desc` is refused. It combines with the other
+    filters and with `limit`/`offset`. To resume exactly, pass the last item's
+    `updated_at` as `updated_since` and its `id` as `after_id`: the bound becomes the
+    keyset `(updated_at, id) > (updated_since, after_id)`, so ties neither repeat nor
+    get skipped. Without `after_id` the bound is inclusive (boundary rows come back;
+    dedupe by id). It is the catch-up path next to webhooks (§13), not a replacement.
+    An erasure delete (`DELETE /v1/bookings/{id}`) leaves no row, so it never appears
+    in the feed. An upcoming booking has to be cancelled before it can be deleted, so the
+    feed has already reported that cancellation; a consumer that mirrors past bookings
+    has to treat the feed as additive.
+    - `updated_at` is owned by triggers (migration 00075): any UPDATE of a bookings
+      row, and an RSVP on its organizer attendee, stamps it, so a write path that
+      forgets the column can't hide a change. Values are whole-second RFC 3339, the
+      same string the API returns, so an item's `updated_at` is usable verbatim;
+      00075 normalised the previously mixed formats (DEFAULT ms vs Go RFC3339Nano),
+      which didn't sort lexicographically. Index `(updated_at, id)`.
+    - **The current second is held back** (`updated_at < now`, truncated to the
+      second): a later write in that second would share its `updated_at` and could
+      sort in behind a cursor already handed out. Writes are serialised on the single
+      connection (§17), so once a second has passed its group is complete. Cost: a
+      change shows up to ~1 s late.
 - **Public-surface abuse controls:** the `/slots` endpoint is rate-limited (60/min/IP,
   `slotsRL`) and `POST /v1/bookings` (20/min/IP, `bookingRL`); a per-email hourly cap
   (`maxBookingsPerEmailPerHour`) backstops rotating-IP spam; and the booking form has a
@@ -781,6 +809,14 @@ as the desired state:
 - **Per-event-type customisation:** custom note bodies (`msg_*`) and custom subject
   lines (`subj_*`, migration 00026) for the four attendee emails; a blank subject
   falls back to the built-in default (`BookingData.SubjectOverride` / `subjectOr`).
+- **Intake answers in the host's email** (`event_types.answers_in_host_email`, migration
+  00076, **default off**, #264): each host's new-booking email (on create, and to the new
+  host on reassignment) lists the attendee's answers, unanswered ones left out
+  (`Handler.hostEmailAnswers`). They travel in `BookingData.HostAnswers`, which only the
+  host templates read and which is set only on each host's copy (`notifyHosts`), never on
+  the data the attendee's email and `.ics` are built from. The calendar event description
+  is deliberately **not** used: on Google, Microsoft and CalDAV the attendee is an invitee
+  and sees it in their own invite, so it is not a host-only channel.
 - **Branding (`branding_settings.go`, migrations 00029/00050):** instance-wide
   `business_name` + `logo_url` + `banner_url` on the singleton row. Business name is the
   wordmark fallback (defaults to "Calnode") + public-page header; the logo is the email
@@ -838,7 +874,9 @@ as the desired state:
   selection. It is enqueued **before** the email with `EnqueueOnce`: the delivery ID is
   derived from (webhook, booking, `hours_before`, `start_at`) and inserted with
   `INSERT OR IGNORE`, so a job retried after a failed email collapses instead of
-  delivering twice, while a reschedule (new `start_at`) gets its own event. Deliveries are signed
+  delivering twice, while a reschedule (new `start_at`) gets its own event. A delivery can be
+  missed (receiver down past the retries), so a consumer that must converge pairs the
+  webhooks with the `GET /v1/bookings?updated_since=` change feed (§9) as catch-up. Deliveries are signed
   **HMAC-SHA256**, header `X-Calnode-Signature` (+ `X-Calnode-Event`/`-Delivery`),
   secret stored encrypted. The worker's HTTP client is **SSRF-guarded** (resolves
   DNS, blocks private/loopback/CGNAT/ULA IPs, dials the resolved IP to avoid

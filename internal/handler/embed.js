@@ -51,6 +51,17 @@
   // t: pure lookup, not a method — mirrors internal/i18n.Locale.T (falls back to the
   // key itself if the string table hasn't loaded yet or the key is missing).
   function t(i18n, key) { return (i18n && i18n[key]) || key; }
+  // redirectTarget: the post-booking redirect, re-checked before use, or '' (#268).
+  // Mirrors BookingLogic.redirectTarget in internal/handler/assets/booking-logic.js; this
+  // widget does NOT load that module, so the two must be kept in step.
+  function redirectTarget(raw, bookingId, withId) {
+    if (typeof raw !== 'string' || raw === '' || /[\u0000-\u0020\u007f]/.test(raw)) return '';
+    var u;
+    try { u = new URL(raw); } catch (e) { return ''; }
+    if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return '';
+    if (withId && bookingId) u.searchParams.set('booking_id', String(bookingId));
+    return u.href;
+  }
   // fmt: argument substitution for the translated strings that carry one — %s in order,
   // plus the indexed %[n]s a translation may use to reorder. Mirrors BookingLogic.fmt in
   // internal/handler/assets/booking-logic.js; this widget does NOT load that module (see
@@ -508,7 +519,17 @@
           this.asstMessages.push({ role: 'assistant', content: botEl.textContent });
           if (booking) botEl.className = 'asst-msg ok';
         }
-        if (booking) this.dispatchEvent(new CustomEvent('calnode:booked', { bubbles: true, composed: true, detail: booking }));
+        if (booking) {
+          // A chat booking ends the widget the same way as the form: the final state, with
+          // "Continue" when a redirect is configured (#268).
+          if (booking.id && this.state.view !== 'confirm') {
+            this.state.slot = { start: booking.start_at };
+            this.state.bookingId = booking.id;
+            this.state.view = 'confirm';
+            this.render();
+          }
+          this.dispatchEvent(new CustomEvent('calnode:booked', { bubbles: true, composed: true, detail: booking }));
+        }
       } catch (e) {
         if (typing.parentNode) typing.remove();
         this.asstAdd(t(this.i18n, 'assistant_error'), 'note');
@@ -534,6 +555,9 @@
 
     calPane() {
       var self = this, st = this.state, first = st.month;
+      // A confirmed booking is final (#268): the calendar renders but no longer responds,
+      // so a second booking cannot start from it. "Book another time" is the way back.
+      var isFinal = st.view === 'confirm';
       var grid = el('div', { class: 'cal-grid' });
       this.dow.forEach(function (d) { grid.appendChild(el('div', { class: 'ch', text: d })); });
       for (var i = 0; i < mondayIndex(first); i++) grid.appendChild(el('div', { class: 'cd', text: '' }));
@@ -543,14 +567,15 @@
         var has = !!st.slotsByDay[key] && key >= todayKey;
         var cls = 'cd' + (has ? ' available' : '') + (st.day === key ? ' sel' : '') + (key === todayKey ? ' today' : '');
         var btn = el('button', { class: cls, text: String(d) });
-        if (!has) btn.disabled = true;
+        if (!has || isFinal) btn.disabled = true;
         else btn.addEventListener('click', (function (k) { return function () { self.state.day = k; self.state.view = 'pick'; self.render(); }; })(key));
         grid.appendChild(btn);
       }
       var prev = el('button', { 'aria-label': t(this.i18n, 'prev_month_aria'), html: SVG_PREV });
-      prev.disabled = !(startOfMonth(first) > startOfMonth(new Date()));
+      prev.disabled = isFinal || !(startOfMonth(first) > startOfMonth(new Date()));
       prev.addEventListener('click', function () { self.nav(-1); });
       var next = el('button', { 'aria-label': t(this.i18n, 'next_month_aria'), html: SVG_NEXT });
+      next.disabled = isFinal;
       next.addEventListener('click', function () { self.nav(1); });
       var nav = el('div', { class: 'cal-nav' }, [
         el('span', { class: 'month-label', text: first.toLocaleDateString(this.locale, { month: 'long', year: 'numeric' }) }),
@@ -726,6 +751,8 @@
       form.appendChild(errBox); form.appendChild(cta);
       form.addEventListener('submit', function (e) {
         e.preventDefault();
+        // In flight already (double click, Enter), or already booked: never send twice.
+        if (cta.disabled || self.state.view === 'confirm') return;
         errBox.textContent = '';
         if (phoneRequired && !phone.value.trim()) {
           errBox.textContent = t(self.i18n, 'required_fields_error');
@@ -760,6 +787,7 @@
           // Paid event types: the server returns a Stripe Checkout URL. Send the visitor
           // there (top window, so it isn't trapped in the host page's frame).
           if (res.data && res.data.checkout_url) { (window.top || window).location.href = res.data.checkout_url; return; }
+          self.state.bookingId = (res.data && res.data.id) || '';
           self.state.view = 'confirm'; self.render();
           self.dispatchEvent(new CustomEvent('calnode:booked', { bubbles: true, composed: true, detail: res.data }));
         }).catch(function (err) {
@@ -770,18 +798,40 @@
       return el('div', {}, [back, el('p', { class: 'slot-label', text: shortDay(slot.start, this.locale) + ' · ' + timeLabel(slot.start, this.locale) }), form]);
     }
 
+    // confirmView is the final state (#268). The widget never navigates the host page, so
+    // "Book another time" resets the widget's own state instead, and reloads the month,
+    // which no longer offers the slot just taken.
     confirmView(slot) {
+      var self = this;
+      var again = el('button', { class: 'book-another', type: 'button', text: t(this.i18n, 'book_another_time') });
+      again.addEventListener('click', function () { self.bookAnother(); });
+      // A configured redirect is offered, never followed: navigating would take the
+      // customer's own site away. "Continue" opens it in a new tab instead (#268).
+      var info = this.info || {};
+      var target = redirectTarget(info.redirect_url, this.state.bookingId, info.redirect_with_booking_id);
+      var cont = null;
+      if (target) {
+        cont = el('button', { class: 'btn-primary continue-link', type: 'button', text: t(this.i18n, 'continue') });
+        cont.addEventListener('click', function () { window.open(target, '_blank', 'noopener'); });
+      }
       return el('div', {}, [
         el('div', { class: 'confirm-icon', html: SVG_CHECK }),
         el('div', { class: 'confirm-view' }, [
           el('h3', { text: t(this.i18n, 'booking_confirmed') }),
           el('p', { class: 'when', text: shortDay(slot.start, this.locale) + ' · ' + timeLabel(slot.start, this.locale) }),
           el('p', { class: 'sub', text: t(this.i18n, 'confirmation_email_sent') }),
-        ]),
+        ].concat(cont ? [cont] : [], [again])),
       ]);
     }
 
+    bookAnother() {
+      this.state.day = null; this.state.slot = null; this.state.bookingId = ''; this.state.view = 'pick';
+      var self = this;
+      this.loadMonth().then(function () { self.render(); });
+    }
+
     nav(delta) {
+      if (this.state.view === 'confirm') return;
       this.state.month = addMonths(this.state.month, delta);
       this.state.day = null; this.state.view = 'pick';
       var self = this;
@@ -802,7 +852,7 @@
     render() {
       var self = this;
       this.wrap.innerHTML = '';
-      this.card = el('div', { class: 'card' }, [this.infoPane(), this.calPane(), this.rightPane()]);
+      this.card = el('div', { class: 'card' + (this.state.view === 'confirm' ? ' is-final' : '') }, [this.infoPane(), this.calPane(), this.rightPane()]);
       // In step-flow, a slots/form view needs a back-to-calendar affordance.
       if (this.narrow && (this.state.view === 'pick' && this.state.day)) {
         var rc = this.card.querySelector('.right-col');
