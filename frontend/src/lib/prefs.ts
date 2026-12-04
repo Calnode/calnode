@@ -76,22 +76,27 @@ const FALLBACK_TIMEZONES = [
 	'Asia/Singapore',
 	'Asia/Ho_Chi_Minh',
 	'Asia/Bangkok',
+	'Asia/Kolkata',
+	'Asia/Yangon',
 	'Asia/Dubai',
 	'Europe/London',
 	'Europe/Paris',
 	'Europe/Berlin',
 	'Europe/Amsterdam',
+	'Europe/Kyiv',
 	'America/New_York',
 	'America/Chicago',
 	'America/Denver',
 	'America/Los_Angeles',
+	'America/Nuuk',
+	'Africa/Asmara',
 	'UTC'
 ];
 
 export const TIMEZONES: string[] = (() => {
 	if (typeof Intl !== 'undefined' && typeof Intl.supportedValuesOf === 'function') {
 		try {
-			// Include fallback entries so canonical aliases like UTC and Asia/Ho_Chi_Minh are not omitted by CLDR.
+			// Include fallback entries so UTC and modern IANA aliases omitted by CLDR remain selectable.
 			return Array.from(new Set([...Intl.supportedValuesOf('timeZone'), ...FALLBACK_TIMEZONES])).sort();
 		} catch {
 			return FALLBACK_TIMEZONES;
