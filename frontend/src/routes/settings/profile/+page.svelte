@@ -254,7 +254,7 @@
 				<div class="space-y-1.5">
 					<Label for="timezone">{$t('settings.profile.timezone.label')}</Label>
 					<Combobox
-						items={TIMEZONES.map((tz) => ({ value: tz, label: tz }))}
+						items={(timezone && !TIMEZONES.includes(timezone) ? [timezone, ...TIMEZONES] : TIMEZONES).map((tz) => ({ value: tz, label: tz }))}
 						bind:value={timezone}
 						placeholder={$t('settings.profile.timezone.placeholder')}
 						searchPlaceholder={$t('settings.profile.timezone.searchPlaceholder')}

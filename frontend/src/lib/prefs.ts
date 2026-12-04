@@ -68,20 +68,39 @@ export function weekDays(translateFn?: (key: string) => string): string[] {
 	return [0, 1, 2, 3, 4, 5, 6].map((i) => weekdayName(i, translateFn));
 }
 
-export const TIMEZONES = [
+const FALLBACK_TIMEZONES = [
 	'Pacific/Auckland',
 	'Australia/Sydney',
 	'Australia/Melbourne',
 	'Asia/Tokyo',
 	'Asia/Singapore',
+	'Asia/Ho_Chi_Minh',
+	'Asia/Bangkok',
+	'Asia/Kolkata',
+	'Asia/Yangon',
 	'Asia/Dubai',
 	'Europe/London',
 	'Europe/Paris',
 	'Europe/Berlin',
 	'Europe/Amsterdam',
+	'Europe/Kyiv',
 	'America/New_York',
 	'America/Chicago',
 	'America/Denver',
 	'America/Los_Angeles',
+	'America/Nuuk',
+	'Africa/Asmara',
 	'UTC'
 ];
+
+export const TIMEZONES: string[] = (() => {
+	if (typeof Intl !== 'undefined' && typeof Intl.supportedValuesOf === 'function') {
+		try {
+			// Include fallback entries so UTC and modern IANA aliases omitted by CLDR remain selectable.
+			return Array.from(new Set([...Intl.supportedValuesOf('timeZone'), ...FALLBACK_TIMEZONES])).sort();
+		} catch {
+			return FALLBACK_TIMEZONES;
+		}
+	}
+	return FALLBACK_TIMEZONES;
+})();
