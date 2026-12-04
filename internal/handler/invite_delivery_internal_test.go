@@ -367,7 +367,7 @@ func TestInviteDelivery_rescheduleSendsWorkspaceInvite(t *testing.T) {
 	b, etID := f.calnodeBooking(t)
 
 	newStart := b.StartAt.Add(24 * time.Hour)
-	updated, err := f.h.bookingSvc.Reschedule(context.Background(), b.ID, newStart, newStart.Add(30*time.Minute))
+	updated, err := f.h.bookingSvc.Reschedule(context.Background(), b.ID, newStart, newStart.Add(30*time.Minute), "")
 	if err != nil {
 		t.Fatalf("reschedule: %v", err)
 	}
@@ -511,7 +511,7 @@ func TestInviteDelivery_noneRescheduleAndCancelSendNoInvite(t *testing.T) {
 
 	ctx := context.Background()
 	newStart := b.StartAt.Add(24 * time.Hour)
-	updated, err := f.h.bookingSvc.Reschedule(ctx, b.ID, newStart, newStart.Add(30*time.Minute))
+	updated, err := f.h.bookingSvc.Reschedule(ctx, b.ID, newStart, newStart.Add(30*time.Minute), "")
 	if err != nil {
 		t.Fatalf("reschedule: %v", err)
 	}

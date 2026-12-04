@@ -113,7 +113,8 @@ partial unique index covers) — no TOCTOU between concurrent bookings.
   (the host-roles table), `event_type_questions` (intake form),
   `event_type_reminders` (per-ET `hours_before`, UNIQUE).
 - **Availability:** `availability_rules` (weekly), `availability_overrides` (dated).
-- **Bookings:** `bookings` (primary `host_id`, `external_event_id`, status),
+- **Bookings:** `bookings` (primary `host_id`, `external_event_id`, status,
+  `availability_override_by` - see §19),
   `booking_hosts` (every attending host + `is_primary` + per-host
   `external_event_id`), `booking_attendees` (organizer + invitees),
   `booking_answers`, `booking_manage_tokens` (PK is the hashed token; TTL is
@@ -527,7 +528,9 @@ An event type can set a **post-booking redirect** (`redirect_url`, `redirect_wit
 - **Reschedule:** `RescheduleBooking` (admin) + `RescheduleByToken` share
   `moveCalendarEvents` — `Service.UpdateEvent` moves **every** assigned host's event to
   the new time. The overlap re-check covers **all** the booking's hosts, not just
-  the primary.
+  the primary. `Service.Reschedule` also resets `availability_override_by` on every
+  move (§19): these two paths always pass "no override", so a normal reschedule clears
+  it.
 - **Reassign:** `ReassignHost` swaps the primary host (archive/resolve flow), moves
   the calendar event old→new, and keeps `booking_hosts` in sync so later
   cancel/notify fan-out targets the right person.
@@ -1125,9 +1128,82 @@ types that have required questions.
   (`ListByHost`, host-scoped `Cancel`), admins/owner get the whole workspace
   (`ListAll`/`CancelByID`). The stdio transport has no bound caller → full access (local
   operator). `list_event_types`/`get_available_slots`/`create_booking` are the public
-  booking surface (unscoped). Tools translate between the slug they expose as
+  booking surface (unscoped, apart from `skip_availability` below). Tools translate between the slug they expose as
   `event_type_id` and the internal booking id. Gap: `create_booking` does not yet honour
   an `idempotency_key` (REST-only).
+- **Availability override (`skip_availability`, #270).** `create_booking` and
+  `reschedule_booking` accept an
+  optional `skip_availability` for a time the public calendar would never have offered,
+  such as an appointment agreed on the phone. It is an admin action with a record, not
+  "skip validation":
+  - **What it skips:** minimum notice, `max_future_days` and the hosts' availability
+    windows (weekly rules and date overrides) - the three rules in `validateBookingTime`,
+    which takes the bypass as a parameter (`validateRescheduleTime` hands it through).
+    `filterAvailableHosts`, which re-checks the same windows per host on create, still
+    runs for round robin (see below) and is left out only for fixed and collective
+    under a waived refusal, where every candidate has a seat and filtering would drop
+    the host outside their hours from the booking instead of booking them.
+    **Nothing else:** the overlap checks in `booking.Service.Create` and `Reschedule`,
+    host resolution, intake answers, the paid-event refusal and, on create, the
+    external calendar busy check (`calendarFreeHosts`) all still run. Reschedule has
+    never had a calendar busy check, with or without the flag, so nothing is lost there. A time that collides with an existing booking is refused with the
+    flag exactly as without it.
+  - **Not in the past, flag or not.** Waiving minimum notice does not waive the floor
+    underneath it: a start that has already passed is refused under the flag with
+    `errStartInPast`, on create and on reschedule, and is never treated as a waivable
+    availability refusal. Without the flag it stays the ordinary `errSlotUnavailable`
+    for every caller; only `reschedule_booking` answers with the same explicit message
+    in both cases, since "resend with `skip_availability`" would be wrong advice there.
+  - **Who:** owners and admins only. `mcpAvailabilityOverride` (`mcp_oauth.go`) reads the
+    caller bound by `MCPCallerMiddleware`; no tool argument can grant it. It runs before
+    anything is loaded (on reschedule, before the member's "booking not found" check,
+    so the refusal reads the same whether or not the booking exists), and anyone else
+    gets an explicit tool error and no booking or change - the flag is never silently
+    dropped, because that would book and look as if it had worked. The stdio transport
+    has no bound caller and is refused too: there is no user to record.
+  - **The record:** `bookings.availability_override_by` (migration 00080; nullable, no
+    foreign key, so removing a user neither is blocked by it nor erases it) holds the
+    acting user's id, written in the same INSERT as the booking, or in the same UPDATE
+    as the new times. Flag and actor travel as one value (`overrideBy`, empty for none)
+    from the tool down to the SQL, so the checks cannot be skipped without the id being
+    stored. The column is not exposed in `bookingJSON`, which also serves the public
+    create response, nor in webhooks.
+  - **It means "where this booking currently sits".** `booking.Service.Reschedule` takes
+    `overrideBy` and writes the column on every move: a reschedule under the override
+    names whoever made that move (replacing an earlier actor), and every ordinary
+    reschedule clears it to NULL - through MCP, the admin REST endpoint or the guest's
+    manage link alike, since all three go through `Reschedule`. The gate hangs on the
+    target time, not on the booking's history: a booking placed by an override can be
+    moved into a normal slot by anyone who could move it anyway.
+  - **Reschedule refusals are told apart.** Without the flag, a target that fails notice,
+    window or hours is refused by `reschedule_booking` with a message naming the reason
+    and the flag (`errRescheduleOutsideAvailability`); a collision keeps "that time slot
+    is no longer available". Only the MCP wording differs - REST and the manage page
+    keep their messages.
+  - **Recorded only when it was needed.** The rules are always evaluated;
+    `validateBookingTime` waives a refusal under the flag and reports that it did. For
+    a time that is normally bookable the flag changes nothing: the ordinary path runs
+    (including `filterAvailableHosts` on create) and the column stays NULL - or, on a
+    reschedule, is cleared like on any ordinary move - so it never claims an override
+    for a booking that sits in a regular slot.
+  - **Round robin keeps the host filter under the flag.** A waived refusal may have been
+    minimum notice or the booking window, which say nothing about hours, so the
+    rotation still gets only the hosts within theirs and cannot land on an out-of-hours
+    host while an in-hours one is free. Only when the filter finds nobody within hours
+    (the hours rule itself was waived) does the rotation pick among all candidates. The
+    booking is recorded either way, because a refusal was waived.
+  - **Round robin: the one case decided after the rules.** There the slot "exists" as
+    soon as one rotation host is within hours, so the rules can pass while every such
+    host is already taken (overlap or calendar busy). Under the flag, and only when
+    `filterAvailableHosts` actually removed someone, `createBookingForSlug` then tries
+    once more with exactly the hosts the filter removed - through the same calendar
+    busy and overlap checks. That pool holds nobody within their hours, so the booking
+    lands on a rotation host outside their hours by construction, and is recorded as
+    an override. Without the flag the refusal stands as before.
+  - **Where:** the MCP tools only. REST, the public booking page, the manage page, the
+    assistant and the admin UI pass "no override" explicitly; the new parameters on
+    `validateBookingTime`, `validateRescheduleTime`, `createBookingForSlug` and
+    `Service.Reschedule` make every caller say so.
 - **Authorization — the "Connect" flow** (`mcp_oauth.go`, `mcp_oauth_authorize.go`):
   Calnode is its own **OAuth 2.1 authorization server** for the `/mcp` resource, so an
   agent (Claude, ChatGPT) adds the server by URL and clicks **Connect** instead of

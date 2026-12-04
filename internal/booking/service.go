@@ -160,10 +160,10 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO bookings
 		  (id, event_type_id, host_id, start_at, end_at, status, location_value, location_type,
-		   invite_delivery, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ?)`,
+		   invite_delivery, availability_override_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, NULLIF(?, ''), ?, ?)`,
 		bookingID, p.EventTypeID, chosenHost, startStr, endStr, p.LocationValue, p.LocationType,
-		inviteDelivery, now, now)
+		inviteDelivery, p.AvailabilityOverrideBy, now, now)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
 			return nil, ErrDoubleBooked
@@ -228,6 +228,8 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 		InviteDelivery: inviteDelivery,
 		CreatedAt:      nowT,
 		UpdatedAt:      nowT,
+
+		AvailabilityOverrideBy: p.AvailabilityOverrideBy,
 	}, nil
 }
 
@@ -307,7 +309,7 @@ const bookingColumns = `id, event_type_id, host_id, start_at, end_at, status,
 	       COALESCE(cancellation_reason, ''), COALESCE(location_value, ''),
 	       created_at, updated_at,
 	       payment_status, amount_paid_cents, amount_paid_currency, location_type,
-	       confirm_failed, invite_delivery`
+	       confirm_failed, invite_delivery, COALESCE(availability_override_by, '')`
 
 // hostBusy reports whether hostID has any non-cancelled booking overlapping
 // [start, end) — the double-booking invariant every write path (Create, Reschedule,
@@ -477,7 +479,14 @@ func leastLoadedHost(ctx context.Context, tx *sql.Tx, eventTypeID string, candid
 // Returns ErrNotFound if the booking doesn't exist, ErrAlreadyCancelled if
 // it is cancelled, and ErrDoubleBooked if the new slot overlaps another
 // confirmed booking for the same host.
-func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, newEnd time.Time) (*Booking, error) {
+//
+// overrideBy is the availability override (#270): the id of the owner or admin moving
+// the booking to a time outside normal availability, or "" for an ordinary move. It is
+// written to availability_override_by in the same UPDATE as the new times, so the
+// column always describes where the booking sits now: an override records whoever made
+// this move, and every ordinary move, by any caller, clears it. It has no influence on
+// the overlap check below.
+func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, newEnd time.Time, overrideBy string) (*Booking, error) {
 	startStr := newStart.UTC().Format(time.RFC3339Nano)
 	endStr := newEnd.UTC().Format(time.RFC3339Nano)
 
@@ -527,8 +536,10 @@ func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, ne
 
 	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE bookings SET start_at = ?, end_at = ?, updated_at = ? WHERE id = ?`,
-		startStr, endStr, now, bookingID); err != nil {
+		UPDATE bookings
+		SET start_at = ?, end_at = ?, availability_override_by = NULLIF(?, ''), updated_at = ?
+		WHERE id = ?`,
+		startStr, endStr, overrideBy, now, bookingID); err != nil {
 		if db.IsUniqueViolation(err) {
 			return nil, ErrDoubleBooked
 		}
@@ -541,6 +552,7 @@ func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, ne
 
 	b.StartAt = newStart.UTC()
 	b.EndAt = newEnd.UTC()
+	b.AvailabilityOverrideBy = overrideBy
 	if t, err := time.Parse(time.RFC3339Nano, now); err == nil {
 		b.UpdatedAt = t
 	}
@@ -706,7 +718,7 @@ func scanBooking(s scanner) (*Booking, error) {
 		&b.CancellationReason, &b.LocationValue,
 		&createdStr, &updatedStr,
 		&b.PaymentStatus, &b.AmountPaidCents, &b.AmountPaidCurrency, &b.LocationType,
-		&confirmFailed, &b.InviteDelivery,
+		&confirmFailed, &b.InviteDelivery, &b.AvailabilityOverrideBy,
 	)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound
