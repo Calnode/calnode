@@ -124,6 +124,17 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Fixed
 
+- **"Allow phone call" asks video or phone, and a phone call needs the number.** On a
+  Google Meet or Teams event type with the phone option, the number was an optional field
+  and leaving it empty meant "video", so an attendee who wanted a call but skipped the
+  field quietly got an online meeting. The booking page and the embed widget now show an
+  explicit choice, video by default; picking a phone call reveals the number field and
+  makes it required. The choice is sent as an optional `location_choice` (`video` |
+  `phone`) on `POST /v1/bookings`: `phone` with a missing or invalid number, or on an event
+  type without the phone option, is refused with 400; `video` always books the online
+  meeting and ignores any number sent with it. Requests without `location_choice` (API
+  clients, MCP, a cached copy of the widget) behave exactly as before. `phone_outbound`
+  event types ignore the field.
 - **Reminders whose time has already passed are skipped, not sent at once.** A booking made
   five hours ahead with reminders at 24 h and 2 h used to get the 24-hour reminder
   immediately, next to the confirmation, as if the meeting were still a day away.

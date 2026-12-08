@@ -137,10 +137,33 @@ func TestEmbedJS_phoneOutboundRequired(t *testing.T) {
 		`this.info.phone_required`,
 		`phone.required = true`,
 		`'phone_outbound_number'`,
-		`if (phoneRequired && !phone.value.trim())`,
+		`if ((phoneRequired || choice === 'phone') && !phone.value.trim())`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("embed.js no longer contains %q - the required phone field may have regressed", want)
+		}
+	}
+}
+
+// TestEmbedJS_locationChoice pins the widget half of the video / phone choice (#263): the
+// radios, the number required only for a phone call, no number sent for video, and the
+// choice sent as location_choice. The server's half is TestBookingLocationChoice.
+func TestEmbedJS_locationChoice(t *testing.T) {
+	h := &Handler{}
+	rec := httptest.NewRecorder()
+	h.EmbedJS(rec, httptest.NewRequest(http.MethodGet, "/embed.js", nil))
+	body := rec.Body.String()
+
+	for _, want := range []string{
+		`name: 'location_choice', value: 'video'`,
+		`name: 'location_choice', value: 'phone'`,
+		`choiceVideo.checked = true`,
+		`'location_choice_label'`,
+		`phone.required = isPhone`,
+		`phone: choice === 'video' ? '' : phone.value.trim(), location_choice: choice`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("embed.js no longer contains %q - the video / phone choice may have regressed", want)
 		}
 	}
 }
