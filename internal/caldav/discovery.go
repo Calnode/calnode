@@ -61,6 +61,9 @@ func (c *Client) Connect(ctx context.Context, userID, serverURL, username, passw
 	if err := c.seedDiscoveredCalendars(ctx, userID, accountEmail, calURL, cals); err != nil {
 		return "", "", err
 	}
+	if err := c.mergeCaseVariantAccounts(ctx, userID, accountEmail, home); err != nil {
+		return "", "", err
+	}
 	return accountEmail, calURL, nil
 }
 
