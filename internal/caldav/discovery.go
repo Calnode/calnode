@@ -54,7 +54,7 @@ func (c *Client) Connect(ctx context.Context, userID, serverURL, username, passw
 		return "", "", err
 	}
 	calURL = preferDefault(cals)
-	accountEmail = strings.ToLower(username)
+	accountEmail = username
 	if err := c.saveConnection(ctx, userID, accountEmail, password, calURL, home); err != nil {
 		return "", "", err
 	}
