@@ -3,7 +3,9 @@ package booking_test
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"testing"
 	"time"
 
@@ -181,7 +183,7 @@ func TestReschedule_success(t *testing.T) {
 
 	newStart := slot(10, 0)
 	newEnd := slot(10, 30)
-	updated, err := svc.Reschedule(context.Background(), b.ID, newStart, newEnd)
+	updated, err := svc.Reschedule(context.Background(), b.ID, newStart, newEnd, "")
 	if err != nil {
 		t.Fatalf("Reschedule: %v", err)
 	}
@@ -205,6 +207,91 @@ func TestReschedule_success(t *testing.T) {
 	}
 }
 
+// The availability override (#270) follows the booking's current position: Reschedule
+// writes it with the new times. An override names whoever made that move, and an
+// ordinary move - the path the admin REST endpoint and the guest's manage link take -
+// clears it.
+func TestReschedule_setsAndClearsAvailabilityOverride(t *testing.T) {
+	database := newTestDB(t)
+	svc := booking.New(database)
+	hostID := seedHost(t, database)
+	etID := seedEventType(t, database, hostID)
+
+	b, err := svc.Create(context.Background(), booking.CreateParams{
+		EventTypeID:            etID,
+		HostIDs:                []string{hostID},
+		StartAt:                slot(22, 0),
+		EndAt:                  slot(22, 30),
+		Organizer:              booking.Attendee{Name: "Alice", Email: "alice@example.com"},
+		AvailabilityOverrideBy: "admin-one",
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	stored := func() sql.NullString {
+		t.Helper()
+		var v sql.NullString
+		if err := database.QueryRow(`SELECT availability_override_by FROM bookings WHERE id = ?`, b.ID).Scan(&v); err != nil {
+			t.Fatalf("read column: %v", err)
+		}
+		return v
+	}
+
+	// Moved again under the override by someone else: the column names them.
+	updated, err := svc.Reschedule(context.Background(), b.ID, slot(23, 0), slot(23, 30), "admin-two")
+	if err != nil {
+		t.Fatalf("Reschedule with override: %v", err)
+	}
+	if updated.AvailabilityOverrideBy != "admin-two" {
+		t.Errorf("returned AvailabilityOverrideBy = %q; want %q", updated.AvailabilityOverrideBy, "admin-two")
+	}
+	if got := stored(); !got.Valid || got.String != "admin-two" {
+		t.Errorf("stored availability_override_by = %+v; want %q", got, "admin-two")
+	}
+
+	// An ordinary move clears it, to NULL.
+	updated, err = svc.Reschedule(context.Background(), b.ID, slot(10, 0), slot(10, 30), "")
+	if err != nil {
+		t.Fatalf("Reschedule without override: %v", err)
+	}
+	if updated.AvailabilityOverrideBy != "" {
+		t.Errorf("returned AvailabilityOverrideBy = %q; want empty", updated.AvailabilityOverrideBy)
+	}
+	if got := stored(); got.Valid {
+		t.Errorf("stored availability_override_by after a normal move = %q; want NULL", got.String)
+	}
+	got, err := svc.Get(context.Background(), b.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.AvailabilityOverrideBy != "" {
+		t.Errorf("Get AvailabilityOverrideBy = %q; want empty", got.AvailabilityOverrideBy)
+	}
+
+	// A refused move (overlap) leaves the record as it was.
+	other, err := svc.Create(context.Background(), booking.CreateParams{
+		EventTypeID:            etID,
+		HostIDs:                []string{hostID},
+		StartAt:                slot(20, 0),
+		EndAt:                  slot(20, 30),
+		Organizer:              booking.Attendee{Name: "Bob", Email: "bob@example.com"},
+		AvailabilityOverrideBy: "admin-one",
+	})
+	if err != nil {
+		t.Fatalf("Create second: %v", err)
+	}
+	if _, err := svc.Reschedule(context.Background(), other.ID, slot(10, 0), slot(10, 30), ""); !errors.Is(err, booking.ErrDoubleBooked) {
+		t.Fatalf("overlapping Reschedule: err = %v; want ErrDoubleBooked", err)
+	}
+	after, err := svc.Get(context.Background(), other.ID)
+	if err != nil {
+		t.Fatalf("Get after refused move: %v", err)
+	}
+	if after.AvailabilityOverrideBy != "admin-one" {
+		t.Errorf("after refused move: AvailabilityOverrideBy = %q; want %q", after.AvailabilityOverrideBy, "admin-one")
+	}
+}
+
 func TestReschedule_sameTime(t *testing.T) {
 	// Rescheduling to the same time must succeed (self-exclusion in overlap check).
 	database := newTestDB(t)
@@ -223,7 +310,7 @@ func TestReschedule_sameTime(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	_, err = svc.Reschedule(context.Background(), b.ID, slot(9, 0), slot(9, 30))
+	_, err = svc.Reschedule(context.Background(), b.ID, slot(9, 0), slot(9, 30), "")
 	if err != nil {
 		t.Errorf("Reschedule to same time: got %v; want nil", err)
 	}
@@ -258,7 +345,7 @@ func TestReschedule_doubleBooked(t *testing.T) {
 	}
 
 	// Try to reschedule to 10:00-10:30 which is already taken.
-	_, err = svc.Reschedule(context.Background(), b.ID, slot(10, 0), slot(10, 30))
+	_, err = svc.Reschedule(context.Background(), b.ID, slot(10, 0), slot(10, 30), "")
 	if err != booking.ErrDoubleBooked {
 		t.Errorf("Reschedule to conflicting slot: got %v; want ErrDoubleBooked", err)
 	}
@@ -284,7 +371,7 @@ func TestReschedule_alreadyCancelled(t *testing.T) {
 		t.Fatalf("Cancel: %v", err)
 	}
 
-	_, err = svc.Reschedule(context.Background(), b.ID, slot(11, 0), slot(11, 30))
+	_, err = svc.Reschedule(context.Background(), b.ID, slot(11, 0), slot(11, 30), "")
 	if err != booking.ErrAlreadyCancelled {
 		t.Errorf("Reschedule of cancelled booking: got %v; want ErrAlreadyCancelled", err)
 	}

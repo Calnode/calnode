@@ -3,6 +3,7 @@ package booking_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -528,6 +529,68 @@ func TestGet_success(t *testing.T) {
 	}
 	if !got.StartAt.Equal(slot(9, 0)) {
 		t.Errorf("StartAt = %v; want %v", got.StartAt, slot(9, 0))
+	}
+}
+
+// The availability override (#270) is stored by Create in the booking's own INSERT and
+// read back by every query that loads a Booking. Without it the column stays NULL.
+func TestCreate_recordsAvailabilityOverride(t *testing.T) {
+	database := newTestDB(t)
+	svc := booking.New(database)
+	hostID := seedHost(t, database)
+	etID := seedEventType(t, database, hostID)
+
+	overridden, err := svc.Create(context.Background(), booking.CreateParams{
+		EventTypeID:            etID,
+		HostIDs:                []string{hostID},
+		StartAt:                slot(22, 0),
+		EndAt:                  slot(22, 30),
+		Organizer:              booking.Attendee{Name: "Alice", Email: "alice@example.com"},
+		AvailabilityOverrideBy: "admin-user",
+	})
+	if err != nil {
+		t.Fatalf("Create with override: %v", err)
+	}
+	if overridden.AvailabilityOverrideBy != "admin-user" {
+		t.Errorf("returned AvailabilityOverrideBy = %q; want %q", overridden.AvailabilityOverrideBy, "admin-user")
+	}
+	got, err := svc.Get(context.Background(), overridden.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.AvailabilityOverrideBy != "admin-user" {
+		t.Errorf("stored AvailabilityOverrideBy = %q; want %q", got.AvailabilityOverrideBy, "admin-user")
+	}
+
+	normal, err := svc.Create(context.Background(), booking.CreateParams{
+		EventTypeID: etID,
+		HostIDs:     []string{hostID},
+		StartAt:     slot(9, 0),
+		EndAt:       slot(9, 30),
+		Organizer:   booking.Attendee{Name: "Bob", Email: "bob@example.com"},
+	})
+	if err != nil {
+		t.Fatalf("Create without override: %v", err)
+	}
+	var stored sql.NullString
+	if err := database.QueryRow(`SELECT availability_override_by FROM bookings WHERE id = ?`, normal.ID).Scan(&stored); err != nil {
+		t.Fatalf("read column: %v", err)
+	}
+	if stored.Valid {
+		t.Errorf("availability_override_by on a normal booking = %q; want NULL", stored.String)
+	}
+
+	// The override records who, and changes nothing about the overlap check.
+	_, err = svc.Create(context.Background(), booking.CreateParams{
+		EventTypeID:            etID,
+		HostIDs:                []string{hostID},
+		StartAt:                slot(22, 15),
+		EndAt:                  slot(22, 45),
+		Organizer:              booking.Attendee{Name: "Carol", Email: "carol@example.com"},
+		AvailabilityOverrideBy: "admin-user",
+	})
+	if !errors.Is(err, booking.ErrDoubleBooked) {
+		t.Errorf("overlapping Create with override: err = %v; want ErrDoubleBooked", err)
 	}
 }
 

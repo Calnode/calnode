@@ -257,3 +257,85 @@ func TestMCP_rescheduleBooking_rejectsPastDate(t *testing.T) {
 		t.Errorf("reschedule_booking to a past date should error; got %+v", res.Content)
 	}
 }
+
+// TestMCP_skipAvailability_overTheWire sends skip_availability through the real MCP
+// transport (#270). The in-memory transport binds no caller, like stdio, so the flag
+// must come back as a tool error on both tools with nothing written - which also proves
+// the argument is in the published schema rather than dropped on the way in. The rules
+// that depend on who the caller is are tested in mcp_skip_availability_test.go.
+func TestMCP_skipAvailability_overTheWire(t *testing.T) {
+	h, database, apiKey, _ := setupWorkspaceWithDB(t)
+	body := `{"slug":"mcp-skip","name":"MCP Skip","duration_minutes":30,"location_type":"phone","location_value":"+1 555 000 1111","max_future_days":0}`
+	rec := httptest.NewRecorder()
+	h.RequireAuth(h.CreateEventType)(rec, authReq(http.MethodPost, "/v1/event-types", body, apiKey))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create event type: %d — %s", rec.Code, rec.Body.String())
+	}
+	seedFullAvailability(t, h, apiKey)
+
+	cs := connectMCP(t, h)
+	ctx := context.Background()
+
+	tools, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("list tools: %v", err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name != "create_booking" && tool.Name != "reschedule_booking" {
+			continue
+		}
+		schema, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Fatalf("marshal %s schema: %v", tool.Name, err)
+		}
+		if !strings.Contains(string(schema), `"skip_availability"`) {
+			t.Errorf("%s input schema does not offer skip_availability", tool.Name)
+		}
+	}
+
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "create_booking", Arguments: map[string]any{
+		"event_type_id":  "mcp-skip",
+		"slot_start":     "2027-01-15T10:00:00Z",
+		"attendee_name":  "Pat Booker",
+		"attendee_email": "pat@example.com",
+	}})
+	if err != nil || res.IsError {
+		t.Fatalf("create_booking: err=%v result=%+v", err, res)
+	}
+	created := decodeBooking(t, res)
+
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "create_booking", Arguments: map[string]any{
+		"event_type_id":     "mcp-skip",
+		"slot_start":        "2027-01-16T10:00:00Z",
+		"attendee_name":     "Sam Booker",
+		"attendee_email":    "sam@example.com",
+		"skip_availability": true,
+	}})
+	if err != nil {
+		t.Fatalf("create_booking with skip_availability: %v", err)
+	}
+	if !res.IsError {
+		t.Errorf("create_booking with skip_availability and no caller identity should be a tool error; got %+v", res.Content)
+	}
+
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "reschedule_booking", Arguments: map[string]any{
+		"booking_id":        created.ID,
+		"new_slot_start":    "2027-01-17T10:00:00Z",
+		"skip_availability": true,
+	}})
+	if err != nil {
+		t.Fatalf("reschedule_booking with skip_availability: %v", err)
+	}
+	if !res.IsError {
+		t.Errorf("reschedule_booking with skip_availability and no caller identity should be a tool error; got %+v", res.Content)
+	}
+
+	var n int
+	var startAt string
+	if err := database.QueryRow(`SELECT COUNT(*), MIN(start_at) FROM bookings`).Scan(&n, &startAt); err != nil {
+		t.Fatalf("read bookings: %v", err)
+	}
+	if n != 1 || !strings.HasPrefix(startAt, "2027-01-15T10:00:00") {
+		t.Errorf("bookings = %d starting %s; want the one original booking, unmoved", n, startAt)
+	}
+}

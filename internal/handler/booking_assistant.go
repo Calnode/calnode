@@ -417,7 +417,8 @@ func (h *Handler) runAssistantTool(ctx context.Context, slug, tz, lang, name, ar
 			raw[i] = booking.Answer{QuestionID: a.QuestionID, Value: a.Value}
 		}
 		b, err := h.createBookingForSlug(ctx, slug, startAt,
-			booking.Attendee{Name: args.Name, Email: args.Email, IANATimezone: tz, Locale: lang}, raw)
+			booking.Attendee{Name: args.Name, Email: args.Email, IANATimezone: tz, Locale: lang}, raw,
+			"") // the assistant never books outside availability
 		if err != nil {
 			return "error: " + assistantBookError(err), nil
 		}

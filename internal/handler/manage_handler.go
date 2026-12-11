@@ -250,7 +250,7 @@ func (h *Handler) RescheduleByToken(w http.ResponseWriter, r *http.Request) {
 	previousEnd := b.EndAt
 	newEnd := newStart.Add(time.Duration(durMins) * time.Minute)
 
-	if err := h.validateRescheduleTime(r.Context(), b.ID, b.EventTypeID, b.HostID, newStart, newEnd); err != nil {
+	if _, err := h.validateRescheduleTime(r.Context(), b.ID, b.EventTypeID, b.HostID, newStart, newEnd, false); err != nil {
 		if errors.Is(err, errSlotUnavailable) {
 			h.writeError(w, http.StatusConflict, "that time slot is no longer available")
 			return
@@ -260,7 +260,9 @@ func (h *Handler) RescheduleByToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := h.bookingSvc.Reschedule(r.Context(), b.ID, newStart, newEnd)
+	// "" = no availability override: a guest never has one, and moving the booking into a
+	// normal slot clears any that was recorded (see booking.Service.Reschedule).
+	updated, err := h.bookingSvc.Reschedule(r.Context(), b.ID, newStart, newEnd, "")
 	if errors.Is(err, booking.ErrDoubleBooked) {
 		h.writeError(w, http.StatusConflict, "that time slot is no longer available")
 		return
