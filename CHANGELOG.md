@@ -43,6 +43,24 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **German for the admin interface.** The SvelteKit admin now ships `de` alongside `en`
+  and `fr` (`frontend/src/lib/i18n/de.json`, formal *Sie*, terse). Like every non-English
+  catalogue it is a translation without a separate native review. Only English is bundled
+  now; `fr` and `de` are fetched when selected, so an English admin no longer downloads
+  them. The event-type preview's
+  end time now uses a 24-hour clock for every non-English admin locale, not only French.
+- **Operator- and host-facing emails follow the configured fallback language.** The host
+  notifications (new booking, cancellation, reschedule), the login link, password reset,
+  team invitation and the email-settings test message now read their text from the booker
+  catalogue in the operator's fallback language (`server_settings.fallback_locale`). With no
+  fallback set, or English, the output is byte-identical to before. Attendee emails still
+  follow the attendee's own locale.
+  The new copy exists in English and German only. Where the fallback language is another
+  shipped locale (`fr`, `fr-CA`, `es`, `it`, `nl`, `pl`, `pt`, `sv`, `el`), these emails
+  mix languages: the greeting and field labels are translated, while the subject and lead
+  sentence fall back to English until that locale adds the 22 new keys (`email_host_*`,
+  `email_magic_*`, `email_reset_*`, `email_invite_*`, `email_test_*`, `email_link_paste`,
+  `email_ignore_unrequested`). Before, they were English throughout.
 - **Change feed for `GET /v1/bookings`: `updated_since` (+ `after_id`).** Returns every booking
   changed at or after an RFC 3339 instant, cancelled ones included, ordered by
   `(updated_at, id)`. Pass the last item's `updated_at` and `id` back as `updated_since` and
@@ -122,6 +140,11 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   was degraded, rather than implying there is none. It appears on the booking and reschedule
   pages and in the embed widget. Proposed in discussion #254.
 
+### Changed
+
+- **German booker wording.** A booking is now *verschoben* (moved) rather than *umgebucht*,
+  which reads as travel rebooking; a few other strings were made more idiomatic. The same
+  changes are mirrored in `de-x-neutral`.
 - **Booking outside availability through MCP (`skip_availability`).** A workspace owner or
   admin can pass `skip_availability` to the `create_booking` and `reschedule_booking` MCP
   tools to book, or move a booking to, a time the

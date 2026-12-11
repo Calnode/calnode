@@ -108,8 +108,10 @@ func (h *Handler) applyInviteDelivery(ctx context.Context, d *mailer.BookingData
 // applyHostInvite turns booking email data into one host's own copy: organized by that
 // host, attached only when their calendar does not already hold the event, and - when the
 // hosts' events are guestless (Calnode-sent or no invite) - without the booker as a guest
-// (see ICSWithoutAttendee).
+// (see ICSWithoutAttendee). It also sets the operator's language, so every host
+// notification (new booking, reschedule, reassignment, cancellation) goes out in it.
 func (h *Handler) applyHostInvite(ctx context.Context, d *mailer.BookingData, mode, hostID string) {
+	d.HostLocale = h.operatorLocale(ctx)
 	d.HideHostInInvite = false
 	d.ICSWithoutAttendee = hostEventsGuestless(mode)
 	d.AttachICS = h.noConnectedDestination(ctx, hostID)

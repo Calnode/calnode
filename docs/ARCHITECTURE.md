@@ -1421,23 +1421,30 @@ catalog. It deliberately stops at the LiveKit room and at content the operator w
 | Booking page (`book.html`) | yes |
 | Manage page (`manage.html`) - reschedule/cancel | yes |
 | Embed widget (`embed.js`) | yes |
-| The four emails (confirm / cancel / reschedule / reminder) | yes |
+| The four emails (confirm / cancel / reschedule / reminder) | yes - in the booker's language |
+| Host and operator emails (new-booking, cancellation and reschedule notices to the host; login link, password reset, team invitation, email-settings test) | yes - in the operator's fallback language |
 | Calendar invite title + description | yes |
 | Conversational booking assistant | yes (replies in the visitor's language) |
-| **Admin SPA** (`frontend/`) | **yes** - `en` + `fr` (`frontend/src/lib/i18n/`); English is source of truth |
+| **Admin SPA** (`frontend/`) | **yes** - `en` + `fr` + `de` (`frontend/src/lib/i18n/`); English is source of truth |
 | **LiveKit room** (`livekit-room.html` + `livekit-room.js`) | **no** - see below |
 | **Admin-authored content** (event names, descriptions, intake questions, custom email copy) | **no** - stored as the operator typed it |
 | IANA timezone identifiers | no - shown as `Europe/Berlin`, not localized |
 
 The admin SPA is a separate catalog from the booker locales. `frontend/src/lib/i18n/`
-ships nested JSON (`en.json` source of truth, `fr.json` a native-speaker translation).
+ships nested JSON (`en.json` source of truth, `fr.json` a native-speaker translation,
+`de.json` a contributed translation without a separate native review).
 `t` / `tr` look up a dotted key, interpolate `{placeholders}`, and fall back to English
-then to the key itself. Locale resolution is client-side: a stored preference
+then to the key itself. Only English is bundled; every other catalogue is a dynamic import
+(`loadCatalog`) fetched when that locale is first selected, so an English admin never
+downloads French or German. The locale store only switches once the catalogue is in, and the
+root `+layout.ts` holds the first render until the starting locale's catalogue has loaded,
+so nothing flashes in the wrong language. If the import fails, the locale still applies and
+every string reads as English. Locale resolution is client-side: a stored preference
 (`localStorage` key `calnode-admin-locale`, set from Settings → Profile → Preferences)
 wins, then `navigator.languages` (`fr-CA` → `fr`), then English. Dates and times in the
 admin use `Intl` with that tag; the operator's existing `date_format` / `time_format` /
 `week_start` prefs still apply. Adding an admin locale is copy-the-JSON plus two
-registrations in `catalog.ts` — see CONTRIBUTING.md.
+registrations in `catalog.ts` (a loader and a display name) — see CONTRIBUTING.md.
 
 **The LiveKit room is the remaining hole.** ~45 strings in the in-browser meeting UI
 (join/leave, mute, screen share, recording banner, consent prompts, chat) are hardcoded
@@ -1467,7 +1474,14 @@ Per request, in `internal/handler/i18n.go`, highest priority first:
 The booker's resolved locale is **persisted on the booking** (`booking_attendees.locale`,
 migration 00051) so that later emails - reminders, cancellations, the reschedule notice -
 arrive in the language they booked in, not the language of whoever triggered the send.
-Host-facing sends deliberately pass a nil locale and stay English.
+Host-facing sends never use the attendee's locale: the host notifications use the
+**operator's language**, which is `server_settings.fallback_locale` (Settings → Branding).
+`applyHostInvite`
+sets it on `BookingData.HostLocale` for every host send (new booking, reschedule,
+reassignment, cancellation), and the mailer swaps it in for `Locale`. The login link,
+password reset, team invitation and the email-settings test message use it too
+(`operatorLocale`). With no or an unknown fallback setting the locale is nil and these
+emails are English.
 
 Pages that vary on this send `Vary: Accept-Language, Cookie`; the public event-type JSON
 endpoint adds it with `Header().Add` so it does not clobber the CORS middleware's

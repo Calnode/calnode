@@ -129,7 +129,9 @@ one.
    every key and any `{placeholders}` (including `{console}` / `{email}`-style link
    slots rendered by `LinkedText` — do not turn catalog values into HTML). English is
    the source of truth; missing keys fall back to English at runtime.
-2. Register the new file in `frontend/src/lib/i18n/catalog.ts` (`catalogs` + `ADMIN_LOCALES`).
+2. Register the new file in `frontend/src/lib/i18n/catalog.ts`: a dynamic import in
+   `loaders` (only English is bundled; the others load when the operator selects them)
+   and the display name in `ADMIN_LOCALES`.
 3. Name the code the same way as booker locales: BCP-47 primary tag (`fr`, `de`).
 4. The operator picks the language in Settings → Profile → Preferences (stored in
    `localStorage`, with `navigator.languages` as the first-visit fallback).
