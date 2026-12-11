@@ -78,6 +78,13 @@ func onlineMeetingLocation(locType string) bool {
 // allow_phone_call path, so everything downstream of the booking treats it as a phone call.
 const phoneOutboundLocation = "phone_outbound"
 
+// The values of a booking request's optional location_choice, the attendee's explicit
+// pick between the online meeting and a phone call on an allow_phone_call event type.
+const (
+	locationChoiceVideo = "video"
+	locationChoicePhone = "phone"
+)
+
 // providerMintsPlatform reports whether a connected calendar provider can natively
 // auto-generate the meeting link for the given online location type: Google Meet
 // only from a Google calendar, Microsoft Teams only from a Microsoft calendar. When
@@ -779,7 +786,11 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 		Name          string `json:"name"`
 		Email         string `json:"email"`
 		Phone         string `json:"phone"`
-		Timezone      string `json:"timezone"`
+		// LocationChoice is the attendee's explicit pick on an online event type with
+		// allow_phone_call: "video" or "phone" (#263). Optional: without it, the number
+		// alone decides, as it always has (API clients, MCP, an older embed script).
+		LocationChoice string `json:"location_choice"`
+		Timezone       string `json:"timezone"`
 		// Language is the resolved page locale code (e.g. "es") the client already knows —
 		// sent explicitly rather than re-derived from Accept-Language/cookie server-side,
 		// since the embed widget's cross-origin fetch can't rely on the same-origin
@@ -924,10 +935,43 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 	// Resolve candidate hosts by routing mode: rotation hosts for round-robin,
 	// required hosts otherwise. Archived hosts are excluded by resolveEventTypeHosts.
 	req.Phone = strings.TrimSpace(req.Phone)
+	req.LocationChoice = strings.TrimSpace(req.LocationChoice)
 	switch {
 	case et.LocationType == phoneOutboundLocation:
 		// The host calls the attendee, so the number is required. A missing or invalid one
-		// is refused, never downgraded to another meeting type.
+		// is refused, never downgraded to another meeting type. location_choice is ignored:
+		// this type is always a phone call.
+		if req.Phone == "" {
+			h.writeError(w, http.StatusBadRequest, loc.T("err_phone_required"))
+			return
+		}
+		if len(req.Phone) > 40 || !validPhone(req.Phone) {
+			h.writeError(w, http.StatusBadRequest, "invalid telephone number")
+			return
+		}
+		et.LocationType = "phone"
+		locValue = "tel:" + req.Phone
+	case req.LocationChoice != "":
+		if req.LocationChoice != locationChoiceVideo && req.LocationChoice != locationChoicePhone {
+			h.writeError(w, http.StatusBadRequest, `location_choice must be "video" or "phone"`)
+			return
+		}
+		phoneOffered := et.AllowPhoneCall && onlineMeetingLocation(et.LocationType)
+		if req.LocationChoice == locationChoiceVideo {
+			// Video stays video: a number sent alongside (typed, then switched back) is
+			// dropped, and the online meeting falls back as it always has, so choosing
+			// video never turns a bookable slot into an error. Off a phone-offering type
+			// it is simply what the booking already is.
+			break
+		}
+		// "phone" where no phone call is offered is an impossible request, not a legacy
+		// one: refuse it rather than quietly booking the video call the attendee declined.
+		if !phoneOffered {
+			h.writeError(w, http.StatusBadRequest, "this event type does not offer a phone call")
+			return
+		}
+		// The attendee chose a phone call: a missing or invalid number is refused, never
+		// downgraded to the online meeting.
 		if req.Phone == "" {
 			h.writeError(w, http.StatusBadRequest, loc.T("err_phone_required"))
 			return
@@ -939,6 +983,8 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 		et.LocationType = "phone"
 		locValue = "tel:" + req.Phone
 	case req.Phone != "":
+		// No location_choice: the number alone means a phone call, its absence the online
+		// meeting. Kept for API clients, MCP and cached copies of the embed script.
 		if !et.AllowPhoneCall || !onlineMeetingLocation(et.LocationType) || len(req.Phone) > 40 || !validPhone(req.Phone) {
 			h.writeError(w, http.StatusBadRequest, "invalid telephone number")
 			return
