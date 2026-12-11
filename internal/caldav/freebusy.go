@@ -60,11 +60,14 @@ func (c *Client) freeBusyForConn(ctx context.Context, cn conn, body string) ([]s
 		return nil, err
 	}
 	if status != http.StatusMultiStatus && status != http.StatusOK {
-		return nil, fmt.Errorf("caldav: REPORT returned status %d", status)
+		// calURL included: without it, a 404 (e.g. a stale collection or a
+		// case-mismatched username mapping to a different principal) is
+		// diagnosable only by replaying the request by hand.
+		return nil, fmt.Errorf("caldav: REPORT %s returned status %d", cn.calURL, status)
 	}
 	var ms msMultistatus
 	if err := xml.Unmarshal(b, &ms); err != nil {
-		return nil, fmt.Errorf("caldav: parse REPORT response: %w", err)
+		return nil, fmt.Errorf("caldav: parse REPORT response from %s: %w", cn.calURL, err)
 	}
 	var out []slots.Interval
 	for _, r := range ms.Responses {
