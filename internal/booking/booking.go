@@ -55,6 +55,10 @@ type Booking struct {
 	// InviteDelivery is who sent this booking's invite (InviteByCalendar/InviteByCalnode/
 	// InviteByNone), fixed at creation; reschedule, cancel and reassign follow it.
 	InviteDelivery string
+	// AvailabilityOverrideBy is the id of the owner or admin who placed this booking at
+	// a time outside normal availability (migration 00080); empty when it sits in a
+	// normally bookable slot. Internal audit data, not part of any API response.
+	AvailabilityOverrideBy string
 }
 
 // Attendee is a participant in a booking (the person who made the booking).
@@ -120,4 +124,9 @@ type CreateParams struct {
 	// Stored on the booking so its reschedule and cancel follow the mode it was created
 	// with, not whatever the event type is set to by then.
 	InviteDelivery string
+	// AvailabilityOverrideBy is the id of the owner or admin who is placing this booking
+	// outside normal availability, recorded in the same INSERT as the booking. Empty
+	// (the default, and what every public path passes) records nothing. It never
+	// relaxes the overlap checks in Create.
+	AvailabilityOverrideBy string
 }

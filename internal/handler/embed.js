@@ -715,14 +715,37 @@
       form.appendChild(el('div', { class: 'field' }, [el('label', { text: t(this.i18n, 'name_label') }), name]));
       form.appendChild(el('div', { class: 'field' }, [el('label', { text: t(this.i18n, 'email_label') }), email]));
       var phone = el('input', { type: 'tel', maxlength: '40', autocomplete: 'tel', id: 'phone-call-number' });
-      // "We'll call you" event types require the number; the optional allow_phone_call
-      // field keeps its own label. Same rule as book.html, checked again on the server.
+      // "We'll call you" event types require the number; allow_phone_call ones ask video or
+      // phone first. Same rules as book.html, checked again on the server.
       var phoneRequired = !!this.info.phone_required;
+      // '' when the form offers no video / phone choice: the request keeps its old shape.
+      var locationChoice = function () { return ''; };
       if (phoneRequired) {
         phone.required = true;
         form.appendChild(el('div', { class: 'field' }, [el('label', { for: 'phone-call-number', html: esc(t(this.i18n, 'phone_outbound_number')) + ' <span class="required-star">*</span>' }), phone]));
       } else if (this.info.allow_phone_call) {
-        form.appendChild(el('div', { class: 'field' }, [el('label', { for: 'phone-call-number', text: t(this.i18n, 'phone_call_number') }), phone]));
+        // An explicit video / phone choice (#263), as on book.html: the number is shown,
+        // and required, only once the attendee picks a phone call, and the choice is sent
+        // as location_choice so the server refuses a phone call without a number instead
+        // of booking the online meeting.
+        var choiceVideo = el('input', { type: 'radio', name: 'location_choice', value: 'video', id: 'location-choice-video' });
+        var choicePhone = el('input', { type: 'radio', name: 'location_choice', value: 'phone', id: 'location-choice-phone' });
+        choiceVideo.checked = true;
+        form.appendChild(el('fieldset', { class: 'field location-choice' }, [
+          el('legend', { text: t(this.i18n, 'location_choice_label') }),
+          el('div', { class: 'field-radio' }, [choiceVideo, el('label', { for: 'location-choice-video', text: t(this.i18n, 'location_choice_video') })]),
+          el('div', { class: 'field-radio' }, [choicePhone, el('label', { for: 'location-choice-phone', text: t(this.i18n, 'location_choice_phone') })]),
+        ]));
+        var phoneField = el('div', { class: 'field hidden' }, [el('label', { for: 'phone-call-number', html: esc(t(this.i18n, 'phone_outbound_number')) + ' <span class="required-star">*</span>' }), phone]);
+        form.appendChild(phoneField);
+        var syncChoice = function () {
+          var isPhone = choicePhone.checked;
+          phoneField.classList.toggle('hidden', !isPhone);
+          phone.required = isPhone;
+        };
+        choiceVideo.addEventListener('change', syncChoice);
+        choicePhone.addEventListener('change', syncChoice);
+        locationChoice = function () { return choicePhone.checked ? 'phone' : 'video'; };
       }
       var qInputs = [];
       this.questions.forEach(function (q) {
@@ -763,7 +786,8 @@
         // In flight already (double click, Enter), or already booked: never send twice.
         if (cta.disabled || self.state.view === 'confirm') return;
         errBox.textContent = '';
-        if (phoneRequired && !phone.value.trim()) {
+        var choice = locationChoice();
+        if ((phoneRequired || choice === 'phone') && !phone.value.trim()) {
           errBox.textContent = t(self.i18n, 'required_fields_error');
           return;
         }
@@ -781,7 +805,7 @@
         });
         fetch(BASE + '/v1/bookings', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event_type_slug: self.slug, start_at: slot.start, name: name.value.trim(), email: email.value.trim().toLowerCase(), phone: phone.value.trim(), timezone: TZ, language: self.locale, hp_extra: hp.value, answers: answers }),
+          body: JSON.stringify({ event_type_slug: self.slug, start_at: slot.start, name: name.value.trim(), email: email.value.trim().toLowerCase(), phone: choice === 'video' ? '' : phone.value.trim(), location_choice: choice, timezone: TZ, language: self.locale, hp_extra: hp.value, answers: answers }),
         }).then(function (r) {
           return r.json().then(function (data) { return { ok: r.ok, status: r.status, data: data }; });
         }).then(function (res) {

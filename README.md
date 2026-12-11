@@ -107,7 +107,9 @@ the API, not buried in a UI.
 **Native MCP server.** A Model Context Protocol server is compiled *into* the binary
 (official Go SDK), exposing eight first-class tools — `list_event_types`,
 `get_event_type`, `get_available_slots`, `create_booking`, `get_booking`,
-`reschedule_booking`, `cancel_booking`, `list_bookings`. The MCP tools call the same internal services as
+`reschedule_booking`, `cancel_booking`, `list_bookings`. Owners and admins can pass
+`skip_availability` to `create_booking` and `reschedule_booking` for a time outside
+normal availability (never past the double-booking check, never in the past). The MCP tools call the same internal services as
 the REST API (no parallel code path), so booking side effects — calendar events,
 confirmation emails, webhooks, reminders — fire identically.
 

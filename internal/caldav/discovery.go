@@ -54,11 +54,14 @@ func (c *Client) Connect(ctx context.Context, userID, serverURL, username, passw
 		return "", "", err
 	}
 	calURL = preferDefault(cals)
-	accountEmail = strings.ToLower(username)
+	accountEmail = username
 	if err := c.saveConnection(ctx, userID, accountEmail, password, calURL, home); err != nil {
 		return "", "", err
 	}
 	if err := c.seedDiscoveredCalendars(ctx, userID, accountEmail, calURL, cals); err != nil {
+		return "", "", err
+	}
+	if err := c.mergeCaseVariantAccounts(ctx, userID, accountEmail, home); err != nil {
 		return "", "", err
 	}
 	return accountEmail, calURL, nil

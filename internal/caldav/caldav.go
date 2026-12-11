@@ -267,6 +267,149 @@ func (c *Client) saveConnection(ctx context.Context, userID, accountEmail, passw
 	return tx.Commit()
 }
 
+// mergeCaseVariantAccounts absorbs the connection row a previous Connect left behind for
+// the SAME server-side account under a differently-cased username.
+//
+// Why this exists: usernames are stored as-typed because sabre/dav derives the principal
+// URI verbatim from the Basic-auth username, so a differently-cased username is a
+// different principal on case-sensitive servers. But an account connected before that
+// rule (or before the credentials were re-entered with the right casing) is keyed by its
+// old casing, and every query matches account_email exactly — reconnecting with the
+// correct case would fork the account instead of healing it, leaving a dead row that
+// still holds check_conflicts=1 (and possibly is_destination=1) and still gets a REPORT
+// sent with the broken username. The home URL is the identity test: a differently-cased
+// row describing the same server-side account resolved to the same calendar home during
+// its own discovery, so only rows whose stored home matches the freshly discovered one
+// are merged. A genuinely different account (never the case for a real email address,
+// but the guard costs nothing) has a different home and is left alone.
+//
+// On merge: the new row inherits the old row's check_conflicts/is_destination (the
+// user's configured intent beats the new-connection defaults), the old row's
+// connection_calendars selections are re-keyed onto the new account — overriding the
+// seeded defaults where the user had made a choice — and the old row is deleted.
+func (c *Client) mergeCaseVariantAccounts(ctx context.Context, userID, accountEmail, homeURL string) error {
+	// Materialise before writing: the shared DB pool is single-connection, so no open
+	// cursor may overlap the transaction below.
+	rows, err := c.db.QueryContext(ctx, `
+		SELECT account_email, check_conflicts, is_destination, COALESCE(caldav_home_url,'')
+		FROM calendar_connections
+		WHERE user_id = ? AND provider = 'caldav' AND account_email != ?
+		  AND lower(account_email) = lower(?)`,
+		userID, accountEmail, accountEmail)
+	if err != nil {
+		return fmt.Errorf("caldav: merge lookup: %w", err)
+	}
+	type variant struct {
+		account   string
+		check, is int
+		home      string
+	}
+	var variants []variant
+	for rows.Next() {
+		var v variant
+		if err := rows.Scan(&v.account, &v.check, &v.is, &v.home); err != nil {
+			rows.Close() // #nosec G104 -- already returning the scan error; nothing more actionable
+			return fmt.Errorf("caldav: merge scan: %w", err)
+		}
+		variants = append(variants, v)
+	}
+	rows.Close() // #nosec G104 -- rows already fully consumed above; nothing actionable on close error
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("caldav: merge lookup: %w", err)
+	}
+	// An old row whose home was never recorded (pre-00059 data) can't be contradicted
+	// by the home test; the case-insensitive email match is the only signal, and a
+	// reconnect just validated credentials against the account it names. Merge it.
+	for _, v := range variants {
+		if v.home != "" && v.home != homeURL {
+			continue
+		}
+		if err := c.absorbVariant(ctx, userID, accountEmail, v.account, v.check, v.is); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// absorbVariant moves one old-cased account's flags and selections onto accountEmail
+// and deletes its row. The old selections must be materialised by the caller (outside
+// any transaction — the DB pool is single-connection).
+func (c *Client) absorbVariant(ctx context.Context, userID, accountEmail, oldAccount string, checkConflicts, isDest int) error {
+	selRows, err := c.db.QueryContext(ctx, `
+		SELECT calendar_id, name, check_conflicts, is_destination
+		FROM connection_calendars
+		WHERE user_id = ? AND provider = 'caldav' AND account_email = ?`,
+		userID, oldAccount)
+	if err != nil {
+		return fmt.Errorf("caldav: merge selections lookup: %w", err)
+	}
+	type sel struct {
+		calID, name   string
+		check, isDest int
+	}
+	var sels []sel
+	for selRows.Next() {
+		var s sel
+		if err := selRows.Scan(&s.calID, &s.name, &s.check, &s.isDest); err != nil {
+			selRows.Close() // #nosec G104 -- already returning the scan error; nothing more actionable
+			return fmt.Errorf("caldav: merge selections scan: %w", err)
+		}
+		sels = append(sels, s)
+	}
+	selRows.Close() // #nosec G104 -- rows already fully consumed above; nothing actionable on close error
+	if err := selRows.Err(); err != nil {
+		return fmt.Errorf("caldav: merge selections lookup: %w", err)
+	}
+
+	tx, err := c.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("caldav: merge begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+
+	// Re-key the old account's per-calendar selections. Seed already created rows for
+	// the new account, so the old choice wins via upsert (the user picked it; the
+	// seed's bound-calendar default is only a default). Each row gets a fresh id:
+	// they are PRIMARY KEYs, and several selections can take the INSERT path at once
+	// when the new discovery no longer lists a calendar the user had configured.
+	for _, s := range sels {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO connection_calendars (id, user_id, provider, account_email, calendar_id, name, check_conflicts, is_destination)
+			VALUES (?, ?, 'caldav', ?, ?, ?, ?, ?)
+			ON CONFLICT(user_id, provider, account_email, calendar_id)
+			DO UPDATE SET check_conflicts = excluded.check_conflicts, is_destination = excluded.is_destination`,
+			uid.New(), userID, accountEmail, s.calID, s.name, s.check, s.isDest); err != nil {
+			return fmt.Errorf("caldav: merge selections: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM connection_calendars WHERE user_id = ? AND provider = 'caldav' AND account_email = ?`,
+		userID, oldAccount); err != nil {
+		return fmt.Errorf("caldav: merge selections delete: %w", err)
+	}
+	// The user's old flags override the new-connection defaults. is_destination is
+	// user-unique: claiming it means clearing it everywhere else first, same as
+	// calendar.Service.SetAccountCalendars.
+	if isDest == 1 {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE calendar_connections SET is_destination = 0 WHERE user_id = ?`, userID); err != nil {
+			return fmt.Errorf("caldav: merge dest clear: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE calendar_connections SET check_conflicts = ?, is_destination = CASE WHEN ? = 1 THEN 1 ELSE is_destination END
+		WHERE user_id = ? AND provider = 'caldav' AND account_email = ?`,
+		checkConflicts, isDest, userID, accountEmail); err != nil {
+		return fmt.Errorf("caldav: merge flags: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM calendar_connections WHERE user_id = ? AND provider = 'caldav' AND account_email = ?`,
+		userID, oldAccount); err != nil {
+		return fmt.Errorf("caldav: merge delete: %w", err)
+	}
+	return tx.Commit()
+}
+
 // ----- AES-GCM helpers -----
 
 // encrypt/decrypt (credential storage, StdEncoding) delegate to the shared

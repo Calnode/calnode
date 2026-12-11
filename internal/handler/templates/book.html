@@ -221,9 +221,23 @@ body {
           <input id="f-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" required data-phone-required="true">
         </div>
         {{else if .PhoneChoice}}
-        <div class="field">
-          <label for="f-phone">{{call .T "phone_call_number"}}</label>
-          <input id="f-phone" name="phone" type="tel" maxlength="40" autocomplete="tel">
+        {{/* An explicit choice (#263): an empty number used to mean "video", so a phone
+             call booked without one quietly became the online meeting. The number is
+             asked for, and required, only once the attendee picks a phone call. */}}
+        <fieldset class="field location-choice">
+          <legend>{{call .T "location_choice_label"}}</legend>
+          <div class="field-radio">
+            <input id="f-choice-video" name="location_choice" type="radio" value="video" checked>
+            <label for="f-choice-video">{{call .T "location_choice_video"}}</label>
+          </div>
+          <div class="field-radio">
+            <input id="f-choice-phone" name="location_choice" type="radio" value="phone">
+            <label for="f-choice-phone">{{call .T "location_choice_phone"}}</label>
+          </div>
+        </fieldset>
+        <div class="field hidden" id="f-phone-field">
+          <label for="f-phone">{{call .T "phone_outbound_number"}} <span class="required-star">*</span></label>
+          <input id="f-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" disabled>
         </div>
         {{end}}
         {{range .Questions}}
@@ -767,6 +781,31 @@ body {
   // ── Booking form ──────────────────────────────────────────────────────────
   // `submitting` closes the window between the click and the response, where a double
   // click or Enter would otherwise send the same booking twice.
+  // The video / phone choice on an allow_phone_call event type (#263). locationChoice is
+  // '' when the page has no choice, so the request keeps its old shape there. The number
+  // field is shown, enabled and required only while "phone" is picked; a disabled input
+  // is left out of the form, so a number typed before switching back to video is not sent.
+  function locationChoice() {
+    const picked = document.querySelector('input[name="location_choice"]:checked');
+    return picked ? picked.value : '';
+  }
+  function attendeePhoneValue() {
+    const phoneEl = $('booking-form').elements.phone;
+    return phoneEl && !phoneEl.disabled ? phoneEl.value.trim() : '';
+  }
+  function syncLocationChoice() {
+    const field = $('f-phone-field');
+    if (!field) return;
+    const phone = locationChoice() === 'phone';
+    field.classList.toggle('hidden', !phone);
+    $('f-phone').disabled = !phone;
+    $('f-phone').required = phone;
+  }
+  document.querySelectorAll('input[name="location_choice"]').forEach(function (radio) {
+    radio.addEventListener('change', syncLocationChoice);
+  });
+  syncLocationChoice();
+
   let submitting = false;
   $('booking-form').addEventListener('submit', async e => {
     e.preventDefault();
@@ -779,9 +818,10 @@ body {
       errEl.textContent = t('required_fields_error');
       return;
     }
-    // "We'll call you" event types: the number is required (the server refuses without it).
+    // "We'll call you" event types, and a phone call chosen on an allow_phone_call one: the
+    // number is required (the server refuses without it).
     const phoneEl = form.elements.phone;
-    if (phoneEl && phoneEl.dataset.phoneRequired === 'true' && !phoneEl.value.trim()) {
+    if (phoneEl && (phoneEl.dataset.phoneRequired === 'true' || locationChoice() === 'phone') && !phoneEl.value.trim()) {
       errEl.textContent = t('required_fields_error');
       return;
     }
@@ -822,7 +862,8 @@ body {
           start_at: pickedSlot.start,
           name: form.name.value.trim(),
           email: form.email.value.trim(),
-          phone: form.elements.phone?.value.trim() || "",
+          phone: attendeePhoneValue(),
+          location_choice: locationChoice(),
           timezone: TZ,
           language: LOCALE,
           hp_extra: form.hp_extra.value,
@@ -864,7 +905,7 @@ body {
       // Read before finalize() resets the form: the dataLayer event below reports them.
       const attendeeName = form.name.value.trim();
       const attendeeEmail = form.email.value.trim();
-      const attendeePhone = form.elements.phone?.value.trim() || "";
+      const attendeePhone = attendeePhoneValue();
       finalize((booked && booked.id) || '');
       renderCal();
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/db"
+	"github.com/calnode/calnode/internal/uid"
 )
 
 const testKeyHex = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
@@ -214,8 +215,13 @@ func TestConnect_discoverFreeBusyWriteback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	if email != "user@icloud.com" {
-		t.Errorf("account email = %q, want lowercased user@icloud.com", email)
+	// The username must be stored as-typed: sabre/dav derives the principal URI verbatim
+	// from the Basic-auth username (sabre.io/dav/principals: "principals/username"), does
+	// no case normalization, and reports collections owned by a differently-cased
+	// principal as 404. Lowercasing here once broke every later free/busy REPORT against
+	// case-sensitive servers (Infomaniak) while the initial connect succeeded.
+	if email != "User@iCloud.com" {
+		t.Errorf("account email = %q, want as-typed User@iCloud.com", email)
 	}
 	if !strings.HasSuffix(calURL, "/calendars/user/work/") {
 		t.Errorf("calendar URL = %q, want .../calendars/user/work/", calURL)
@@ -482,5 +488,148 @@ func TestPropfind_stripsAuthOnCrossOriginRedirect(t *testing.T) {
 	}
 	if gotAuthAtB {
 		t.Error("redirect target saw Authorization header; credentials must not cross origins")
+	}
+}
+
+// connFlags returns (check_conflicts, is_destination) for one caldav account.
+func connFlags(t *testing.T, database *sql.DB, userID, account string) (int, int) {
+	t.Helper()
+	var cc, dest int
+	if err := database.QueryRowContext(context.Background(),
+		`SELECT check_conflicts, is_destination FROM calendar_connections
+		 WHERE user_id=? AND provider='caldav' AND account_email=?`, userID, account).Scan(&cc, &dest); err != nil {
+		t.Fatalf("connFlags(%s): %v", account, err)
+	}
+	return cc, dest
+}
+
+// selectionFlags returns map[calendarURL]check_conflicts for one account's saved picker choices.
+func selectionFlags(t *testing.T, database *sql.DB, userID, account string) map[string]int {
+	t.Helper()
+	rows, err := database.QueryContext(context.Background(),
+		`SELECT calendar_id, check_conflicts FROM connection_calendars
+		 WHERE user_id=? AND provider='caldav' AND account_email=?`, userID, account)
+	if err != nil {
+		t.Fatalf("selectionFlags: %v", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var cid string
+		var cc int
+		if err := rows.Scan(&cid, &cc); err != nil {
+			t.Fatalf("selectionFlags scan: %v", err)
+		}
+		out[cid] = cc
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("selectionFlags: %v", err)
+	}
+	return out
+}
+
+// A reconnect with the correctly-cased username must absorb the row left behind by the
+// old lowercasing Connect: flags and per-calendar selections carry over, and the dead
+// row (which still sends REPORTs with the broken username) is gone.
+func TestConnect_mergesCaseVariantAccount(t *testing.T) {
+	c := newTestClient(t)
+	ctx := context.Background()
+	seedUser(t, c.db, "u1")
+
+	srv := fakeServer(t, nil, nil, nil)
+	defer srv.Close()
+	home := srv.URL + "/calendars/user/"
+
+	// The pre-fix state: account stored lowercased as the user's destination, with
+	// per-calendar choices (work off, personal on) that differ from the seed defaults.
+	if err := c.saveConnection(ctx, "u1", "user@icloud.com", "pw", srv.URL+"/calendars/user/work/", home); err != nil {
+		t.Fatalf("seed old account: %v", err)
+	}
+	for cal, check := range map[string]int{
+		srv.URL + "/calendars/user/work/":     0,
+		srv.URL + "/calendars/user/personal/": 1,
+	} {
+		if _, err := c.db.ExecContext(ctx, `
+			INSERT INTO connection_calendars (id, user_id, provider, account_email, calendar_id, name, check_conflicts, is_destination)
+			VALUES (?, 'u1', 'caldav', 'user@icloud.com', ?, 'x', ?, 0)`,
+			uid.New(), cal, check); err != nil {
+			t.Fatalf("seed old selection: %v", err)
+		}
+	}
+
+	// Reconnect with the casing the server actually knows.
+	email, _, err := c.Connect(ctx, "u1", srv.URL, "User@iCloud.com", "app-pw")
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	if email != "User@iCloud.com" {
+		t.Errorf("account email = %q, want User@iCloud.com", email)
+	}
+	if n := countConns(t, c.db, "u1"); n != 1 {
+		t.Fatalf("connections = %d, want 1 (old-cased row absorbed)", n)
+	}
+	// Without the merge, the reconnect's fresh row would resolve to (check=1, dest=0):
+	// the old row's destination claim means "user has one", so ResolveFlags grants none.
+	// Inheriting (1, 1) proves the old row's flags carried over.
+	if cc, dest := connFlags(t, c.db, "u1", "User@iCloud.com"); cc != 1 || dest != 1 {
+		t.Errorf("merged flags = (check=%d, dest=%d), want (1, 1) inherited from the old row", cc, dest)
+	}
+	var oldRows int
+	if err := c.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM calendar_connections WHERE user_id='u1' AND account_email='user@icloud.com'`).Scan(&oldRows); err != nil {
+		t.Fatalf("old row check: %v", err)
+	}
+	if oldRows != 0 {
+		t.Errorf("lowercased connection row still present")
+	}
+	sels := selectionFlags(t, c.db, "u1", "User@iCloud.com")
+	if len(sels) != 2 {
+		t.Fatalf("selections = %d, want 2 (work, personal re-keyed)", len(sels))
+	}
+	// The user's old choices beat the seed's bound-calendar default.
+	if got := sels[srv.URL+"/calendars/user/work/"]; got != 0 {
+		t.Errorf("work calendar check_conflicts = %d, want 0 (user's old choice)", got)
+	}
+	if got := sels[srv.URL+"/calendars/user/personal/"]; got != 1 {
+		t.Errorf("personal calendar check_conflicts = %d, want 1 (user's old choice)", got)
+	}
+
+	// The merged connection actually works end to end: free/busy reads the one
+	// calendar the user had checked (the fake server's busy events live on 2026-06-25).
+	busy, err := c.FreeBusy(ctx, "u1",
+		time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, 6, 26, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("FreeBusy after merge: %v", err)
+	}
+	if len(busy) != 1 {
+		t.Errorf("busy intervals = %d, want 1 (from the personal calendar)", len(busy))
+	}
+}
+
+// A case-insensitive email match is not enough to merge: an account whose stored home
+// points at a different principal must survive a same-email-different-case reconnect.
+func TestConnect_caseVariantDifferentHomeNotMerged(t *testing.T) {
+	c := newTestClient(t)
+	ctx := context.Background()
+	seedUser(t, c.db, "u1")
+
+	srv := fakeServer(t, nil, nil, nil)
+	defer srv.Close()
+
+	// Old account: same email case-insensitively, but a different calendar home —
+	// a different principal, not a casing artifact.
+	if err := c.saveConnection(ctx, "u1", "user@icloud.com", "pw", "https://other/cal/", "https://other/home/"); err != nil {
+		t.Fatalf("seed other account: %v", err)
+	}
+
+	if _, _, err := c.Connect(ctx, "u1", srv.URL, "User@iCloud.com", "app-pw"); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	if n := countConns(t, c.db, "u1"); n != 2 {
+		t.Fatalf("connections = %d, want 2 (different principals must not merge)", n)
+	}
+	if cc, dest := connFlags(t, c.db, "u1", "user@icloud.com"); cc != 1 || dest != 1 {
+		t.Errorf("other-principal row flags = (check=%d, dest=%d), want (1, 1) untouched", cc, dest)
 	}
 }
