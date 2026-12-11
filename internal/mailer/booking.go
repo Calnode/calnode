@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"text/template"
 	"time"
 
@@ -65,6 +66,11 @@ type BookingData struct {
 	// emails. Set for host notifications — the manage token is the attendee's
 	// self-serve link, not something the host should action from email.
 	HideManageLink bool
+	// HostAnswers are the attendee's intake answers, listed in the host's new-booking
+	// email when the event type opts in (event_types.answers_in_host_email). Only the
+	// host templates read this field, and the handler sets it only on each host's copy
+	// of the data, so the answers never reach an attendee-facing email or the .ics.
+	HostAnswers []Answer
 	// Locale drives T/Tf and all date/time formatting below — the attendee's stored
 	// booking_attendees.locale at send time, resolved by the caller. nil (the zero
 	// value) falls back to English via locale(). Host-facing sends (SendConfirmationToHost
@@ -77,6 +83,19 @@ type BookingData struct {
 	// language (server_settings.fallback_locale), set by the caller. nil keeps host emails in
 	// English, the previous behaviour.
 	HostLocale *i18n.Locale
+}
+
+// Answer is one intake question with the attendee's answer, as shown to the host.
+type Answer struct {
+	Question string
+	Value    string
+}
+
+// IndentedValue is Value with continuation lines indented to match the first, for
+// the plain-text email, where a multi-line free-text answer would otherwise run into
+// the next question.
+func (a Answer) IndentedValue() string {
+	return strings.ReplaceAll(a.Value, "\n", "\n    ")
 }
 
 // locale returns d.Locale, or English if unset.
@@ -474,7 +493,11 @@ var confirmHostTmpl = template.Must(template.New("confirm-host").Parse(
 {{.T "email_label_start"}}:    {{.StartFmt}}
 {{.T "email_label_end"}}:      {{.EndFmt}}{{if .LocationValue}}
 {{.T "email_label_location"}}: {{.LocationValue}}{{end}}
-
+{{if .HostAnswers}}
+{{.T "email_label_answers"}}:
+{{range .HostAnswers}}  {{.Question}}
+    {{.IndentedValue}}
+{{end}}{{end}}
 {{.Tf "email_booking_reference" .BookingID}}
 
 — Calnode

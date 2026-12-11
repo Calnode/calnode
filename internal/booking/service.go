@@ -160,10 +160,10 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO bookings
 		  (id, event_type_id, host_id, start_at, end_at, status, location_value, location_type,
-		   invite_delivery, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ?)`,
+		   invite_delivery, availability_override_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, NULLIF(?, ''), ?, ?)`,
 		bookingID, p.EventTypeID, chosenHost, startStr, endStr, p.LocationValue, p.LocationType,
-		inviteDelivery, now, now)
+		inviteDelivery, p.AvailabilityOverrideBy, now, now)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
 			return nil, ErrDoubleBooked
@@ -203,9 +203,9 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 
 	for _, ans := range p.Answers {
 		_, err = tx.ExecContext(ctx, `
-			INSERT INTO booking_answers (id, booking_id, question_id, value)
-			VALUES (?, ?, ?, ?)`,
-			uid.New(), bookingID, ans.QuestionID, ans.Value)
+			INSERT INTO booking_answers (id, booking_id, question_id, value, raw_value)
+			VALUES (?, ?, ?, ?, NULLIF(?, ''))`,
+			uid.New(), bookingID, ans.QuestionID, ans.Value, ans.RawValue)
 		if err != nil {
 			return nil, fmt.Errorf("booking: insert answer: %w", err)
 		}
@@ -228,6 +228,8 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 		InviteDelivery: inviteDelivery,
 		CreatedAt:      nowT,
 		UpdatedAt:      nowT,
+
+		AvailabilityOverrideBy: p.AvailabilityOverrideBy,
 	}, nil
 }
 
@@ -244,7 +246,7 @@ func (s *Service) clearNeedsSync(ctx context.Context, bookingID string) {
 // if the booking does not exist or belongs to a different host, and
 // ErrAlreadyCancelled if it is already in that state.
 func (s *Service) Cancel(ctx context.Context, hostID, id, reason string) error {
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE bookings
 		SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
@@ -276,7 +278,7 @@ func (s *Service) Cancel(ctx context.Context, hostID, id, reason string) error {
 // resolving a departing member's meetings during archiving. Ownership is
 // enforced by the caller (admin check in the handler), not here.
 func (s *Service) CancelByID(ctx context.Context, id, reason string) error {
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE bookings
 		SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
@@ -307,7 +309,7 @@ const bookingColumns = `id, event_type_id, host_id, start_at, end_at, status,
 	       COALESCE(cancellation_reason, ''), COALESCE(location_value, ''),
 	       created_at, updated_at,
 	       payment_status, amount_paid_cents, amount_paid_currency, location_type,
-	       confirm_failed, invite_delivery`
+	       confirm_failed, invite_delivery, COALESCE(availability_override_by, '')`
 
 // hostBusy reports whether hostID has any non-cancelled booking overlapping
 // [start, end) — the double-booking invariant every write path (Create, Reschedule,
@@ -477,7 +479,14 @@ func leastLoadedHost(ctx context.Context, tx *sql.Tx, eventTypeID string, candid
 // Returns ErrNotFound if the booking doesn't exist, ErrAlreadyCancelled if
 // it is cancelled, and ErrDoubleBooked if the new slot overlaps another
 // confirmed booking for the same host.
-func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, newEnd time.Time) (*Booking, error) {
+//
+// overrideBy is the availability override (#270): the id of the owner or admin moving
+// the booking to a time outside normal availability, or "" for an ordinary move. It is
+// written to availability_override_by in the same UPDATE as the new times, so the
+// column always describes where the booking sits now: an override records whoever made
+// this move, and every ordinary move, by any caller, clears it. It has no influence on
+// the overlap check below.
+func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, newEnd time.Time, overrideBy string) (*Booking, error) {
 	startStr := newStart.UTC().Format(time.RFC3339Nano)
 	endStr := newEnd.UTC().Format(time.RFC3339Nano)
 
@@ -525,10 +534,12 @@ func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, ne
 		}
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE bookings SET start_at = ?, end_at = ?, updated_at = ? WHERE id = ?`,
-		startStr, endStr, now, bookingID); err != nil {
+		UPDATE bookings
+		SET start_at = ?, end_at = ?, availability_override_by = NULLIF(?, ''), updated_at = ?
+		WHERE id = ?`,
+		startStr, endStr, overrideBy, now, bookingID); err != nil {
 		if db.IsUniqueViolation(err) {
 			return nil, ErrDoubleBooked
 		}
@@ -541,6 +552,7 @@ func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, ne
 
 	b.StartAt = newStart.UTC()
 	b.EndAt = newEnd.UTC()
+	b.AvailabilityOverrideBy = overrideBy
 	if t, err := time.Parse(time.RFC3339Nano, now); err == nil {
 		b.UpdatedAt = t
 	}
@@ -592,7 +604,7 @@ func (s *Service) ReassignHost(ctx context.Context, bookingID, newHostID string)
 		return nil, ErrHostAlreadyAssigned
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE bookings SET host_id = ?, updated_at = ? WHERE id = ?`,
 		newHostID, now, bookingID); err != nil {
@@ -643,7 +655,7 @@ func (s *Service) CancelByToken(ctx context.Context, rawToken, reason string) (*
 	if b.Status == "cancelled" {
 		return nil, ErrAlreadyCancelled
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE bookings SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
 		WHERE id = ? AND status != 'cancelled'`,
@@ -706,7 +718,7 @@ func scanBooking(s scanner) (*Booking, error) {
 		&b.CancellationReason, &b.LocationValue,
 		&createdStr, &updatedStr,
 		&b.PaymentStatus, &b.AmountPaidCents, &b.AmountPaidCurrency, &b.LocationType,
-		&confirmFailed, &b.InviteDelivery,
+		&confirmFailed, &b.InviteDelivery, &b.AvailabilityOverrideBy,
 	)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound

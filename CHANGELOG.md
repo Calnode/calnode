@@ -13,6 +13,13 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Upgrading
 
+- **API break: `is_public` is gone.** Event types now expose `visibility`
+  (`public` | `unlisted` | `private`) instead of the `is_public` boolean, in both REST and
+  MCP payloads. An external client reading `is_public` will get `undefined` and must
+  switch to `visibility`. Migration `00079` backfills `is_public = 0` to `private`, so
+  event types that were unpublished stay unbookable — nothing becomes public by
+  upgrading. A fourth value, `internal`, exists in the schema but cannot be set yet.
+
 - **Back up the database before upgrading.** This release includes a migration (`00072`)
   that renames two columns on `bookings` and adds one. Migrations run automatically at
   boot, so the upgrade is the moment to want a restore point that predates it.
@@ -29,6 +36,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   The migration has a down path that restores both column names and keeps the data, but a
   backup is the only safety net for anything that goes wrong between the migration running
   and your first check that existing bookings still look right.
+
+  Migration `00073` also rebuilds `event_types` to accept the new `phone_outbound`
+  location type (the same table rebuild as `00042`), which is one more reason to want that
+  restore point.
 
 ### Added
 
@@ -50,6 +61,22 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   sentence fall back to English until that locale adds the 22 new keys (`email_host_*`,
   `email_magic_*`, `email_reset_*`, `email_invite_*`, `email_test_*`, `email_link_paste`,
   `email_ignore_unrequested`). Before, they were English throughout.
+- **Change feed for `GET /v1/bookings`: `updated_since` (+ `after_id`).** Returns every booking
+  changed at or after an RFC 3339 instant, cancelled ones included, ordered by
+  `(updated_at, id)`. Pass the last item's `updated_at` and `id` back as `updated_since` and
+  `after_id` to resume without repeats or gaps. It combines with the existing filters and
+  `limit`/`offset`. A poller no longer has to refetch the whole window and infer cancellations
+  from bookings disappearing, and a webhook consumer can use it to catch up on missed
+  deliveries. Migration `00075` normalises `bookings.updated_at` to whole-second RFC 3339 and
+  hands it to triggers, so every change to a booking (payment transitions, meeting links,
+  RSVPs included) now moves it.
+- **Redirect after booking.** An event type can send the booker to a page of your own once
+  a booking is confirmed (Event type → General, `redirect_url`), typically a thank-you page
+  where site analytics count the conversion, optionally with `?booking_id=` appended. The
+  booking page shows a "Continue" button and moves on after a moment, also after paying
+  through Stripe. The embedded widget never leaves the host site: it offers "Continue" in a
+  new tab instead. Only absolute `https://` URLs without credentials are accepted, checked
+  when saved, when served and again in the browser. Migration `00077` adds the columns.
 - **Delete a booking for an erasure request.** Owners and admins can now permanently remove a
   booking from the Bookings list (trash icon, confirmation dialog; `DELETE /v1/bookings/{id}`).
   It removes the booking with its attendees, answers, manage links and host assignments, plus the
@@ -61,12 +88,51 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   is still pending is refused until the reconciler has removed it. A past meeting's event stays on
   the host's calendar, because removing it through the provider would email the guest; the
   dialog says so. Database backups keep the data until their own retention ends.
+- **Intake answers in the host's booking email.** A per-event-type option (Notifications
+  tab, `answers_in_host_email`, off by default) lists the attendee's answers to the intake
+  questions in each host's new-booking email, and in the new host's email when a booking is
+  reassigned, so the context is at hand before the call. Only hosts get them. The
+  attendee's emails and the calendar event do not, because on Google, Microsoft and CalDAV
+  the attendee sees the event description in their own invite. Migration `00076` adds the
+  column.
 - **German without du or Sie (`de-x-neutral`).** An opt-in wording variant of the German
   booker catalogue that addresses nobody: "Tag auswählen" rather than "Wählen Sie einen
   Tag". It is for operators whose own site is informal, where the formal widget stands out
   and an informal one would be wrong for everyone else. `de` is unchanged and stays formal.
   The variant is never offered in the language switcher or matched from `Accept-Language`;
   select it with `?lang=de-x-neutral` or `<calnode-booking lang="de-x-neutral">`.
+- **"We'll call you" phone location (`phone_outbound`).** For phone calls the host places:
+  the booking form asks the attendee for their number, required and validated, and the
+  booking is stored as a phone booking with `tel:<number>`, so tap-to-call, the calendar
+  event location and the emails work as they do for the existing phone option. No host
+  number is needed on the event type. A missing or invalid number is refused rather than
+  silently turning the call into an online meeting. The field is on the booking page and
+  in the embed widget; the manage page has no booking form and shows the stored number
+  like any other phone booking, and a reschedule keeps it.
+- **`booking.reminder` webhook event.** Fires with each configured reminder, carrying
+  `hours_before` in `data` whatever fields the webhook selected, so an external SMS or push
+  sender can stay stateless while Calnode keeps owning scheduling, reschedules and
+  cancellations. It passes the same checks as the reminder email (booking still confirmed,
+  host's reminder notifications on). Its delivery ID is derived from the booking,
+  `hours_before` and the meeting start, so a retried job does not deliver twice and
+  `X-Calnode-Delivery` can be used to dedupe; a reschedule gets its own event.
+- **`WEBHOOK_ALLOWED_CIDRS` for webhook receivers on a private network.** Webhooks still
+  refuse private, loopback, CGNAT and ULA targets by default. This operator-only env var
+  (empty by default, not an in-app setting) lists private networks they may reach, typically
+  a receiver in a sibling container. The same rule applies when the URL is saved and when it
+  is dialled. Link-local and cloud metadata addresses stay blocked whatever is listed. Only
+  list networks you control: webhook payloads carry attendee details, so a listed range is
+  trusted with that data. See `DEPLOY.md`.
+- **Phone-number intake questions.** A new question type, Phone number, renders a `tel`
+  input on the booking page and the widget, and stores the answer in international format
+  (E.164, `+48600100200`) with what the attendee typed kept alongside (`raw_value` on
+  `GET /v1/bookings/{id}/answers`). Each question can set a default country code, applied
+  only to numbers typed without one: `600 100 200` becomes `+48600100200`, while
+  `+44 20 7946 0958` keeps its own country. A number that can't be normalised is refused
+  with a message naming the question, never stored as typed. Migration `00078` rebuilds
+  `event_type_questions` to accept the new type (existing questions and answers are kept)
+  and adds the two columns.
+
 - **Next available time on the booking page.** A per-event-type setting, off by default,
   adds a button above the time list, such as "Next available: Wed, Nov 18, 10:00 AM", that
   opens that day. It is worked out from the free times only, walks forward month by month
@@ -79,9 +145,45 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - **German booker wording.** A booking is now *verschoben* (moved) rather than *umgebucht*,
   which reads as travel rebooking; a few other strings were made more idiomatic. The same
   changes are mirrored in `de-x-neutral`.
+- **Booking outside availability through MCP (`skip_availability`).** A workspace owner or
+  admin can pass `skip_availability` to the `create_booking` and `reschedule_booking` MCP
+  tools to book, or move a booking to, a time the
+  public calendar would not offer: outside the hosts' working hours, inside the minimum
+  notice or beyond the booking window. It is for the appointment agreed on the phone that
+  still needs its calendar event and confirmation. The double-booking check is not affected;
+  a time that collides with an existing booking is refused either way, and so is a start that
+  has already passed. Anyone else sending
+  the flag gets an explicit error and no booking, as does the stdio transport, which has no
+  user to record. The acting user is stored in the new `bookings.availability_override_by`
+  column (migration `00080`), which is cleared again when a normal reschedule, by anyone,
+  moves the booking into a regular slot. It is recorded only when it was needed: with the
+  flag on a time that is bookable anyway, the column stays empty. For a round-robin event
+  type this includes the case where the hosts within their hours are all taken: with the
+  flag the booking goes to a rotation host outside their hours, and that is recorded. While a
+  host within their hours is free, the rotation stays with them, also when the flag waived
+  the minimum notice or the booking window. `reschedule_booking` now also says so when a
+  target is refused for being outside availability, instead of reporting it as taken.
+  MCP only: REST, the booking page and the admin UI do not
+  accept the flag. Requested in #270.
 
 ### Fixed
 
+- **"Allow phone call" asks video or phone, and a phone call needs the number.** On a
+  Google Meet or Teams event type with the phone option, the number was an optional field
+  and leaving it empty meant "video", so an attendee who wanted a call but skipped the
+  field quietly got an online meeting. The booking page and the embed widget now show an
+  explicit choice, video by default; picking a phone call reveals the number field and
+  makes it required. The choice is sent as an optional `location_choice` (`video` |
+  `phone`) on `POST /v1/bookings`: `phone` with a missing or invalid number, or on an event
+  type without the phone option, is refused with 400; `video` always books the online
+  meeting and ignores any number sent with it. Requests without `location_choice` (API
+  clients, MCP, a cached copy of the widget) behave exactly as before. `phone_outbound`
+  event types ignore the field.
+- **Reminders whose time has already passed are skipped, not sent at once.** A booking made
+  five hours ahead with reminders at 24 h and 2 h used to get the 24-hour reminder
+  immediately, next to the confirmation, as if the meeting were still a day away.
+  A reminder more than five minutes late at scheduling time is now dropped, both when the
+  booking is made and when it is rescheduled; the confirmation email covers that window.
 - **Buttons and inputs in the booking UI now use the surrounding font.** Form controls
   take their font family from the browser stylesheet, so day cells, time slots and the
   confirm button rendered in the system font beside text in the page font. An embedder who
@@ -91,6 +193,14 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   the attribute to its primary subtag before sending it, so `lang="fr-CA"` loaded France
   French. The attribute is now sent whole and the server falls back to the primary
   language when there is no exact match, so `lang="de-DE"` still selects German.
+- **A confirmed booking is final on the booking page, the embed widget and the manage
+  page.** After confirming, the booking page left its calendar clickable and re-enabled the
+  submit button, which invited a second booking under a different email (the per-invitee cap
+  cannot catch that). Now the calendar, month navigation, timezone and form stop responding,
+  a second submit sends nothing (including a double click while the first is in flight), and
+  a "Book another time" link starts over from a fresh page. The widget does the same without
+  ever navigating the host page, and the manage page's rescheduled and cancelled screens no
+  longer lead back to actions on a booking that has changed.
 
 ## [0.14.0] - 2026-11-08
 

@@ -29,8 +29,9 @@ type duplicateResponse struct {
 	MaxFutureDays       int     `json:"max_future_days"`
 	MaxActiveBookings   int     `json:"max_active_bookings"`
 	IsActive            bool    `json:"is_active"`
-	IsPublic            bool    `json:"is_public"`
+	Visibility          string  `json:"visibility"`
 	ShowTakenSlots      bool    `json:"show_taken_slots"`
+	AnswersInHostEmail  bool    `json:"answers_in_host_email"`
 	ShowNextAvailable   bool    `json:"show_next_available"`
 	Archived            bool    `json:"archived"`
 	MsgConfirmation     *string `json:"msg_confirmation"`
@@ -62,7 +63,7 @@ func seedRichEventType(t *testing.T, database *sql.DB, ownerID, memberID string)
 		  duration_minutes, slot_interval_minutes, location_type, location_value,
 		  routing_mode, rr_strategy, buffer_before_minutes, buffer_after_minutes,
 		  min_notice_minutes, max_future_days, max_active_bookings, seat_limit,
-		  is_active, is_public, show_taken_slots, show_next_available,
+		  is_active, visibility, show_taken_slots, show_next_available, answers_in_host_email,
 		  msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, msg_greeting,
 		  subj_confirmation, subj_cancellation, subj_reschedule, subj_reminder,
 		  price_cents, currency)
@@ -71,7 +72,7 @@ func seedRichEventType(t *testing.T, database *sql.DB, ownerID, memberID string)
 		  45, 15, 'phone', '+15550100',
 		  'round_robin', 'priority', 10, 20,
 		  240, 45, 3, 4,
-		  1, 0, 1, 1,
+		  1, 'private', 1, 1, 1,
 		  'See you soon', 'Sorry to miss you', 'New time below', 'Coming up',
 		  'Hi! When suits you?',
 		  'Confirmed: intro', 'Cancelled: intro', 'Moved: intro', 'Reminder: intro',
@@ -180,11 +181,14 @@ func TestDuplicateEventType_copiesTheRowAndEveryChildDataset(t *testing.T) {
 		t.Errorf("limits: got %d/%d/%d; want 240/45/3",
 			got.MinNoticeMinutes, got.MaxFutureDays, got.MaxActiveBookings)
 	}
-	if got.IsPublic {
-		t.Error("is_public: got true; want the source's false")
+	if got.Visibility != "private" {
+		t.Errorf("visibility: got %q; want the source's private", got.Visibility)
 	}
 	if !got.ShowTakenSlots {
 		t.Error("show_taken_slots: got false; want the source's true")
+	}
+	if !got.AnswersInHostEmail {
+		t.Error("answers_in_host_email: got false; want the source's true")
 	}
 	if !got.ShowNextAvailable {
 		t.Error("show_next_available: got false; want the source's true")
@@ -602,14 +606,16 @@ func TestDuplicateEventType_handlesEveryEventTypeColumn(t *testing.T) {
 		"buffer_before_minutes": true, "buffer_after_minutes": true,
 		"min_notice_minutes": true, "max_future_days": true,
 		"max_active_bookings": true, "seat_limit": true,
-		"is_public": true, "show_taken_slots": true, "show_next_available": true,
+		"visibility": true, "show_taken_slots": true, "show_next_available": true,
 		"msg_confirmation": true, "msg_cancellation": true, "msg_reschedule": true,
 		"msg_reminder": true, "msg_greeting": true,
 		"subj_confirmation": true, "subj_cancellation": true, "subj_reschedule": true,
 		"subj_reminder": true,
 		"price_cents":   true, "currency": true,
-		"invite_delivery": true,
-		"display_order":   true,
+		"invite_delivery":       true,
+		"display_order":         true,
+		"answers_in_host_email": true,
+		"redirect_url":          true, "redirect_with_booking_id": true,
 	}
 	// Deliberately not inherited, with the reason.
 	notInherited := map[string]string{

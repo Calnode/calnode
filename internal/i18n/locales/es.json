@@ -21,6 +21,8 @@
   "confirming": "Confirmando…",
   "booking_confirmed": "Reserva confirmada",
   "confirmation_email_sent": "Te hemos enviado un correo de confirmación.",
+  "book_another_time": "Reservar otra hora",
+  "continue": "Continuar",
   "required_fields_error": "Completa todos los campos obligatorios.",
   "slot_taken_error": "Ese horario acaba de ser reservado. Elige otro horario.",
   "booking_failed_error": "No se pudo completar la reserva. Inténtalo de nuevo.",
@@ -156,6 +158,8 @@
   "err_booking_limit": "Ya tienes el número máximo de reservas próximas para este evento. Cancela una reserva existente o espera a que pase alguna antes de volver a reservar.",
   "err_email_throttled": "Demasiadas reservas desde esta dirección de correo recientemente. Inténtalo de nuevo más tarde.",
   "err_required_field": "falta el campo obligatorio %q",
+  "err_invalid_phone": "número de teléfono no válido en %q: revisa el número y omite la extensión",
+  "err_phone_country_code": "número de teléfono no válido en %q: introdúcelo con el prefijo del país, p. ej. +34 600 100 200",
   "err_required_checkbox": "Debes marcar %q",
   "err_invalid_option": "opción no válida para %[1]q: %[2]q no es una opción permitida",
 

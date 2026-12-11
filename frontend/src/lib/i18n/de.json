@@ -1618,7 +1618,9 @@
 				"active": "Aktiv",
 				"inactive": "Inaktiv",
 				"listed": "Gelistet",
-				"unlisted": "Nicht gelistet (nur per Link)"
+				"unlisted": "Nicht gelistet (nur per Link)",
+				"private": "Privat",
+				"internal": "Intern"
 			},
 			"durationSuffix": " Min."
 		},
@@ -1643,12 +1645,19 @@
 			"active": "Aktiv (nimmt Buchungen an)",
 			"visibility": "Sichtbarkeit",
 			"public": "Öffentlich (auf der Buchungsseite sichtbar)",
+			"visibilityPublic": "Öffentlich (gelistet und buchbar)",
+			"visibilityUnlisted": "Nicht gelistet (nur per Link)",
+			"visibilityPrivate": "Privat (nicht buchbar)",
+			"visibilityInternal": "Intern (noch nicht verfügbar)",
 			"showTaken": "Gebuchte Zeiten als nicht verfügbar anzeigen",
 			"showTakenHint": "Gebuchte Zeiten erscheinen auf der Buchungsseite durchgestrichen, statt ausgeblendet zu werden, sodass Besucher sehen, wie sich der Kalender füllt. Angezeigt werden nur Zeiten innerhalb Ihrer Arbeitszeiten, nie der Rest Ihres Tages.",
 			"showTakenWarning": "Jeder mit dem Buchungslink kann sehen, welche Stunden belegt sind.",
 			"showNextAvailable": "Nächsten freien Termin anzeigen",
 			"showNextAvailableHint": "Fügt über der Zeitenliste eine Schaltfläche hinzu, etwa „Nächste verfügbare Zeit: Mi., 18. Nov., 10:00“, die diesen Tag öffnet. Sie verwendet dieselben Zeiten, die ein Besucher bereits sehen kann.",
-			"allowPhoneCall": "Teilnehmern erlauben, durch Angabe ihrer Nummer einen Telefonanruf zu wählen"
+			"allowPhoneCall": "Teilnehmern erlauben, durch Angabe ihrer Nummer einen Telefonanruf zu wählen",
+			"redirectUrl": "Weiterleitung nach der Buchung (optional)",
+			"redirectUrlHint": "Nach einer bestätigten Buchung leitet die Buchungsseite hierhin weiter, zum Beispiel auf Ihre eigene Dankesseite. Muss mit https:// beginnen. Das eingebettete Widget verlässt Ihre Seite nie: Es zeigt eine Schaltfläche „Weiter“, die diese Seite in einem neuen Tab öffnet.",
+			"redirectWithBookingId": "Buchungs-ID an die Adresse anhängen (?booking_id=…)"
 		},
 		"location": {
 			"section": "Ort",
@@ -1797,6 +1806,8 @@
 			"addReminder": "+ Erinnerung hinzufügen",
 			"customMessages": "Benutzerdefinierte Nachrichten",
 			"customMessagesHint": "Fügen Sie optional einen Hinweis hinzu, der an die jeweilige E-Mail-Art angehängt wird.",
+			"answersInHostEmail": "Antworten aus dem Formular in der Buchungs-E-Mail des Gastgebers anzeigen",
+			"answersInHostEmailHint": "Die E-Mail zur neuen Buchung an jeden Gastgeber enthält die Antworten des Gastes auf die Formularfragen, damit sie vor dem Termin bereitliegen. Nur Gastgeber erhalten sie: Die E-Mails des Gastes und der Kalendereintrag enthalten sie nie. Standardmäßig aus, weil Antworten persönliche Angaben enthalten können.",
 			"msg": {
 				"confirmation": "Buchungsbestätigung",
 				"cancellation": "Stornierungsmitteilung",
@@ -1858,10 +1869,13 @@
 			"types": {
 				"text": "Text",
 				"checkbox": "Kontrollkästchen (ja/nein)",
-				"select": "Auswahlliste"
+				"select": "Auswahlliste",
+				"phone": "Telefonnummer"
 			},
 			"label": "Bezeichnung",
 			"options": "Optionen (eine pro Zeile)",
+			"countryCode": "Standard-Ländervorwahl (optional)",
+			"countryCodeHint": "Wird Nummern ohne Vorwahl vorangestellt, z. B. wird aus 600 100 200 +48600100200. Eine Nummer mit + oder 00 behält ihr eigenes Land. Ohne Standardwert müssen Gäste die Ländervorwahl angeben. Antworten werden im internationalen Format (E.164) gespeichert.",
 			"optionsPlaceholder": "Option A\nOption B\nOption C",
 			"labelPlaceholder": "z. B. Worum geht es im Termin?",
 			"add": "Frage hinzufügen",

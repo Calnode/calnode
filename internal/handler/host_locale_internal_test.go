@@ -28,7 +28,7 @@ func TestHostLocale_rescheduleEmailFollowsOperatorLocale(t *testing.T) {
 	b, etID := f.modeBooking(t, booking.InviteByNone)
 
 	newStart := b.StartAt.Add(24 * time.Hour)
-	updated, err := f.h.bookingSvc.Reschedule(context.Background(), b.ID, newStart, newStart.Add(30*time.Minute))
+	updated, err := f.h.bookingSvc.Reschedule(context.Background(), b.ID, newStart, newStart.Add(30*time.Minute), "")
 	if err != nil {
 		t.Fatalf("reschedule: %v", err)
 	}

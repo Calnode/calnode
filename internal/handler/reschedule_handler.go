@@ -84,7 +84,7 @@ func (h *Handler) RescheduleBooking(w http.ResponseWriter, r *http.Request) {
 
 	newEnd := newStart.Add(time.Duration(durMins) * time.Minute)
 
-	if err := h.validateRescheduleTime(r.Context(), id, etID, hostID, newStart, newEnd); err != nil {
+	if _, err := h.validateRescheduleTime(r.Context(), id, etID, hostID, newStart, newEnd, false); err != nil {
 		if errors.Is(err, errSlotUnavailable) {
 			h.writeError(w, http.StatusConflict, "this slot is no longer available")
 			return
@@ -94,7 +94,9 @@ func (h *Handler) RescheduleBooking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := h.bookingSvc.Reschedule(r.Context(), id, newStart, newEnd)
+	// "" = no availability override: REST does not accept one, and a normal move clears
+	// any that was recorded (see booking.Service.Reschedule).
+	updated, err := h.bookingSvc.Reschedule(r.Context(), id, newStart, newEnd, "")
 	if errors.Is(err, booking.ErrDoubleBooked) {
 		h.writeError(w, http.StatusConflict, "that time slot is no longer available")
 		return

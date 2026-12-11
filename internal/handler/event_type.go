@@ -42,6 +42,15 @@ type eventTypeJSON struct {
 	// instead of omitting them. Off by default: the slots endpoint is public, so this
 	// makes the host's booked hours legible to anyone with the link (#19).
 	ShowTakenSlots bool `json:"show_taken_slots"`
+	// AnswersInHostEmail lists the attendee's intake answers in the host's new-booking
+	// email. Off by default: answers are often the sensitive part of a booking, and only
+	// the host's own email carries them, never the attendee's or the calendar event (#264).
+	AnswersInHostEmail bool `json:"answers_in_host_email"`
+	// RedirectURL is where the booking page sends the booker after a confirmed booking
+	// (nil = no redirect; the page shows its own final confirmation). Absolute https, no
+	// credentials: validRedirectURL. RedirectWithBookingID appends ?booking_id=. (#268)
+	RedirectURL           *string `json:"redirect_url"`
+	RedirectWithBookingID bool    `json:"redirect_with_booking_id"`
 	// ShowNextAvailable shows the next free time above the booking page's time list, as a
 	// button that opens that day. Off by default (#254).
 	ShowNextAvailable bool `json:"show_next_available"`
@@ -50,13 +59,16 @@ type eventTypeJSON struct {
 	// from the instance sender, so no host address reaches the booker) or "none" (no one:
 	// guestless host events and no .ics, for integrations that send their own invite).
 	// See migrations 00068 and 00071.
-	InviteDelivery  string  `json:"invite_delivery"`
-	IsPublic        bool    `json:"is_public"`
-	CreatedAt       string  `json:"created_at"`
-	MsgConfirmation *string `json:"msg_confirmation"`
-	MsgCancellation *string `json:"msg_cancellation"`
-	MsgReschedule   *string `json:"msg_reschedule"`
-	MsgReminder     *string `json:"msg_reminder"`
+	InviteDelivery string `json:"invite_delivery"`
+	// Visibility is how the type is exposed: public / unlisted / private (and
+	// internal, once step 2 lands). See visibility.go for the single definition of
+	// what each state means. Replaces the old is_public boolean (#272).
+	Visibility      Visibility `json:"visibility"`
+	CreatedAt       string     `json:"created_at"`
+	MsgConfirmation *string    `json:"msg_confirmation"`
+	MsgCancellation *string    `json:"msg_cancellation"`
+	MsgReschedule   *string    `json:"msg_reschedule"`
+	MsgReminder     *string    `json:"msg_reminder"`
 	// MsgGreeting overrides the conversational assistant's opening line for this event
 	// type. Unlike the Msg* fields above, nil/empty means "no override" — the assistant
 	// falls back to the locale-keyed default greeting, not a fixed English seed.
@@ -107,9 +119,10 @@ func scanEventType(s rowScanner) (*eventTypeJSON, error) {
 // pointers (e.g. the computed `owned` column from the list/get queries).
 func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 	var et eventTypeJSON
-	var desc, locVal, msgConf, msgCancel, msgResched, msgRemind, msgGreeting sql.NullString
+	var desc, locVal, msgConf, msgCancel, msgResched, msgRemind, msgGreeting, redirectURL sql.NullString
 	var subjConf, subjCancel, subjResched, subjRemind sql.NullString
-	var isActive, isPublic, showTaken, showNext int
+	var isActive, showTaken, showNext, answersInHostEmail, redirectWithID int
+	var visibilityRaw string
 
 	dests := []any{
 		&et.ID, &et.Slug, &et.Name, &desc,
@@ -118,10 +131,11 @@ func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 		&et.RoutingMode, &et.RRStrategy,
 		&et.BufferBeforeMinutes, &et.BufferAfterMinutes,
 		&et.MinNoticeMinutes, &et.MaxFutureDays, &et.MaxActiveBookings,
-		&isActive, &isPublic, &showTaken, &showNext, &et.CreatedAt,
+		&isActive, &visibilityRaw, &showTaken, &showNext, &et.CreatedAt,
 		&msgConf, &msgCancel, &msgResched, &msgRemind, &msgGreeting,
 		&subjConf, &subjCancel, &subjResched, &subjRemind,
 		&et.PriceCents, &et.Currency, &et.InviteDelivery, &et.DisplayOrder,
+		&answersInHostEmail, &redirectURL, &redirectWithID,
 	}
 	dests = append(dests, trailing...)
 	err := s.Scan(dests...)
@@ -138,8 +152,13 @@ func scanEventTypeRow(s rowScanner, trailing ...any) (*eventTypeJSON, error) {
 		et.LocationValue = &locVal.String
 	}
 	et.IsActive = isActive != 0
-	et.IsPublic = isPublic != 0
+	et.Visibility = parseVisibility(visibilityRaw)
 	et.ShowTakenSlots = showTaken != 0
+	et.AnswersInHostEmail = answersInHostEmail != 0
+	if redirectURL.Valid && redirectURL.String != "" {
+		et.RedirectURL = &redirectURL.String
+	}
+	et.RedirectWithBookingID = redirectWithID != 0
 	et.ShowNextAvailable = showNext != 0
 	if msgConf.Valid {
 		et.MsgConfirmation = &msgConf.String
@@ -178,10 +197,11 @@ const etColumns = `id, slug, name, description,
 	routing_mode, rr_strategy,
 	buffer_before_minutes, buffer_after_minutes,
 	min_notice_minutes, max_future_days, max_active_bookings,
-	is_active, is_public, show_taken_slots, show_next_available, created_at,
+	is_active, visibility, show_taken_slots, show_next_available, created_at,
 	msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, msg_greeting,
 	subj_confirmation, subj_cancellation, subj_reschedule, subj_reminder,
-	price_cents, currency, invite_delivery, display_order`
+	price_cents, currency, invite_delivery, display_order,
+	answers_in_host_email, redirect_url, redirect_with_booking_id`
 
 // selectETCols fetches a single event type without the caller-relative columns.
 const selectETCols = "SELECT " + etColumns + " FROM event_types"
@@ -286,8 +306,12 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 		MaxActiveBookings   *int    `json:"max_active_bookings"`
 		AllowPhoneCall      *bool   `json:"allow_phone_call"`
 		ShowTakenSlots      *bool   `json:"show_taken_slots"`
+		AnswersInHostEmail  *bool   `json:"answers_in_host_email"`
 		ShowNextAvailable   *bool   `json:"show_next_available"`
 		InviteDelivery      *string `json:"invite_delivery"`
+		Visibility          *string `json:"visibility"`
+		RedirectURL         *string `json:"redirect_url"`
+		RedirectWithID      *bool   `json:"redirect_with_booking_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -362,9 +386,32 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 	if req.ShowTakenSlots != nil && *req.ShowTakenSlots {
 		showTaken = 1
 	}
+	// Off unless asked for, for the same reason: intake answers leave Calnode in an
+	// email, so that is chosen per event type (#264).
+	answersInHostEmail := req.AnswersInHostEmail != nil && *req.AnswersInHostEmail
+	var redirectURL any // NULL unless a non-empty, valid URL was given
+	if req.RedirectURL != nil {
+		v, ok := validRedirectURL(*req.RedirectURL)
+		if !ok {
+			h.writeError(w, http.StatusBadRequest, errRedirectURL)
+			return
+		}
+		if v != "" {
+			redirectURL = v
+		}
+	}
+	redirectWithID := req.RedirectWithID != nil && *req.RedirectWithID
 	showNext := 0
 	if req.ShowNextAvailable != nil && *req.ShowNextAvailable {
 		showNext = 1
+	}
+	visibility := VisibilityPublic
+	if req.Visibility != nil {
+		visibility = Visibility(*req.Visibility)
+		if !visibility.settable() {
+			h.writeError(w, http.StatusBadRequest, "visibility must be 'public', 'unlisted' or 'private'")
+			return
+		}
 	}
 	inviteDelivery := booking.InviteByCalendar
 	if req.InviteDelivery != nil {
@@ -395,12 +442,14 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 		   slot_interval_minutes, location_type, location_value, allow_phone_call,
 		   routing_mode, buffer_before_minutes, buffer_after_minutes,
 		   min_notice_minutes, max_future_days, max_active_bookings, show_taken_slots, show_next_available, invite_delivery,
-		   msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, display_order)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		   visibility, msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, display_order,
+		   answers_in_host_email, redirect_url, redirect_with_booking_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, user.ID, req.Slug, req.Name, req.Description,
 		req.DurationMinutes, slotInterval, locType, req.LocationValue, req.AllowPhoneCall != nil && *req.AllowPhoneCall,
 		routingMode, bufBefore, bufAfter, minNotice, maxFuture, maxActive, showTaken, showNext, inviteDelivery,
-		defaultMsgConfirmation, defaultMsgCancellation, defaultMsgReschedule, defaultMsgReminder, req.DisplayOrder)
+		string(visibility), defaultMsgConfirmation, defaultMsgCancellation, defaultMsgReschedule, defaultMsgReminder, req.DisplayOrder,
+		answersInHostEmail, redirectURL, redirectWithID)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
 			h.writeError(w, http.StatusConflict, "slug already in use")
@@ -526,11 +575,14 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 		MaxFutureDays       *int    `json:"max_future_days"`
 		MaxActiveBookings   *int    `json:"max_active_bookings"`
 		IsActive            *bool   `json:"is_active"`
-		IsPublic            *bool   `json:"is_public"`
+		Visibility          *string `json:"visibility"`
 		AllowPhoneCall      *bool   `json:"allow_phone_call"`
 		ShowTakenSlots      *bool   `json:"show_taken_slots"`
+		AnswersInHostEmail  *bool   `json:"answers_in_host_email"`
 		ShowNextAvailable   *bool   `json:"show_next_available"`
 		InviteDelivery      *string `json:"invite_delivery"`
+		RedirectURL         *string `json:"redirect_url"` // "" clears it
+		RedirectWithID      *bool   `json:"redirect_with_booking_id"`
 		Archived            *bool   `json:"archived"`
 		MsgConfirmation     *string `json:"msg_confirmation"`
 		MsgCancellation     *string `json:"msg_cancellation"`
@@ -671,12 +723,13 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 		}
 		set("is_active", v)
 	}
-	if req.IsPublic != nil {
-		v := 0
-		if *req.IsPublic {
-			v = 1
+	if req.Visibility != nil {
+		v := Visibility(*req.Visibility)
+		if !v.settable() {
+			h.writeError(w, http.StatusBadRequest, "visibility must be 'public', 'unlisted' or 'private'")
+			return
 		}
-		set("is_public", v)
+		set("visibility", string(v))
 	}
 	if req.AllowPhoneCall != nil {
 		set("allow_phone_call", *req.AllowPhoneCall)
@@ -687,6 +740,12 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 			v = 1
 		}
 		set("show_taken_slots", v)
+	}
+	if req.RedirectWithID != nil {
+		set("redirect_with_booking_id", *req.RedirectWithID)
+	}
+	if req.AnswersInHostEmail != nil {
+		set("answers_in_host_email", *req.AnswersInHostEmail)
 	}
 	if req.ShowNextAvailable != nil {
 		v := 0
@@ -773,10 +832,10 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 	// Look up the event type ID, owner + current location (needed for reminder upsert,
 	// to verify the caller may edit it, and to validate the effective online-meeting
 	// location below).
-	var etID, ownerID, curLocType, curLocVal, curInviteDelivery string
+	var etID, ownerID, curLocType, curLocVal, curInviteDelivery, curRedirectURL string
 	err := h.db.QueryRowContext(r.Context(),
-		`SELECT id, user_id, location_type, COALESCE(location_value, ''), invite_delivery FROM event_types WHERE slug = ?`, slug).
-		Scan(&etID, &ownerID, &curLocType, &curLocVal, &curInviteDelivery)
+		`SELECT id, user_id, location_type, COALESCE(location_value, ''), invite_delivery, COALESCE(redirect_url, '') FROM event_types WHERE slug = ?`, slug).
+		Scan(&etID, &ownerID, &curLocType, &curLocVal, &curInviteDelivery, &curRedirectURL)
 	if err == sql.ErrNoRows || (err == nil && !canManageEventType(user, ownerID)) {
 		h.writeError(w, http.StatusNotFound, "event type not found")
 		return
@@ -834,6 +893,23 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		set("invite_delivery", newInviteDelivery)
+	}
+
+	// And for the redirect: the editor re-submits it on every save, so a stored value that
+	// no longer passes (written by hand, or before a rule was tightened; servedRedirectURL
+	// already serves it as no redirect) must not lock the operator out of other fields.
+	// A changed value is validated; an unchanged one is left as it is.
+	if req.RedirectURL != nil && strings.TrimSpace(*req.RedirectURL) != curRedirectURL {
+		v, ok := validRedirectURL(*req.RedirectURL)
+		if !ok {
+			h.writeError(w, http.StatusBadRequest, errRedirectURL)
+			return
+		}
+		if v == "" {
+			set("redirect_url", nil)
+		} else {
+			set("redirect_url", v)
+		}
 	}
 
 	// The slug is the public booking URL, so renaming one that is already in circulation

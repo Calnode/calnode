@@ -54,12 +54,12 @@ func (h *Handler) MCPServer() *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_booking",
-		Description: "Book a slot on an event type. slot_start must be an exact start from get_available_slots. Answers the event type's required intake questions if any. Returns the created booking (with its id and assigned host).",
+		Description: "Book a slot on an event type. slot_start must be an exact start from get_available_slots. Answers the event type's required intake questions if any. Returns the created booking (with its id and assigned host). Workspace owners and admins may set skip_availability to book a time that was never offered (outside working hours, inside the minimum notice, beyond the booking window); it is refused for anyone else, and a time that collides with an existing booking, or that is already in the past, is refused either way.",
 	}, h.mcpCreateBooking)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "reschedule_booking",
-		Description: "Move an existing booking to a new start time (RFC3339). The duration is preserved. Fails if the new slot is taken or the booking is cancelled.",
+		Description: "Move an existing booking to a new start time (RFC3339). The duration is preserved. Fails if the new slot is taken, outside availability, or the booking is cancelled. Workspace owners and admins may set skip_availability to move it to a time outside availability (working hours, minimum notice, booking window); it is refused for anyone else, and a time that collides with another booking, or that is already in the past, is refused either way.",
 	}, h.mcpRescheduleBooking)
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -100,7 +100,7 @@ func (h *Handler) mcpListEventTypes(ctx context.Context, _ *mcp.CallToolRequest,
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT slug, name, duration_minutes, location_type, COALESCE(description, '')
 		FROM event_types
-		WHERE is_active = 1 AND is_public = 1
+		WHERE is_active = 1 AND visibility = 'public'
 		ORDER BY name`)
 	if err != nil {
 		return nil, listEventTypesOut{}, fmt.Errorf("list event types: %w", err)
@@ -374,9 +374,18 @@ type createBookingIn struct {
 	AttendeeEmail string      `json:"attendee_email"`
 	Timezone      string      `json:"timezone,omitempty" jsonschema:"attendee IANA timezone; defaults to UTC"`
 	Answers       []mcpAnswer `json:"answers,omitempty" jsonschema:"answers to the event type's intake questions, if any are required"`
+	// SkipAvailability is only a request. Whether it is honoured is decided from the
+	// authenticated caller's role in mcpAvailabilityOverride, never from this field.
+	SkipAvailability bool `json:"skip_availability,omitempty" jsonschema:"owners and admins only: book this time even though it is outside the hosts' availability, inside the minimum notice or beyond the booking window. Never bypasses the double-booking check, and never books a time in the past. Refused, with nothing booked, for any other caller"`
 }
 
 func (h *Handler) mcpCreateBooking(ctx context.Context, _ *mcp.CallToolRequest, in createBookingIn) (*mcp.CallToolResult, bookingJSON, error) {
+	// First, before anything is parsed or loaded: a caller who may not use the override
+	// is refused outright, never booked without it.
+	overrideBy, err := mcpAvailabilityOverride(ctx, in.SkipAvailability)
+	if err != nil {
+		return nil, bookingJSON{}, err
+	}
 	if in.EventTypeID == "" || in.SlotStart == "" || in.AttendeeName == "" || in.AttendeeEmail == "" {
 		return nil, bookingJSON{}, fmt.Errorf("event_type_id, slot_start, attendee_name, and attendee_email are required")
 	}
@@ -398,7 +407,7 @@ func (h *Handler) mcpCreateBooking(ctx context.Context, _ *mcp.CallToolRequest, 
 	// Locale intentionally left unset (defaults to English at the DB layer) — an MCP
 	// caller is an agent/automation, not a browser with a resolved page locale.
 	b, err := h.createBookingForSlug(ctx, in.EventTypeID, startAt,
-		booking.Attendee{Name: in.AttendeeName, Email: in.AttendeeEmail, IANATimezone: tz}, raw)
+		booking.Attendee{Name: in.AttendeeName, Email: in.AttendeeEmail, IANATimezone: tz}, raw, overrideBy)
 	if err != nil {
 		switch {
 		case errors.Is(err, errCalendarUnavailable):
@@ -429,9 +438,25 @@ func (h *Handler) mcpCreateBooking(ctx context.Context, _ *mcp.CallToolRequest, 
 type rescheduleBookingIn struct {
 	BookingID    string `json:"booking_id"`
 	NewSlotStart string `json:"new_slot_start" jsonschema:"the new start as RFC3339; the duration is preserved"`
+	// SkipAvailability is only a request; see createBookingIn.
+	SkipAvailability bool `json:"skip_availability,omitempty" jsonschema:"owners and admins only: move the booking to this time even though it is outside the hosts' availability, inside the minimum notice or beyond the booking window. Never bypasses the double-booking check, and never moves to a time in the past. Refused, with nothing changed, for any other caller"`
 }
 
+// errRescheduleOutsideAvailability is reschedule_booking's refusal for a target that
+// fails minimum notice, the booking window or the hosts' hours (errSlotUnavailable from
+// validateRescheduleTime). It is worded apart from the double-booking refusal on
+// purpose: this one an owner or admin can lift with skip_availability, a collision
+// nobody can.
+var errRescheduleOutsideAvailability = errors.New("the new time is outside availability (working hours, minimum notice or booking window); an owner or admin can resend with skip_availability")
+
 func (h *Handler) mcpRescheduleBooking(ctx context.Context, _ *mcp.CallToolRequest, in rescheduleBookingIn) (*mcp.CallToolResult, bookingJSON, error) {
+	// First, before the booking is loaded and before the member visibility check below: a
+	// caller who may not use the override gets the same explicit refusal whether or not
+	// the booking exists or is theirs.
+	overrideBy, err := mcpAvailabilityOverride(ctx, in.SkipAvailability)
+	if err != nil {
+		return nil, bookingJSON{}, err
+	}
 	if in.BookingID == "" || in.NewSlotStart == "" {
 		return nil, bookingJSON{}, fmt.Errorf("booking_id and new_slot_start are required")
 	}
@@ -455,15 +480,28 @@ func (h *Handler) mcpRescheduleBooking(ctx context.Context, _ *mcp.CallToolReque
 		return nil, bookingJSON{}, fmt.Errorf("load duration: %w", err)
 	}
 	newEnd := newStart.Add(time.Duration(durMins) * time.Minute)
-	if err := h.validateRescheduleTime(ctx, b.ID, b.EventTypeID, b.HostID, newStart, newEnd); err != nil {
+	overridden, err := h.validateRescheduleTime(ctx, b.ID, b.EventTypeID, b.HostID, newStart, newEnd, overrideBy != "")
+	if err != nil {
+		// A target that has already passed is refused with or without the flag, and
+		// must not be answered with "resend with skip_availability": that would not help.
+		if errors.Is(err, errStartInPast) || (errors.Is(err, errSlotUnavailable) && startInPast(newStart)) {
+			return nil, bookingJSON{}, errStartInPast
+		}
 		if errors.Is(err, errSlotUnavailable) {
-			return nil, bookingJSON{}, fmt.Errorf("that time slot is no longer available")
+			return nil, bookingJSON{}, errRescheduleOutsideAvailability
 		}
 		return nil, bookingJSON{}, fmt.Errorf("validate reschedule time: %w", err)
 	}
+	if !overridden {
+		// The target is normally bookable (or no override was asked for): this is an
+		// ordinary move, which records nothing and clears an earlier override.
+		overrideBy = ""
+	}
 
 	previousStart, previousEnd := b.StartAt, b.EndAt
-	updated, err := h.bookingSvc.Reschedule(ctx, b.ID, newStart, newEnd)
+	// overrideBy goes into the same UPDATE as the new times: set to the acting user when
+	// the override was needed, cleared by a normal move.
+	updated, err := h.bookingSvc.Reschedule(ctx, b.ID, newStart, newEnd, overrideBy)
 	if err != nil {
 		switch {
 		case errors.Is(err, booking.ErrDoubleBooked):

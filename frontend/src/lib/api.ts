@@ -34,11 +34,20 @@ export type EventType = {
 	// duration on create; editable so a 45-minute meeting can still be offered on the hour.
 	slot_interval_minutes: number;
 	is_active: boolean;
-	is_public: boolean;
+	visibility: 'public' | 'unlisted' | 'private' | 'internal';
 	/** Show already-booked times struck through on the booking page instead of hiding
 	 *  them. Off by default: the slots endpoint is public, so this makes the host's
 	 *  booked hours visible to anyone with the link. */
 	show_taken_slots: boolean;
+	/** List the attendee's intake answers in each host's new-booking email. Off by
+	 *  default; never added to the attendee's emails or the calendar event. */
+	answers_in_host_email: boolean;
+	/** Where the booking page sends the booker after a confirmed booking (absolute https,
+	 *  no credentials). Absent/null = no redirect. The embed widget only offers it as a
+	 *  "Continue" button that opens a new tab. */
+	redirect_url?: string | null;
+	/** Append ?booking_id=<id> to redirect_url. */
+	redirect_with_booking_id: boolean;
 	/** Show the next free time above the booking page's time list, as a button that
 	 *  opens that day. Off by default. */
 	show_next_available: boolean;
@@ -100,10 +109,13 @@ export type Question = {
 	id: string;
 	event_type_id: string;
 	label: string;
-	type: 'text' | 'select' | 'checkbox';
+	type: 'text' | 'select' | 'checkbox' | 'phone';
 	options?: string[];
 	required: boolean;
 	position: number;
+	/** Phone questions: prepended to a number typed without an international prefix
+	 *  ("+48"). The answer is stored in E.164. */
+	default_country_code?: string;
 };
 
 export type Booking = {

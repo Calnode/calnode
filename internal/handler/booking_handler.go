@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,6 +78,13 @@ func onlineMeetingLocation(locType string) bool {
 // and is stored as location_type "phone" with "tel:<number>", the same shape as the
 // allow_phone_call path, so everything downstream of the booking treats it as a phone call.
 const phoneOutboundLocation = "phone_outbound"
+
+// The values of a booking request's optional location_choice, the attendee's explicit
+// pick between the online meeting and a phone call on an allow_phone_call event type.
+const (
+	locationChoiceVideo = "video"
+	locationChoicePhone = "phone"
+)
 
 // providerMintsPlatform reports whether a connected calendar provider can natively
 // auto-generate the meeting link for the given online location type: Google Meet
@@ -322,7 +330,44 @@ var bookingNow = func() time.Time { return time.Now() }
 // free/busy fetch, so it stays cheap on the hot path (no external API calls).
 // routingMode/candidates/required must be exactly what will be passed to
 // booking.CreateParams — see resolveBookingHostPool.
-func (h *Handler) validateBookingTime(ctx context.Context, et *bookableEventType, routingMode string, candidates, required []string, startAt, endAt time.Time) error {
+//
+// skipAvailability (#270) is the owner/admin availability override, and this is the
+// single place it takes effect, so there is no second code path to keep in step. The
+// rules are always evaluated. When the time fails them and skipAvailability is set, the
+// refusal is waived and overridden reports true; when the time passes them anyway,
+// overridden is false even with the flag, so a booking in a normally bookable slot is
+// never recorded as an override. Only the MCP tools ever pass true, after
+// mcpAvailabilityOverride has authorised the caller. The overlap check in
+// booking.Service is not part of this function and is never skipped.
+//
+// One floor the flag does not lift: a start that has already passed. Minimum notice is
+// waived, "not in the past" is not, so under the flag such a time is refused with
+// errStartInPast instead of being waived. Without the flag nothing changes: it stays
+// the ordinary errSlotUnavailable every caller already maps.
+func (h *Handler) validateBookingTime(ctx context.Context, et *bookableEventType, routingMode string, candidates, required []string, startAt, endAt time.Time, skipAvailability bool) (overridden bool, err error) {
+	err = h.checkBookingTime(ctx, et, routingMode, candidates, required, startAt, endAt)
+	if skipAvailability && errors.Is(err, errSlotUnavailable) {
+		if startInPast(startAt) {
+			return false, errStartInPast
+		}
+		return true, nil
+	}
+	return false, err
+}
+
+// errStartInPast is the refusal for a start that has already passed when the caller
+// asked for the availability override (#270). It is deliberately not errSlotUnavailable:
+// that one the override waives, this one it never does.
+var errStartInPast = errors.New("the start time is in the past; skip_availability does not lift that, and nothing was booked or changed")
+
+// startInPast reports whether startAt lies before the booking clock's "now".
+func startInPast(startAt time.Time) bool {
+	return startAt.Before(bookingNow().UTC())
+}
+
+// checkBookingTime is validateBookingTime's rule set: errSlotUnavailable when the time
+// fails minimum notice, the booking window or the hosts' hours, nil when it passes.
+func (h *Handler) checkBookingTime(ctx context.Context, et *bookableEventType, routingMode string, candidates, required []string, startAt, endAt time.Time) error {
 	now := bookingNow().UTC()
 	if startAt.Before(now.Add(time.Duration(et.MinNoticeMinutes) * time.Minute)) {
 		return errSlotUnavailable
@@ -384,31 +429,37 @@ func (h *Handler) validateBookingTime(ctx context.Context, et *bookableEventType
 // booking.Service.Reschedule's own "every host keeps their seat, so every host must be
 // free" semantics — falls back to the booking's primary host_id for a legacy booking with
 // no booking_hosts rows, the same fallback Reschedule itself uses.
-func (h *Handler) validateRescheduleTime(ctx context.Context, bookingID, eventTypeID, fallbackHostID string, newStart, newEnd time.Time) error {
+//
+// skipAvailability and the overridden result are validateBookingTime's (#270): the
+// rules are always evaluated, and overridden reports that a refusal was waived. The gate
+// hangs on the target time, not on the booking's history: only the MCP tool passes true,
+// for an authorised owner or admin; the admin REST endpoint and the guest's manage link
+// always pass false.
+func (h *Handler) validateRescheduleTime(ctx context.Context, bookingID, eventTypeID, fallbackHostID string, newStart, newEnd time.Time, skipAvailability bool) (overridden bool, err error) {
 	var et bookableEventType
 	et.ID = eventTypeID
 	if err := h.db.QueryRowContext(ctx,
 		`SELECT min_notice_minutes, max_future_days FROM event_types WHERE id = ?`, eventTypeID).
 		Scan(&et.MinNoticeMinutes, &et.MaxFutureDays); err != nil {
-		return fmt.Errorf("load event type constraints: %w", err)
+		return false, fmt.Errorf("load event type constraints: %w", err)
 	}
 
 	hostRows, err := h.db.QueryContext(ctx, `SELECT user_id FROM booking_hosts WHERE booking_id = ?`, bookingID)
 	if err != nil {
-		return fmt.Errorf("load booking hosts: %w", err)
+		return false, fmt.Errorf("load booking hosts: %w", err)
 	}
 	var hostIDs []string
 	for hostRows.Next() {
 		var u string
 		if err := hostRows.Scan(&u); err != nil {
 			hostRows.Close() // #nosec G104 -- already returning the scan error; nothing more actionable
-			return fmt.Errorf("scan booking host: %w", err)
+			return false, fmt.Errorf("scan booking host: %w", err)
 		}
 		hostIDs = append(hostIDs, u)
 	}
 	hostRows.Close() // #nosec G104 -- rows already fully consumed above; nothing actionable on close error
 	if err := hostRows.Err(); err != nil {
-		return err
+		return false, err
 	}
 	if len(hostIDs) == 0 { // legacy booking with no booking_hosts rows
 		hostIDs = []string{fallbackHostID}
@@ -416,7 +467,7 @@ func (h *Handler) validateRescheduleTime(ctx context.Context, bookingID, eventTy
 	// routingMode "fixed" (i.e. not "round_robin") makes validateBookingTime require EVERY
 	// one of hostIDs to be available — there's no pool to pick from on a reschedule, every
 	// assigned host keeps their seat.
-	return h.validateBookingTime(ctx, &et, "fixed", hostIDs, nil, newStart, newEnd)
+	return h.validateBookingTime(ctx, &et, "fixed", hostIDs, nil, newStart, newEnd, skipAvailability)
 }
 
 // filterAvailableHosts narrows a candidate pool to the hosts actually free
@@ -516,6 +567,7 @@ type bookableEventType struct {
 	BufferAfterMinutes  int
 	MinNoticeMinutes    int
 	MaxFutureDays       int
+	Visibility          Visibility
 	MaxActiveBookings   int
 	PriceCents          int
 	Currency            string
@@ -535,20 +587,27 @@ type bookableEventType struct {
 // everywhere, not just hidden from its own page.
 func (h *Handler) loadBookableEventType(ctx context.Context, slug string) (*bookableEventType, error) {
 	var et bookableEventType
-	var isActive, isPublic, showTaken int
+	var isActive, showTaken int
+	var visibilityRaw string
 	err := h.db.QueryRowContext(ctx, `
 		SELECT id, user_id, name, duration_minutes, slot_interval_minutes,
 		       location_type, location_value, allow_phone_call, routing_mode, rr_strategy,
 		       buffer_before_minutes, buffer_after_minutes, min_notice_minutes, max_future_days,
-		       is_active, is_public, show_taken_slots, max_active_bookings, price_cents, currency,
+		       is_active, visibility, show_taken_slots, max_active_bookings, price_cents, currency,
 		       invite_delivery
 		FROM event_types WHERE slug = ?`, slug).
 		Scan(&et.ID, &et.UserID, &et.Name, &et.DurationMinutes, &et.SlotIntervalMinutes,
 			&et.LocationType, &et.LocationValue, &et.AllowPhoneCall, &et.RoutingMode, &et.RRStrategy,
 			&et.BufferBeforeMinutes, &et.BufferAfterMinutes, &et.MinNoticeMinutes, &et.MaxFutureDays,
-			&isActive, &isPublic, &showTaken, &et.MaxActiveBookings, &et.PriceCents, &et.Currency,
+			&isActive, &visibilityRaw, &showTaken, &et.MaxActiveBookings, &et.PriceCents, &et.Currency,
 			&et.InviteDelivery)
-	if err != nil || isActive == 0 || isPublic == 0 {
+	if err != nil || isActive == 0 {
+		return nil, errEventTypeNotFound
+	}
+	// Step 1 (#272): no caller of this gate is authenticated yet, so "internal" is not
+	// reachable here. Step 2 (#269) threads an authenticated flag through instead.
+	et.Visibility = parseVisibility(visibilityRaw)
+	if !et.Visibility.Bookable(false) {
 		return nil, errEventTypeNotFound
 	}
 	et.ShowTakenSlots = showTaken != 0
@@ -562,7 +621,15 @@ func (h *Handler) loadBookableEventType(ctx context.Context, slug string) (*book
 // no parallel code path. Errors are raw (errEventTypeNotFound, *answerError,
 // booking.ErrDoubleBooked, booking.ErrBookingLimitReached, errNoHostAvailable) for callers to
 // map to their own protocol.
-func (h *Handler) createBookingForSlug(ctx context.Context, slug string, startAt time.Time, organizer booking.Attendee, rawAnswers []booking.Answer) (*booking.Booking, error) {
+//
+// overrideBy is the availability override (#270): the id of the owner or admin who may
+// book outside normal availability, or "" for none, which is what the assistant always
+// passes. The flag and the actor are deliberately one value, so the rules cannot be
+// waived without the same id reaching the INSERT. It is recorded only when it was
+// needed: for a time that is normally bookable the booking takes the ordinary path and
+// the column stays NULL.
+// A start already in the past is refused under it too (errStartInPast).
+func (h *Handler) createBookingForSlug(ctx context.Context, slug string, startAt time.Time, organizer booking.Attendee, rawAnswers []booking.Answer, overrideBy string) (*booking.Booking, error) {
 	// Both callers take the address from something they do not control — an LLM's
 	// extraction from booker chat, or an MCP client's tool arguments — so it is checked
 	// here, once, rather than in each of them. (The REST handler does not come through
@@ -604,36 +671,92 @@ func (h *Handler) createBookingForSlug(ctx context.Context, slug string, startAt
 	if len(candidates) == 0 {
 		return nil, errNoHostAvailable
 	}
-	if err := h.validateBookingTime(ctx, et, et.RoutingMode, candidates, required, startAt.UTC(), endAt); err != nil {
-		return nil, err
-	}
-	if candidates, err = h.filterAvailableHosts(ctx, et, candidates, startAt.UTC(), endAt); err != nil {
-		return nil, err
-	}
-	candidates, optional, err = h.calendarFreeHosts(ctx, et, candidates, required, optional, startAt.UTC(), endAt)
-	if err != nil {
-		if !errors.Is(err, errSlotUnavailable) {
-			h.logger.ErrorContext(ctx, "booking calendar check failed", "error", err)
+	// attempt runs the calendar busy check and the transactional create for one host
+	// pool. recordedBy is what goes into availability_override_by ("" for none).
+	attempt := func(pool []string, recordedBy string) (*booking.Booking, error) {
+		pool, opt, err := h.calendarFreeHosts(ctx, et, pool, required, optional, startAt.UTC(), endAt)
+		if err != nil {
+			if !errors.Is(err, errSlotUnavailable) {
+				h.logger.ErrorContext(ctx, "booking calendar check failed", "error", err)
+			}
+			return nil, err
 		}
+		return h.bookingSvc.Create(ctx, booking.CreateParams{
+			EventTypeID:         et.ID,
+			HostIDs:             pool,
+			RoutingMode:         et.RoutingMode,
+			RRStrategy:          et.RRStrategy,
+			RequiredHosts:       required,
+			OptionalHosts:       opt,
+			StartAt:             startAt.UTC(),
+			EndAt:               endAt,
+			LocationValue:       locValue,
+			LocationType:        et.LocationType,
+			Organizer:           organizer,
+			Answers:             answers,
+			MaxActivePerInvitee: et.MaxActiveBookings,
+			MaxBookingsPerHour:  maxBookingsPerEmailPerHour,
+			InviteDelivery:      et.InviteDelivery,
+
+			AvailabilityOverrideBy: recordedBy,
+		})
+	}
+
+	overridden, err := h.validateBookingTime(ctx, et, et.RoutingMode, candidates, required, startAt.UTC(), endAt, overrideBy != "")
+	if err != nil {
 		return nil, err
 	}
-	b, err := h.bookingSvc.Create(ctx, booking.CreateParams{
-		EventTypeID:         et.ID,
-		HostIDs:             candidates,
-		RoutingMode:         et.RoutingMode,
-		RRStrategy:          et.RRStrategy,
-		RequiredHosts:       required,
-		OptionalHosts:       optional,
-		StartAt:             startAt.UTC(),
-		EndAt:               endAt,
-		LocationValue:       locValue,
-		LocationType:        et.LocationType,
-		Organizer:           organizer,
-		Answers:             answers,
-		MaxActivePerInvitee: et.MaxActiveBookings,
-		MaxBookingsPerHour:  maxBookingsPerEmailPerHour,
-		InviteDelivery:      et.InviteDelivery,
-	})
+	// recordedBy: a waived refusal (notice, window or hours) is recorded whoever ends up
+	// hosting; a normally bookable time records nothing on its first attempt.
+	recordedBy := ""
+	if overridden {
+		recordedBy = overrideBy
+	}
+	// pool is who the first attempt may book; outsideHours is who the host filter removed.
+	pool := candidates
+	var outsideHours []string
+	if !overridden || et.RoutingMode == "round_robin" {
+		// The ordinary host filter (#146). It also runs for round robin when a refusal
+		// was waived: the waived rule may have been minimum notice or the booking window,
+		// which say nothing about hours, and the rotation must still prefer a host who
+		// is within theirs over one who is not. Only when it finds nobody within hours -
+		// the hours rule itself was what got waived - does the rotation pick among all
+		// candidates. Fixed and collective under a waiver keep every candidate: there
+		// each of them has a seat, and filtering would drop the host outside their hours
+		// from the booking instead of booking them.
+		available, ferr := h.filterAvailableHosts(ctx, et, candidates, startAt.UTC(), endAt)
+		switch {
+		case ferr == nil:
+			pool = available
+			for _, id := range candidates {
+				if !slices.Contains(available, id) {
+					outsideHours = append(outsideHours, id)
+				}
+			}
+		case overridden && errors.Is(ferr, errSlotUnavailable):
+			// Nobody is within their hours; pool stays all candidates.
+		default:
+			return nil, ferr
+		}
+	}
+	// The calendar busy check and the overlap check in booking.Service.Create always
+	// run (both inside attempt).
+	b, err := attempt(pool, recordedBy)
+	// Round robin only: the slot "exists" as soon as ONE rotation host is within
+	// hours, so the rules above can pass while every such host turns out to be
+	// taken. A rotation host outside their hours is then the only one left, and
+	// booking them is exactly what the override is for. So under the override, and
+	// only when the filter actually removed someone, a refusal for lack of a free
+	// in-hours host gets one more try - still through the calendar busy check and
+	// the overlap check - with exactly the hosts the filter removed. The pool of
+	// that second try holds nobody who is within their hours, so a booking it makes
+	// is on a host outside their availability by construction, and is recorded as
+	// an override. Any other error, and every case without the override, is
+	// returned as it is.
+	if err != nil && overrideBy != "" && len(outsideHours) > 0 &&
+		(errors.Is(err, booking.ErrDoubleBooked) || errors.Is(err, errSlotUnavailable)) {
+		b, err = attempt(outsideHours, overrideBy)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -771,7 +894,11 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 		Name          string `json:"name"`
 		Email         string `json:"email"`
 		Phone         string `json:"phone"`
-		Timezone      string `json:"timezone"`
+		// LocationChoice is the attendee's explicit pick on an online event type with
+		// allow_phone_call: "video" or "phone" (#263). Optional: without it, the number
+		// alone decides, as it always has (API clients, MCP, an older embed script).
+		LocationChoice string `json:"location_choice"`
+		Timezone       string `json:"timezone"`
 		// Language is the resolved page locale code (e.g. "es") the client already knows —
 		// sent explicitly rather than re-derived from Accept-Language/cookie server-side,
 		// since the embed widget's cross-origin fetch can't rely on the same-origin
@@ -916,10 +1043,43 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 	// Resolve candidate hosts by routing mode: rotation hosts for round-robin,
 	// required hosts otherwise. Archived hosts are excluded by resolveEventTypeHosts.
 	req.Phone = strings.TrimSpace(req.Phone)
+	req.LocationChoice = strings.TrimSpace(req.LocationChoice)
 	switch {
 	case et.LocationType == phoneOutboundLocation:
 		// The host calls the attendee, so the number is required. A missing or invalid one
-		// is refused, never downgraded to another meeting type.
+		// is refused, never downgraded to another meeting type. location_choice is ignored:
+		// this type is always a phone call.
+		if req.Phone == "" {
+			h.writeError(w, http.StatusBadRequest, loc.T("err_phone_required"))
+			return
+		}
+		if len(req.Phone) > 40 || !validPhone(req.Phone) {
+			h.writeError(w, http.StatusBadRequest, "invalid telephone number")
+			return
+		}
+		et.LocationType = "phone"
+		locValue = "tel:" + req.Phone
+	case req.LocationChoice != "":
+		if req.LocationChoice != locationChoiceVideo && req.LocationChoice != locationChoicePhone {
+			h.writeError(w, http.StatusBadRequest, `location_choice must be "video" or "phone"`)
+			return
+		}
+		phoneOffered := et.AllowPhoneCall && onlineMeetingLocation(et.LocationType)
+		if req.LocationChoice == locationChoiceVideo {
+			// Video stays video: a number sent alongside (typed, then switched back) is
+			// dropped, and the online meeting falls back as it always has, so choosing
+			// video never turns a bookable slot into an error. Off a phone-offering type
+			// it is simply what the booking already is.
+			break
+		}
+		// "phone" where no phone call is offered is an impossible request, not a legacy
+		// one: refuse it rather than quietly booking the video call the attendee declined.
+		if !phoneOffered {
+			h.writeError(w, http.StatusBadRequest, "this event type does not offer a phone call")
+			return
+		}
+		// The attendee chose a phone call: a missing or invalid number is refused, never
+		// downgraded to the online meeting.
 		if req.Phone == "" {
 			h.writeError(w, http.StatusBadRequest, loc.T("err_phone_required"))
 			return
@@ -931,6 +1091,8 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 		et.LocationType = "phone"
 		locValue = "tel:" + req.Phone
 	case req.Phone != "":
+		// No location_choice: the number alone means a phone call, its absence the online
+		// meeting. Kept for API clients, MCP and cached copies of the embed script.
 		if !et.AllowPhoneCall || !onlineMeetingLocation(et.LocationType) || len(req.Phone) > 40 || !validPhone(req.Phone) {
 			h.writeError(w, http.StatusBadRequest, "invalid telephone number")
 			return
@@ -950,7 +1112,7 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusConflict, "this slot is no longer available")
 		return
 	}
-	if err := h.validateBookingTime(r.Context(), et, et.RoutingMode, candidates, required, startAt.UTC(), endAt); err != nil {
+	if _, err := h.validateBookingTime(r.Context(), et, et.RoutingMode, candidates, required, startAt.UTC(), endAt, false); err != nil {
 		h.writeError(w, http.StatusConflict, "this slot is no longer available")
 		return
 	}
@@ -1347,10 +1509,65 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 	wg.Wait()
 }
 
+// hostEmailAnswers returns the booking's intake answers for the host's new-booking
+// email, or nil when the event type has not opted in (answers_in_host_email, #264).
+// Unanswered optional questions are left out. Errors are logged and yield nil: a
+// missing answers block must not hold up the confirmation itself.
+func (h *Handler) hostEmailAnswers(ctx context.Context, eventTypeID, bookingID string) []mailer.Answer {
+	var optedIn bool
+	if err := h.db.QueryRowContext(ctx,
+		`SELECT answers_in_host_email FROM event_types WHERE id = ?`, eventTypeID).Scan(&optedIn); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			h.logger.Error("host email answers: load opt-in", "error", err, "booking_id", bookingID)
+		}
+		return nil
+	}
+	if !optedIn {
+		return nil
+	}
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT q.label, q.type, a.value
+		FROM booking_answers a
+		JOIN event_type_questions q ON q.id = a.question_id
+		WHERE a.booking_id = ? AND a.value != ''
+		ORDER BY q.position, q.id`, bookingID)
+	if err != nil {
+		h.logger.Error("host email answers: query", "error", err, "booking_id", bookingID)
+		return nil
+	}
+	defer rows.Close()
+	var answers []mailer.Answer
+	for rows.Next() {
+		var a mailer.Answer
+		var typ string
+		if err := rows.Scan(&a.Question, &typ, &a.Value); err != nil {
+			h.logger.Error("host email answers: scan", "error", err, "booking_id", bookingID)
+			return nil
+		}
+		// A checkbox reads as Yes/No, as in the admin booking view: older rows hold
+		// whatever the surface sent ("Yes", "1", "on"), and a consent box must never read
+		// as the opposite of what the guest ticked.
+		if typ == "checkbox" {
+			if checkboxTicked(a.Value) {
+				a.Value = "Yes"
+			} else {
+				a.Value = "No"
+			}
+		}
+		answers = append(answers, a)
+	}
+	if err := rows.Err(); err != nil {
+		h.logger.Error("host email answers: rows", "error", err, "booking_id", bookingID)
+		return nil
+	}
+	return answers
+}
+
 // notifyHosts emails each host that has host-booking notifications on. Returns the
 // primary host's notification prefs, for the caller's single attendee-confirmation send,
-// and whether any host email failed.
-func (h *Handler) notifyHosts(ctx context.Context, b *booking.Booking, bData mailer.BookingData, hosts []assignedHost, livekitHostURL string) (hostPrefs, bool) {
+// and whether any host email failed. answers (see hostEmailAnswers) go on each host's
+// copy only, never on bData, which the caller goes on to send to the attendee.
+func (h *Handler) notifyHosts(ctx context.Context, b *booking.Booking, bData mailer.BookingData, hosts []assignedHost, livekitHostURL string, answers []mailer.Answer) (hostPrefs, bool) {
 	primaryPrefs := allOnPrefs
 	confirmFailed := false
 	for _, host := range hosts {
@@ -1360,6 +1577,7 @@ func (h *Handler) notifyHosts(ctx context.Context, b *booking.Booking, bData mai
 		}
 		if prefs.NotifyHostBooking {
 			hd := h.hostBookingData(ctx, bData, host, b.InviteDelivery, b.UpdatedAt)
+			hd.HostAnswers = answers
 			if livekitHostURL != "" {
 				hd.LocationValue = livekitHostURL // host email gets the controls-enabled link
 			}
@@ -1484,7 +1702,8 @@ func (h *Handler) dispatchBookingConfirmation(b *booking.Booking, in bookingConf
 
 	mailCtx, cancelMail := context.WithTimeout(context.Background(), dispatchMailBudget)
 	defer cancelMail()
-	primaryPrefs, confirmFailed := h.notifyHosts(mailCtx, b, bData, hosts, livekitHostURL)
+	answers := h.hostEmailAnswers(mailCtx, b.EventTypeID, b.ID)
+	primaryPrefs, confirmFailed := h.notifyHosts(mailCtx, b, bData, hosts, livekitHostURL, answers)
 
 	// Attendee confirmation, once. "With:" names the primary host; gated on the
 	// primary host's notification preference (matches prior behaviour).
@@ -1583,6 +1802,35 @@ func (h *Handler) parseBookingListFilter(ctx context.Context, q url.Values, user
 		f.To = f.To.AddDate(0, 0, 1) // "to" names a day, and the whole of it is included
 	}
 
+	// updated_since turns the list into a change feed (booking.ListFilter.UpdatedSince):
+	// every booking changed since then, cancelled ones included, ordered by
+	// (updated_at, id). after_id, the id of the last item processed, makes it an
+	// exact cursor.
+	if v := q.Get("updated_since"); v != "" {
+		t, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			return f, fmt.Errorf("updated_since must be an RFC 3339 timestamp")
+		}
+		if f.Order == "desc" {
+			return f, fmt.Errorf("updated_since lists oldest change first; order=desc is not supported with it")
+		}
+		// The zero instant (0001-01-01T00:00:00Z, what a client's zero time value formats
+		// as) is a natural "from the beginning" cursor, but a zero UpdatedSince means "no
+		// feed" to booking.ListFilter. Anything before the Unix epoch is clamped to it: no
+		// row can have changed earlier, so the result is the same, and the request stays a
+		// feed with cancelled bookings included.
+		if epoch := time.Unix(0, 0).UTC(); t.Before(epoch) {
+			t = epoch
+		}
+		f.UpdatedSince = t
+	}
+	if v := q.Get("after_id"); v != "" {
+		if f.UpdatedSince.IsZero() {
+			return f, fmt.Errorf("after_id requires updated_since")
+		}
+		f.AfterID = v
+	}
+
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 {
@@ -1624,8 +1872,9 @@ func parseDayStart(s string) (time.Time, error) {
 // ListBookings handles GET /v1/bookings (admin — lists bookings for the current user).
 // Returns bookings enriched with event_type_slug and the organizer attendee.
 //
-// Filters (event_type, host, team, status, when, from, to) and pagination are applied
-// in SQL by booking.List; see parseBookingListFilter for the visibility rule.
+// Filters (event_type, host, team, status, when, from, to, updated_since/after_id) and
+// pagination are applied in SQL by booking.List; see parseBookingListFilter for the
+// visibility rule.
 func (h *Handler) ListBookings(w http.ResponseWriter, r *http.Request) {
 	user, _ := userFromContext(r.Context())
 

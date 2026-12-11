@@ -309,6 +309,13 @@ button, input, select, textarea { font-family: inherit; }
 .field-checkbox input[type="checkbox"] { width: 15px; height: 15px; flex-shrink: 0; margin: 0; cursor: pointer; }
 .field-checkbox label { font-size: .875rem; color: #374151; margin: 0; cursor: pointer; }
 .required-star { color: #dc2626; }
+/* The video / phone choice on an allow_phone_call event type (#263). A fieldset, so the
+   radios are announced as one group; the browser's own border and padding are dropped. */
+.location-choice { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
+.location-choice legend { padding: 0; margin-bottom: .3rem; font-size: .75rem; font-weight: 500; color: #6b7280; }
+.field-radio { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; }
+.field-radio input[type="radio"] { width: 15px; height: 15px; flex-shrink: 0; margin: 0; padding: 0; cursor: pointer; }
+.field-radio label { font-size: .875rem; color: #374151; margin: 0; cursor: pointer; }
 
 /* Confirmation */
 .confirm-icon {
@@ -321,6 +328,23 @@ button, input, select, textarea { font-family: inherit; }
 .confirm-view h3 { font-size: 1rem; font-weight: 700; margin-bottom: .375rem; }
 .confirm-view .when { font-size: .875rem; font-weight: 600; color: #111827; margin-bottom: .25rem; }
 .confirm-view .sub { font-size: .8125rem; color: #6b7280; }
+/* "Book another time": the only way on from a confirmed booking (#268). A link on
+   book.html (a fresh load is the reset), a button in the embed widget (which must not
+   navigate the host page); styled the same on both. */
+.book-another {
+  display: inline-block; margin-top: 1rem; padding: 0;
+  background: none; border: none; cursor: pointer;
+  font: inherit; font-size: .8125rem; font-weight: 500;
+  color: var(--booking-accent, #111827); text-decoration: underline; text-underline-offset: 2px;
+}
+.book-another:hover { text-decoration-thickness: 2px; }
+/* Once confirmed, the calendar stays in view for context but reads as inactive. Its day
+   and nav buttons are disabled in script too; this is only the look of it. */
+.card.is-final .cal-col { opacity: .5; }
+/* "Continue" to the event type's post-booking redirect (#268). The button style is
+   .btn-primary; this only spaces it inside the confirmation and lets the anchor size
+   like the buttons it sits beside. */
+.continue-link { display: block; margin-top: 1rem; text-align: center; text-decoration: none; }
 
 /* Avatar */
 .avatar-img {

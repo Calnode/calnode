@@ -113,7 +113,8 @@ partial unique index covers) — no TOCTOU between concurrent bookings.
   (the host-roles table), `event_type_questions` (intake form),
   `event_type_reminders` (per-ET `hours_before`, UNIQUE).
 - **Availability:** `availability_rules` (weekly), `availability_overrides` (dated).
-- **Bookings:** `bookings` (primary `host_id`, `external_event_id`, status),
+- **Bookings:** `bookings` (primary `host_id`, `external_event_id`, status,
+  `availability_override_by` - see §19),
   `booking_hosts` (every attending host + `is_primary` + per-host
   `external_event_id`), `booking_attendees` (organizer + invitees),
   `booking_answers`, `booking_manage_tokens` (PK is the hashed token; TTL is
@@ -435,7 +436,15 @@ New public and assistant bookings recheck selected external calendars before com
 
 Google Meet and Teams event types can opt into `allow_phone_call`. Their booking page and widget then accept an optional `phone` value. A valid number selects a telephone appointment; leaving it empty preserves video. The booking stores its own location type so management pages, calendar retries, and paid confirmation do not generate a video link for a telephone appointment. Event duplication preserves the setting.
 
+On those event types the booking page and widget ask the attendee to choose explicitly, video (the default) or phone, and send the pick as `location_choice`; the number field is shown and required only for a phone call. `CreateBooking` honours the field only on an online event type with `allow_phone_call`: `"phone"` there needs a valid number and is refused with 400 otherwise, never downgraded to the video meeting. `"phone"` on any other event type is refused too, since silently booking video when the attendee asked for a call is the worse failure. `"video"` never fails: a number sent with it is dropped, and the meeting link falls back as for any video booking. Without `location_choice` the number alone decides, as before, which keeps API clients, MCP and cached copies of the widget working. `phone_outbound` ignores the field.
+
+Intake questions of type **`phone`** (migration 00078, #260) collect a number that is safe to hand on as is (SMS gateway, CRM, dialler). `validateAnswersCore` stores it in **E.164** (`+48600100200`) via `normalizePhoneAnswer`, keeping what the attendee typed in `booking_answers.raw_value` when it differs (exposed as `raw_value` on `GET /v1/bookings/{id}/answers`). The rules: the input must pass the same lenient `validPhone` as the phone location; an explicit `+` or `00` prefix wins, so `+44` is never rewritten to the default (a `(0)` after it, `+44 (0)20` or `0044 (0)20`, is dropped); otherwise the question's `default_country_code` is prepended after dropping a national trunk `0` (kept for the Italian numbering plan, `+39`/`+378`/`+379`); extensions are refused (no E.164 form); the result must be 8-15 digits. A number that can't be normalised, or a national one on a question without a default code, is **refused** rather than stored as typed: with `err_phone_country_code` when the country code is what's missing (a national number, no default), otherwise `err_invalid_phone`. This is a shape check, not a numbering-plan validator. Because it runs in `validateAnswersCore`, the booking page, the widget, MCP and the assistant all get the same result. Webhooks and the answers endpoint carry the E.164 value; there is deliberately no special top-level `attendee_phone`. Both surfaces with a form render a `tel` input (`book.html`, `embed.js`); the manage page has no intake form.
+
 The `phone_outbound` location type ("we'll call you") is the outbound counterpart: the host calls the attendee. The event type carries no number (`validateLocation` requires none); the booking page and widget show a required `phone` field instead, and `CreateBooking` refuses a missing or invalid number with HTTP 400 rather than falling back to another meeting type. A valid number is stored exactly like the `allow_phone_call` path (`bookings.location_type = "phone"`, `location_value = "tel:<number>"`), so calendar events, emails, webhooks and the manage page treat it as an ordinary telephone appointment. The manage page needs no field of its own: a reschedule keeps the booking's stored number. The shared booking core (`createBookingForSlug`) refuses these event types, because the assistant and MCP cannot collect the number, and the booking page and widget hide the assistant for them.
+
+A confirmed booking is a **final state** on all three booking surfaces (#268). A page that kept its calendar live and re-enabled its submit button after confirming invited a second booking under a different email, which `max_active_bookings` cannot catch. On `book.html`, `finalize()` (on success, and on the return from Stripe Checkout) disables the calendar, month navigation, timezone and submit, resets the form, and every handler checks the `finalized` flag rather than relying on the markup alone; a `submitting` flag also drops a second submit while the first request is in flight. "Book another time" is a fresh load of the page without the Stripe return parameters, so no picked day, slot or host state survives. The embed widget renders its calendar disabled while `state.view === 'confirm'` and refuses a second submit; its "Book another time" resets the widget's own state and reloads the month, never navigating the host page. On `manage.html` the success views (rescheduled, cancelled) are final: `showView` no longer leaves them and neither action can be sent again, because the page's times describe the booking as it was; a reload shows it as it now is. `TestBookPage_confirmationIsFinal` runs book.html's real page script under node against a small fake DOM (`testdata/book_final_state.js`) to check that a second submit sends nothing; the widget and manage page are pinned at source level.
+
+An event type can set a **post-booking redirect** (`redirect_url`, `redirect_with_booking_id`, migration 00077, #268), typically the operator's own thank-you page, where site analytics count the conversion. Although admin-configured, it is an open-redirect surface, so it is checked three times: `validRedirectURL` when the event type is saved (absolute https, a host, no credentials: `https://trusted.example@evil.example/` reads as one site and goes to another; no whitespace or control characters; at most 2000 characters), `servedRedirectURL` when a page or the widget is given it (a stored value that no longer passes is served as no redirect and logged), and `redirectTarget` in the browser right before use (`booking-logic.js`, mirrored in `embed.js`). `redirect_with_booking_id` appends `?booking_id=`; it is off by default because the booking id is a lookup key (`GET /v1/bookings/{id}` is public). On `book.html`, `finalize()` shows a "Continue" button and navigates after a short delay (`REDIRECT_DELAY_MS`), which leaves time for the dataLayer/GA4 conversion pushed right after it; this covers the return from Stripe Checkout too, whose success URL carries `booking_id` for that purpose. The **embed widget never navigates the host page**: its confirmation offers "Continue", which opens the redirect in a new tab (`noopener`). The manage page does not redirect: a reschedule or a cancellation is not a conversion.
 
 `internal/booking/service.go` (transactions) + `internal/handler/booking_handler.go`
 (HTTP + async side effects).
@@ -483,6 +492,30 @@ The `phone_outbound` location type ("we'll call you") is the outbound counterpar
   - **Teams resolve through membership**, not `event_types.team_id`: that column exists
     but nothing writes it, because a team is a shortcut for populating
     `event_type_hosts`. A member of two teams therefore appears under both.
+  - **Change feed: `updated_since` (+ `after_id`).** `GET /v1/bookings?updated_since=<RFC 3339>`
+    returns every booking whose row changed at or after that instant, **cancelled
+    ones included** (an explicit `status` still narrows), ordered by
+    `(updated_at, id)` ascending; `order=desc` is refused. It combines with the other
+    filters and with `limit`/`offset`. To resume exactly, pass the last item's
+    `updated_at` as `updated_since` and its `id` as `after_id`: the bound becomes the
+    keyset `(updated_at, id) > (updated_since, after_id)`, so ties neither repeat nor
+    get skipped. Without `after_id` the bound is inclusive (boundary rows come back;
+    dedupe by id). It is the catch-up path next to webhooks (§13), not a replacement.
+    An erasure delete (`DELETE /v1/bookings/{id}`) leaves no row, so it never appears
+    in the feed. An upcoming booking has to be cancelled before it can be deleted, so the
+    feed has already reported that cancellation; a consumer that mirrors past bookings
+    has to treat the feed as additive.
+    - `updated_at` is owned by triggers (migration 00075): any UPDATE of a bookings
+      row, and an RSVP on its organizer attendee, stamps it, so a write path that
+      forgets the column can't hide a change. Values are whole-second RFC 3339, the
+      same string the API returns, so an item's `updated_at` is usable verbatim;
+      00075 normalised the previously mixed formats (DEFAULT ms vs Go RFC3339Nano),
+      which didn't sort lexicographically. Index `(updated_at, id)`.
+    - **The current second is held back** (`updated_at < now`, truncated to the
+      second): a later write in that second would share its `updated_at` and could
+      sort in behind a cursor already handed out. Writes are serialised on the single
+      connection (§17), so once a second has passed its group is complete. Cost: a
+      change shows up to ~1 s late.
 - **Public-surface abuse controls:** the `/slots` endpoint is rate-limited (60/min/IP,
   `slotsRL`) and `POST /v1/bookings` (20/min/IP, `bookingRL`); a per-email hourly cap
   (`maxBookingsPerEmailPerHour`) backstops rotating-IP spam; and the booking form has a
@@ -497,7 +530,9 @@ The `phone_outbound` location type ("we'll call you") is the outbound counterpar
 - **Reschedule:** `RescheduleBooking` (admin) + `RescheduleByToken` share
   `moveCalendarEvents` — `Service.UpdateEvent` moves **every** assigned host's event to
   the new time. The overlap re-check covers **all** the booking's hosts, not just
-  the primary.
+  the primary. `Service.Reschedule` also resets `availability_override_by` on every
+  move (§19): these two paths always pass "no override", so a normal reschedule clears
+  it.
 - **Reassign:** `ReassignHost` swaps the primary host (archive/resolve flow), moves
   the calendar event old→new, and keeps `booking_hosts` in sync so later
   cancel/notify fan-out targets the right person.
@@ -781,6 +816,14 @@ as the desired state:
 - **Per-event-type customisation:** custom note bodies (`msg_*`) and custom subject
   lines (`subj_*`, migration 00026) for the four attendee emails; a blank subject
   falls back to the built-in default (`BookingData.SubjectOverride` / `subjectOr`).
+- **Intake answers in the host's email** (`event_types.answers_in_host_email`, migration
+  00076, **default off**, #264): each host's new-booking email (on create, and to the new
+  host on reassignment) lists the attendee's answers, unanswered ones left out
+  (`Handler.hostEmailAnswers`). They travel in `BookingData.HostAnswers`, which only the
+  host templates read and which is set only on each host's copy (`notifyHosts`), never on
+  the data the attendee's email and `.ics` are built from. The calendar event description
+  is deliberately **not** used: on Google, Microsoft and CalDAV the attendee is an invitee
+  and sees it in their own invite, so it is not a host-only channel.
 - **Branding (`branding_settings.go`, migrations 00029/00050):** instance-wide
   `business_name` + `logo_url` + `banner_url` on the singleton row. Business name is the
   wordmark fallback (defaults to "Calnode") + public-page header; the logo is the email
@@ -838,7 +881,9 @@ as the desired state:
   selection. It is enqueued **before** the email with `EnqueueOnce`: the delivery ID is
   derived from (webhook, booking, `hours_before`, `start_at`) and inserted with
   `INSERT OR IGNORE`, so a job retried after a failed email collapses instead of
-  delivering twice, while a reschedule (new `start_at`) gets its own event. Deliveries are signed
+  delivering twice, while a reschedule (new `start_at`) gets its own event. A delivery can be
+  missed (receiver down past the retries), so a consumer that must converge pairs the
+  webhooks with the `GET /v1/bookings?updated_since=` change feed (§9) as catch-up. Deliveries are signed
   **HMAC-SHA256**, header `X-Calnode-Signature` (+ `X-Calnode-Event`/`-Delivery`),
   secret stored encrypted. The worker's HTTP client is **SSRF-guarded** (resolves
   DNS, blocks private/loopback/CGNAT/ULA IPs, dials the resolved IP to avoid
@@ -1085,9 +1130,82 @@ types that have required questions.
   (`ListByHost`, host-scoped `Cancel`), admins/owner get the whole workspace
   (`ListAll`/`CancelByID`). The stdio transport has no bound caller → full access (local
   operator). `list_event_types`/`get_available_slots`/`create_booking` are the public
-  booking surface (unscoped). Tools translate between the slug they expose as
+  booking surface (unscoped, apart from `skip_availability` below). Tools translate between the slug they expose as
   `event_type_id` and the internal booking id. Gap: `create_booking` does not yet honour
   an `idempotency_key` (REST-only).
+- **Availability override (`skip_availability`, #270).** `create_booking` and
+  `reschedule_booking` accept an
+  optional `skip_availability` for a time the public calendar would never have offered,
+  such as an appointment agreed on the phone. It is an admin action with a record, not
+  "skip validation":
+  - **What it skips:** minimum notice, `max_future_days` and the hosts' availability
+    windows (weekly rules and date overrides) - the three rules in `validateBookingTime`,
+    which takes the bypass as a parameter (`validateRescheduleTime` hands it through).
+    `filterAvailableHosts`, which re-checks the same windows per host on create, still
+    runs for round robin (see below) and is left out only for fixed and collective
+    under a waived refusal, where every candidate has a seat and filtering would drop
+    the host outside their hours from the booking instead of booking them.
+    **Nothing else:** the overlap checks in `booking.Service.Create` and `Reschedule`,
+    host resolution, intake answers, the paid-event refusal and, on create, the
+    external calendar busy check (`calendarFreeHosts`) all still run. Reschedule has
+    never had a calendar busy check, with or without the flag, so nothing is lost there. A time that collides with an existing booking is refused with the
+    flag exactly as without it.
+  - **Not in the past, flag or not.** Waiving minimum notice does not waive the floor
+    underneath it: a start that has already passed is refused under the flag with
+    `errStartInPast`, on create and on reschedule, and is never treated as a waivable
+    availability refusal. Without the flag it stays the ordinary `errSlotUnavailable`
+    for every caller; only `reschedule_booking` answers with the same explicit message
+    in both cases, since "resend with `skip_availability`" would be wrong advice there.
+  - **Who:** owners and admins only. `mcpAvailabilityOverride` (`mcp_oauth.go`) reads the
+    caller bound by `MCPCallerMiddleware`; no tool argument can grant it. It runs before
+    anything is loaded (on reschedule, before the member's "booking not found" check,
+    so the refusal reads the same whether or not the booking exists), and anyone else
+    gets an explicit tool error and no booking or change - the flag is never silently
+    dropped, because that would book and look as if it had worked. The stdio transport
+    has no bound caller and is refused too: there is no user to record.
+  - **The record:** `bookings.availability_override_by` (migration 00080; nullable, no
+    foreign key, so removing a user neither is blocked by it nor erases it) holds the
+    acting user's id, written in the same INSERT as the booking, or in the same UPDATE
+    as the new times. Flag and actor travel as one value (`overrideBy`, empty for none)
+    from the tool down to the SQL, so the checks cannot be skipped without the id being
+    stored. The column is not exposed in `bookingJSON`, which also serves the public
+    create response, nor in webhooks.
+  - **It means "where this booking currently sits".** `booking.Service.Reschedule` takes
+    `overrideBy` and writes the column on every move: a reschedule under the override
+    names whoever made that move (replacing an earlier actor), and every ordinary
+    reschedule clears it to NULL - through MCP, the admin REST endpoint or the guest's
+    manage link alike, since all three go through `Reschedule`. The gate hangs on the
+    target time, not on the booking's history: a booking placed by an override can be
+    moved into a normal slot by anyone who could move it anyway.
+  - **Reschedule refusals are told apart.** Without the flag, a target that fails notice,
+    window or hours is refused by `reschedule_booking` with a message naming the reason
+    and the flag (`errRescheduleOutsideAvailability`); a collision keeps "that time slot
+    is no longer available". Only the MCP wording differs - REST and the manage page
+    keep their messages.
+  - **Recorded only when it was needed.** The rules are always evaluated;
+    `validateBookingTime` waives a refusal under the flag and reports that it did. For
+    a time that is normally bookable the flag changes nothing: the ordinary path runs
+    (including `filterAvailableHosts` on create) and the column stays NULL - or, on a
+    reschedule, is cleared like on any ordinary move - so it never claims an override
+    for a booking that sits in a regular slot.
+  - **Round robin keeps the host filter under the flag.** A waived refusal may have been
+    minimum notice or the booking window, which say nothing about hours, so the
+    rotation still gets only the hosts within theirs and cannot land on an out-of-hours
+    host while an in-hours one is free. Only when the filter finds nobody within hours
+    (the hours rule itself was waived) does the rotation pick among all candidates. The
+    booking is recorded either way, because a refusal was waived.
+  - **Round robin: the one case decided after the rules.** There the slot "exists" as
+    soon as one rotation host is within hours, so the rules can pass while every such
+    host is already taken (overlap or calendar busy). Under the flag, and only when
+    `filterAvailableHosts` actually removed someone, `createBookingForSlug` then tries
+    once more with exactly the hosts the filter removed - through the same calendar
+    busy and overlap checks. That pool holds nobody within their hours, so the booking
+    lands on a rotation host outside their hours by construction, and is recorded as
+    an override. Without the flag the refusal stands as before.
+  - **Where:** the MCP tools only. REST, the public booking page, the manage page, the
+    assistant and the admin UI pass "no override" explicitly; the new parameters on
+    `validateBookingTime`, `validateRescheduleTime`, `createBookingForSlug` and
+    `Service.Reschedule` make every caller say so.
 - **Authorization — the "Connect" flow** (`mcp_oauth.go`, `mcp_oauth_authorize.go`):
   Calnode is its own **OAuth 2.1 authorization server** for the `/mcp` resource, so an
   agent (Claude, ChatGPT) adds the server by URL and clicks **Connect** instead of

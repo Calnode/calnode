@@ -111,8 +111,8 @@ func Seed(ctx context.Context, db *sql.DB) error {
 			INSERT INTO event_types
 			  (id, user_id, team_id, slug, name, description, duration_minutes,
 			   location_type, location_value, routing_mode, min_notice_minutes,
-			   max_future_days, is_active, is_public)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'link', 'https://example.com/demo-meeting', ?, ?, ?, 1, 1)`,
+			   max_future_days, is_active, visibility)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'link', 'https://example.com/demo-meeting', ?, ?, ?, 1, 'public')`,
 			et.id, OwnerUserID, teamVal, et.slug, et.name, et.description, et.durationMinutes,
 			routingMode, et.minNoticeMinutes, et.maxFutureDays); err != nil {
 			return fmt.Errorf("demo seed: event type %s: %w", et.slug, err)

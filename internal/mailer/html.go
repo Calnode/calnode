@@ -90,6 +90,11 @@ var htmlConfirmHost = content(`{{define "content"}}
 <tr>` + labelTD + `{{.T "email_label_when"}}</td>` + valueTD + `{{.WhenFmt}}</td></tr>
 {{if .LocationValue}}<tr>` + labelTD + `{{.T "email_label_location"}}</td><td style="padding:5px 0;vertical-align:top;word-break:break-word;">{{.LocationValue}}</td></tr>{{end}}
 {{template "cardClose" .}}
+{{if .HostAnswers}}<p style="margin:0 0 8px;font-size:13px;font-weight:500;color:#18181b;">Answers</p>
+{{template "cardOpen" .}}
+{{range .HostAnswers}}<tr><td style="color:#71717a;padding:5px 0 2px;">{{.Question}}</td></tr>
+<tr><td style="padding:0 0 5px;white-space:pre-line;word-break:break-word;">{{.Value}}</td></tr>
+{{end}}{{template "cardClose" .}}{{end}}
 {{template "ref" .}}
 {{end}}`)
 
