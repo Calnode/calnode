@@ -105,9 +105,10 @@ to n8n / Make / your own service with HMAC-signed webhooks — all configured th
 the API, not buried in a UI.
 
 **Native MCP server.** A Model Context Protocol server is compiled *into* the binary
-(official Go SDK), exposing eight first-class tools — `list_event_types`,
+(official Go SDK), exposing ten first-class tools — `list_event_types`,
 `get_event_type`, `get_available_slots`, `create_booking`, `get_booking`,
-`reschedule_booking`, `cancel_booking`, `list_bookings`. Owners and admins can pass
+`reschedule_booking`, `cancel_booking`, `list_bookings`,
+`get_meeting_notes`, `get_transcript`. Owners and admins can pass
 `skip_availability` to `create_booking` and `reschedule_booking` for a time outside
 normal availability (never past the double-booking check, never in the past). The MCP tools call the same internal services as
 the REST API (no parallel code path), so booking side effects — calendar events,
@@ -202,12 +203,14 @@ domains, Resend email, Google & Microsoft OAuth, Litestream backups, troubleshoo
 - **Zoom** — per-host OAuth; a Zoom-located booking mints a meeting under the assigned host's account
 - **Built-in video meetings (LiveKit)** — in-browser rooms as a booking location (no app or account for guests); host controls (end-for-all, hand-off **and reclaim** host, attendee screen-share toggle), **meeting recording** straight to your own **Litestream backup bucket** (the same one
   you already use for DB backup — no extra storage to provision) with in-app downloads, **recording consent** (notice + consent-or-leave), and an **AI notetaker** (Deepgram transcript → LLM notes). Headless-consumable: MCP `get_meeting_notes`/`get_transcript` + `recording.completed`/`transcript.ready`/`notes.ready` webhooks. BYO LiveKit endpoint (Cloud or self-hosted); configured in Settings → Video — see [docs/VIDEO.md](docs/VIDEO.md)
-- **11 languages** on every booker-facing surface - booking page, manage/reschedule page,
+- **12 languages** on every booker-facing surface - booking page, manage/reschedule page,
   embed widget, all four emails, and the calendar invite: **English · Spanish · French ·
-  Canadian French · German · Greek · Italian · Dutch · Polish · Portuguese · Swedish**. Picked from
+  Canadian French · German · Greek · Italian · Dutch · Polish · Portuguese · Russian ·
+  Swedish**. Picked from
   `Accept-Language` with a footer switcher and an operator-set fallback language; the
   booker's choice is stored on the booking, so reminders arrive in the language they
-  booked in. Adding a language is adding one JSON file - no code change. *(The admin UI and the built-in video room are
+  booked in. Adding a language is adding one JSON file - no code change. *(The admin UI
+  ships English, French and German; the built-in video room is
   English-only. Most non-English translations are machine drafts and none has had a full
   native review; Polish was contributed and grammar-checked by a native speaker -
   corrections by PR are very welcome.)*
