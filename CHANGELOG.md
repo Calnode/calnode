@@ -139,6 +139,12 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   but never past `max_future_days`, and shows nothing when the availability check failed or
   was degraded, rather than implying there is none. It appears on the booking and reschedule
   pages and in the embed widget. Proposed in discussion #254.
+- **Russian for the booker surfaces.** A `ru` catalogue for the booking page, manage page,
+  embed widget, attendee emails and calendar invite: 177 of the 203 booker keys, above the
+  80% floor, with a 24-hour clock. The 26 keys added later for operator-facing emails are
+  not translated, so those fall back to English in a Russian instance. The contributor
+  reports a native review; it is not independently verified, like every non-English
+  locale here.
 
 ### Changed
 
@@ -201,6 +207,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   a "Book another time" link starts over from a fresh page. The widget does the same without
   ever navigating the host page, and the manage page's rescheduled and cancelled screens no
   longer lead back to actions on a booking that has changed.
+- **The timezone picker offers the full IANA list.** Settings → Profile built its list from
+  a short hardcoded set, so a timezone outside it could not be chosen. It now uses
+  `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes
+  UTC and modern aliases; a stored value outside the list is kept and shown.
+- **A CalDAV account reconnected with different username casing no longer forks.** The
+  username is stored as typed, because a case-sensitive server treats a different casing
+  as a different principal. Reconnecting with corrected casing now absorbs the old
+  connection, its conflict/destination flags and its per-calendar choices, instead of
+  leaving a dead account that still received free/busy REPORT requests.
 
 ## [0.14.0] - 2026-11-08
 

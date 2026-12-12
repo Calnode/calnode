@@ -67,17 +67,20 @@ don't catch this class of bug — only the browser assertions do. See
 
 ## Migrations
 
-Add a goose SQL file in `internal/db/migrations/` with the next number
-(`000NN_short_name.sql`, `-- +goose Up` / `-- +goose Down`). They run on startup.
-SQLite can't easily drop columns, so `ADD COLUMN` is reversible-by-convention only —
+Add a goose SQL file in `internal/db/migrations/` with a number above main's highest
+**and** above every number an open pull request already claims — or leave the number to
+the merger (`000NN_short_name.sql`, `-- +goose Up` / `-- +goose Down`). They run on
+startup. A later low number is not skipped: goose refuses to boot. A column can be
+dropped (migration `00079` drops one), but the down path must re-add and backfill it;
 prefer additive, nullable/defaulted columns.
 
 ## Translations
 
-Calnode ships 11 locales (`en es fr fr-CA de el it nl pl pt sv`) on the booker-facing surfaces:
+Calnode ships 12 locales (`en es fr fr-CA de el it nl pl pt sv ru`) on the booker-facing surfaces:
 booking page, manage/reschedule page, embed widget, the four emails, and the calendar
-invite. The admin SPA is translated separately (`en` + `fr` today). The built-in video
-room is still English-only.
+invite. `de-x-neutral` is an opt-in wording variant, never offered in the switcher. The
+admin SPA is translated separately (`en` + `fr` + `de` today; only English is bundled).
+The built-in video room is still English-only.
 
 **Translation PRs are very welcome** - both new languages and corrections to existing
 ones. **Most non-English locales are machine drafts with no native review, and none has

@@ -9,8 +9,9 @@ not have to invent terminology that is already decided.
 - Before translating a term, look it up here. If it is missing, add it with its key.
 - The values below were read from the shipped catalogues, not invented. If a catalogue
   disagrees with this table, the table is wrong and should be fixed in the same PR.
-- **Adding a language means adding a column.** Do not introduce a second word for a concept
-  that already has one.
+- **A reviewed language gets a column.** Russian ships without one, so its wording is
+  whatever the catalogue uses; add a column when a speaker reviews it. Do not introduce a
+  second word for a concept that already has one.
 - Two catalogues exist: the **booker** surfaces (`internal/i18n/locales`) and the **admin**
   SPA (`frontend/src/lib/i18n`). They are separate systems with separate registers, and they
   currently disagree in places. Those rows are marked **divergent** and are decisions, not

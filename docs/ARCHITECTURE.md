@@ -79,9 +79,10 @@ It does not affect the admin event-type list or team member roster ordering.
 
 - `internal/db`: opens SQLite with **`SetMaxOpenConns(1)`** + `SetMaxIdleConns(1)`,
   **WAL** journal mode, `busy_timeout=5000`. One writer connection by design.
-- Migrations: **goose** SQL files in `internal/db/migrations/` (00001→00029). Run
-  automatically on startup. `ALTER TABLE ADD COLUMN` is reversible-by-convention
-  only (SQLite can't easily drop columns).
+- Migrations: **goose** SQL files in `internal/db/migrations/` (currently up to
+  `00080`). Run automatically on startup. `ALTER TABLE DROP COLUMN` works, but the
+  down path must re-add and backfill the column; prefer additive, nullable/defaulted
+  columns.
 
 ### ⚠️ The single-connection gotcha (bit us once)
 
@@ -109,7 +110,10 @@ partial unique index covers) — no TOCTOU between concurrent bookings.
 - **Event types:** `event_types` (+ `routing_mode` — CHECK has **four** values:
   fixed | round_robin | collective | priority; `rr_strategy`; `max_active_bookings`
   (per-invitee cap, enforced); `seat_limit` (group/class — column exists but is
-  **not enforced**); `team_id` — vestigial for routing), `event_type_hosts`
+  **not enforced**); `team_id` — vestigial for routing; `visibility` — public |
+  unlisted | private, with `internal` reserved (see Event-type visibility below);
+  `answers_in_host_email`; `redirect_url` + `redirect_with_booking_id`),
+  `event_type_hosts`
   (the host-roles table), `event_type_questions` (intake form),
   `event_type_reminders` (per-ET `hours_before`, UNIQUE).
 - **Availability:** `availability_rules` (weekly), `availability_overrides` (dated).
@@ -131,6 +135,25 @@ partial unique index covers) — no TOCTOU between concurrent bookings.
 
 All timestamps are **UTC**. Times are rendered in the host's / booker's local tz
 at the edges only.
+
+### Event-type visibility (migration 00079)
+
+`event_types.visibility` replaced the old `is_public` boolean (#272, step 1). It is one
+of `public`, `unlisted`, `private`. `internal` is allowed by the CHECK but rejected by
+the API until optional authentication lands (#269, step 2).
+
+- `public` is listed in directories and bookable by anyone.
+- `unlisted` is not listed, but anyone with the link can book it.
+- `private` is never listed and bookable by nobody.
+- `internal` is treated as private on every public surface until step 2.
+
+`internal/handler/visibility.go` is the single definition: `Listed()` (public only),
+`PublicBookable()` (public + unlisted), `Bookable(authenticated)` (adds internal) and
+`settable()` (excludes internal). `parseVisibility` fails closed: an unknown stored
+value becomes private, never public. SQL that lists event types filters
+`visibility = 'public'`; booking entry points must go through `loadBookableEventType`,
+which applies `Bookable(false)` and returns 404 otherwise. Do not test the raw string
+in a new path.
 
 ---
 
@@ -1080,14 +1103,14 @@ Each account can set `booking_accent` in its profile. The default preserves the 
   breakpoint in the settings shell rather than per-page patching. The **public** booking
   surfaces are unaffected and are verified on mobile; this is admin-only.
 - **LiveKit room is not translated** - the booking surfaces, emails and calendar invites
-  ship in 11 languages (§23), but the in-browser meeting UI is ~45 hardcoded English
+  ship in 12 languages (§23), but the in-browser meeting UI is ~45 hardcoded English
   strings. It has its own vanilla-JS asset pipeline and shares no string plumbing with
   the Go templates, so it needs a small runtime `t()` of its own. Separate work, not hard.
 - **Plural rules are 2-form only** (§23) - every plural-bearing key splits on `n == 1` and
-  nothing else. Polish ships despite that because its keys dodge the missing categories:
-  durations use invariant abbreviations (`godz.`, `min`), and `hostsLabel`'s
-  `other`/`others` pair (`inny`/`innych`) is correct for every count. Russian or Arabic
-  genuinely do need a CLDR plural-category selector first.
+  nothing else. Polish and Russian ship despite that because their keys dodge the
+  missing categories: durations use invariant abbreviations (`godz.`, `min`, `ч`), and
+  `hostsLabel`'s `other`/`others` pair is correct for every count. Arabic still needs a
+  CLDR plural-category selector before it can ship.
 - **OAuth app verification** — the Google and Microsoft apps should go through
   publisher verification before wide public use to avoid "unverified app" warnings.
 
@@ -1097,10 +1120,10 @@ Each account can set `booking_accent` in its profile. The default preserves the 
 
 A Model Context Protocol server is compiled into the binary on the official Go SDK
 (`github.com/modelcontextprotocol/go-sdk`). `Handler.MCPServer()`
-(`internal/handler/mcp.go`) builds one server instance exposing eight typed tools
+(`internal/handler/mcp.go`) builds one server instance exposing ten typed tools
 (schema generated from Go structs): `list_event_types`, `get_event_type`,
 `get_available_slots`, `create_booking`, `get_booking`, `reschedule_booking`,
-`cancel_booking`, `list_bookings`. `list_bookings` filters (`status`, `date_from`,
+`cancel_booking`, `list_bookings`, `get_meeting_notes`, `get_transcript`. `list_bookings` filters (`status`, `date_from`,
 `date_to`, `event_type_id` as a slug, `host_id`, `team_id`) and pages (`limit`,
 `offset`, with `total` in the result) through the same SQL path as the REST list
 (§9) - it used to load everything and filter the slice in Go.
@@ -1130,7 +1153,9 @@ types that have required questions.
   (`ListByHost`, host-scoped `Cancel`), admins/owner get the whole workspace
   (`ListAll`/`CancelByID`). The stdio transport has no bound caller → full access (local
   operator). `list_event_types`/`get_available_slots`/`create_booking` are the public
-  booking surface (unscoped, apart from `skip_availability` below). Tools translate between the slug they expose as
+  booking surface: gated by `is_active` and by event-type visibility (`public` and
+  `unlisted` bookable, `private` never), and unscoped apart from `skip_availability`
+  below. Tools translate between the slug they expose as
   `event_type_id` and the internal booking id. Gap: `create_booking` does not yet honour
   an `idempotency_key` (REST-only).
 - **Availability override (`skip_availability`, #270).** `create_booking` and
@@ -1398,7 +1423,7 @@ LLM summary) — the next build; consent-gated (§8.11/§15 of the PRD).
 
 ## 23. Languages (i18n)
 
-Calnode ships **11 locales**: `en` (source) · `es` · `fr` · `fr-CA` · `de` · `el` · `it` · `nl` · `pl` · `pt` · `sv`.
+Calnode ships **12 locales**: `en` (source) · `es` · `fr` · `fr-CA` · `de` · `el` · `it` · `nl` · `pl` · `pt` · `ru` · `sv`. `de-x-neutral` is an opt-in wording variant, never offered in the switcher. The admin SPA catalogue is a separate system (`en`, `fr`, `de`; only English is bundled, the others load on selection).
 
 `fr-CA` is the first **regional** locale, and it is a separate file rather than a fallback
 because the differences are real: `courriel` not `e-mail`, `reporter`/`report` not
@@ -1558,9 +1583,10 @@ emails end to end.
 
 ### Known limitations
 
-- **Plurals are 2-form only** (`duration_hour_one` / `duration_hours`). Languages with
-  richer CLDR plural categories (Polish, Russian, Arabic) need a real plural-rule selector
-  before they can ship correctly.
+- **Plurals are 2-form only** (`duration_hour_one` / `duration_hours`). Polish and
+  Russian ship because their plural-bearing keys use invariant abbreviations; a language
+  with richer categories and inflected plural nouns (Arabic, for instance) needs a real
+  plural-rule selector first.
 - **`clock_format` is a boolean, not a pattern**, so "14:30 Uhr" or "14時30分" are not
   expressible - only 12h vs 24h.
 - **No RTL layout support** (declared out of scope).
