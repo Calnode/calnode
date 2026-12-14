@@ -334,7 +334,9 @@ func buildICS(id string, start, end time.Time, summary, description, location, o
 	w("VERSION:2.0")
 	w("PRODID:-//Calnode//Booking//EN")
 	w("CALSCALE:GREGORIAN")
-	w("METHOD:REQUEST")
+	// No METHOD property: RFC 4791 §4.1 forbids it in calendar object resources stored
+	// in a calendar collection, and servers like Fastmail reject such a PUT as iTIP.
+	// METHOD belongs only in emailed .ics invites (internal/mailer.BuildICS).
 	w("BEGIN:VEVENT")
 	w("UID:" + id + "@calnode")
 	w("DTSTAMP:" + icsUTC(time.Now()))
@@ -382,6 +384,9 @@ func rewriteEventTimes(ics string, start, end time.Time) string {
 			out = append(out, "DTEND:"+icsUTC(end))
 		case "DURATION":
 			// drop — DTEND is now authoritative
+		case "METHOD":
+			// drop — RFC 4791 §4.1 forbids METHOD in stored calendar object resources;
+			// an object written by an older Calnode may still carry it.
 		case "DTSTAMP", "LAST-MODIFIED":
 			out = append(out, head+":"+icsUTC(time.Now()))
 		case "SEQUENCE":

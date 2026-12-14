@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -422,6 +423,125 @@ func TestRewriteEventTimes(t *testing.T) {
 	}
 	if strings.Contains(out, "TZID=") {
 		t.Errorf("TZID start/end should be normalized to UTC Z:\n%s", out)
+	}
+}
+
+func TestRewriteEventTimes_stripsMethod(t *testing.T) {
+	in := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:x@y\r\n" +
+		"DTSTART:20260625T090000Z\r\nDTEND:20260625T093000Z\r\nSUMMARY:Keep me\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	start := time.Date(2026, 6, 26, 1, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 6, 26, 1, 30, 0, 0, time.UTC)
+	out := rewriteEventTimes(in, start, end)
+	if strings.Contains(strings.ToUpper(out), "METHOD:") {
+		t.Errorf("re-PUT object must not contain METHOD (RFC 4791 §4.1):\n%s", out)
+	}
+	if !strings.Contains(out, "SUMMARY:Keep me") {
+		t.Errorf("dropped preserved content:\n%s", out)
+	}
+}
+
+func TestConnect_prefersWritableCalendarOnFastmailPaths(t *testing.T) {
+	c := newTestClient(t)
+	ctx := context.Background()
+	seedUser(t, c.db, "u1")
+
+	const principal = `<d:multistatus xmlns:d="DAV:"><d:response><d:href>/</d:href><d:propstat><d:status>HTTP/1.1 200 OK</d:status><d:prop><d:current-user-principal><d:href>/principals/user/</d:href></d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>`
+	const home = `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/principals/user/</d:href><d:propstat><d:status>HTTP/1.1 200 OK</d:status><d:prop><c:calendar-home-set><d:href>/dav/calendars/user/</d:href></c:calendar-home-set></d:prop></d:propstat></d:response></d:multistatus>`
+	const collections = `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+	  <d:response><d:href>/dav/calendars/user/</d:href><d:propstat><d:status>HTTP/1.1 200 OK</d:status><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>
+	  <d:response><d:href>/dav/calendars/user/me/holidays/</d:href><d:propstat><d:status>HTTP/1.1 200 OK</d:status><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Holidays in Sweden</d:displayname><c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set><d:current-user-privilege-set><d:privilege><d:read/></d:privilege></d:current-user-privilege-set></d:prop></d:propstat></d:response>
+	  <d:response><d:href>/dav/calendars/user/me/calendar/</d:href><d:propstat><d:status>HTTP/1.1 200 OK</d:status><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Calendar</d:displayname><c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set><d:current-user-privilege-set><d:privilege><d:read/></d:privilege><d:privilege><d:write/></d:privilege></d:current-user-privilege-set></d:prop></d:propstat></d:response>
+	</d:multistatus>`
+
+	var mu sync.Mutex
+	var collectionPropfindBody string
+	collectionPropfindCount := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "PROPFIND" && r.URL.Path == "/":
+			w.WriteHeader(http.StatusMultiStatus)
+			io.WriteString(w, principal)
+		case r.Method == "PROPFIND" && r.URL.Path == "/principals/user/":
+			w.WriteHeader(http.StatusMultiStatus)
+			io.WriteString(w, home)
+		case r.Method == "PROPFIND" && r.URL.Path == "/dav/calendars/user/":
+			b, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			collectionPropfindBody = string(b)
+			collectionPropfindCount++
+			mu.Unlock()
+			w.WriteHeader(http.StatusMultiStatus)
+			io.WriteString(w, collections)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	_, calURL, err := c.Connect(ctx, "u1", srv.URL, "me@fastmail.com", "app-pw")
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	if !strings.HasSuffix(calURL, "/dav/calendars/user/me/calendar/") {
+		t.Errorf("bound calendar = %q, want the writable named Calendar, not the read-only first collection", calURL)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if collectionPropfindCount != 1 {
+		t.Errorf("collection PROPFIND count = %d, want 1 (privileges requested in the existing PROPFIND)", collectionPropfindCount)
+	}
+	if !strings.Contains(collectionPropfindBody, "current-user-privilege-set") {
+		t.Errorf("collection PROPFIND did not request current-user-privilege-set:\n%s", collectionPropfindBody)
+	}
+}
+
+func TestPreferDefault(t *testing.T) {
+	tests := []struct {
+		name string
+		cals []discoveredCalendar
+		want string
+	}{
+		{
+			name: "skips read-only subscribed calendar for writable named Calendar",
+			cals: []discoveredCalendar{
+				{URL: "https://dav.example/dav/calendars/user/me/holidays/", Name: "Holidays in Sweden", ReadOnly: true},
+				{URL: "https://dav.example/dav/calendars/user/me/personal/", Name: "Personal"},
+				{URL: "https://dav.example/dav/calendars/user/me/calendar/", Name: "Calendar"},
+			},
+			want: "https://dav.example/dav/calendars/user/me/calendar/",
+		},
+		{
+			name: "all writable still prefers name Calendar over first",
+			cals: []discoveredCalendar{
+				{URL: "https://dav.example/dav/calendars/user/me/personal/", Name: "Personal"},
+				{URL: "https://dav.example/dav/calendars/user/me/calendar/", Name: "Calendar"},
+			},
+			want: "https://dav.example/dav/calendars/user/me/calendar/",
+		},
+		{
+			name: "first writable wins when none is named Calendar",
+			cals: []discoveredCalendar{
+				{URL: "https://dav.example/dav/calendars/user/me/holidays/", Name: "Holidays", ReadOnly: true},
+				{URL: "https://dav.example/dav/calendars/user/me/personal/", Name: "Personal"},
+				{URL: "https://dav.example/dav/calendars/user/me/work/", Name: "Work"},
+			},
+			want: "https://dav.example/dav/calendars/user/me/personal/",
+		},
+		{
+			name: "nothing writable falls back to first",
+			cals: []discoveredCalendar{
+				{URL: "https://dav.example/dav/calendars/user/me/holidays/", Name: "Holidays", ReadOnly: true},
+				{URL: "https://dav.example/dav/calendars/user/me/calendar/", Name: "Calendar", ReadOnly: true},
+			},
+			want: "https://dav.example/dav/calendars/user/me/holidays/",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := preferDefault(tc.cals); got != tc.want {
+				t.Errorf("preferDefault = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

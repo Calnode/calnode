@@ -136,6 +136,15 @@ type msProp struct {
 	ResourceType         resourceType     `xml:"DAV: resourcetype"`
 	SupportedComps       supportedCompSet `xml:"urn:ietf:params:xml:ns:caldav supported-calendar-component-set"`
 	CalendarData         string           `xml:"urn:ietf:params:xml:ns:caldav calendar-data"`
+
+	CurrentUserPrivilegeSet *currentUserPrivilegeSet `xml:"DAV: current-user-privilege-set"`
+}
+
+// currentUserPrivilegeSet is the DAV:current-user-privilege-set element (RFC 3744 §5.4).
+// Nil means the server did not report privileges.
+type currentUserPrivilegeSet struct {
+	Write *struct{} `xml:"privilege>write"`
+	All   *struct{} `xml:"privilege>all"`
 }
 
 type hrefHolder struct {
