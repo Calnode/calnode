@@ -700,7 +700,8 @@
       var self = this;
       var back = el('button', { class: 'back-btn', html: SVG_BACK + ' ' + t(this.i18n, 'back') });
       back.addEventListener('click', function () { self.state.view = 'pick'; self.render(); });
-      var form = el('form');
+      // Check native constraints on submit, but present errors in the widget locale.
+      var form = el('form', { novalidate: 'novalidate' });
       var hp = el('input', { type: 'text', name: 'hp_extra', tabindex: '-1', autocomplete: 'off' });
       form.appendChild(el('div', { 'aria-hidden': 'true', style: 'position:absolute;left:-5000px;height:0;width:0;overflow:hidden;' }, [hp]));
       // Pre-filled and locked when the host page supplied them. `readonly`, not
@@ -781,18 +782,16 @@
       var errBox = el('p', { class: 'form-error', role: 'alert' });
       var cta = el('button', { class: 'btn-primary', type: 'submit', text: t(this.i18n, 'confirm_booking') });
       form.appendChild(errBox); form.appendChild(cta);
+      form.addEventListener('input', function () { errBox.textContent = ''; });
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         // In flight already (double click, Enter), or already booked: never send twice.
         if (cta.disabled || self.state.view === 'confirm') return;
         errBox.textContent = '';
-        if (!name.value.trim()) {
+        var invalid = !name.value.trim() ? name : form.querySelector(':invalid');
+        if (invalid) {
           errBox.textContent = t(self.i18n, 'required_fields_error');
-          name.focus();
-          return;
-        }
-        if (!self.slug || !slot.start) {
-          errBox.textContent = t(self.i18n, 'booking_failed_error');
+          invalid.focus();
           return;
         }
         var choice = locationChoice();
