@@ -11,8 +11,9 @@ import (
 
 // discoveredCalendar is one VEVENT-capable collection found on the server.
 type discoveredCalendar struct {
-	URL  string // absolute collection URL
-	Name string // displayname, or the last path segment when the server sends none
+	URL      string // absolute collection URL
+	Name     string // displayname, or the last path segment when the server sends none
+	ReadOnly bool   // current-user-privilege-set lacks DAV:write (e.g. a subscribed calendar)
 }
 
 // Preset server base URLs for the well-known CalDAV providers, so the UI can offer a simple
@@ -33,7 +34,7 @@ const (
 <D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-home-set/></D:prop></D:propfind>`
 
 	propCalendarCollections = `<?xml version="1.0" encoding="utf-8"?>
-<D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:resourcetype/><D:displayname/><C:supported-calendar-component-set/></D:prop></D:propfind>`
+<D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:resourcetype/><D:displayname/><C:supported-calendar-component-set/><D:current-user-privilege-set/></D:prop></D:propfind>`
 )
 
 // Connect validates the given CalDAV credentials by discovering the user's calendar
@@ -67,17 +68,30 @@ func (c *Client) Connect(ctx context.Context, userID, serverURL, username, passw
 	return accountEmail, calURL, nil
 }
 
-// preferDefault picks the bound collection out of the discovered set: a calendar
-// literally named/pathed "calendar" wins when present, else the first one. Discovery
-// guarantees at least one entry.
+// preferDefault picks the bound collection out of the discovered set: among the
+// collections the user can write to, one literally named "Calendar" wins; failing
+// that, the first writable collection; only when none is writable does it fall back
+// to the first collection. Discovery guarantees at least one entry.
 func preferDefault(cals []discoveredCalendar) string {
-	first := cals[0].URL
+	if len(cals) == 0 {
+		return ""
+	}
+	firstWritable := ""
 	for _, cal := range cals {
-		if strings.EqualFold(cal.Name, "Calendar") || strings.Contains(strings.ToLower(cal.URL), "/calendar") {
+		if cal.ReadOnly {
+			continue
+		}
+		if firstWritable == "" {
+			firstWritable = cal.URL
+		}
+		if strings.EqualFold(strings.TrimSpace(cal.Name), "Calendar") {
 			return cal.URL
 		}
 	}
-	return first
+	if firstWritable != "" {
+		return firstWritable
+	}
+	return cals[0].URL
 }
 
 // discoverCalendars walks principal → calendar-home → calendar collections and returns
@@ -126,7 +140,7 @@ func (c *Client) discoverCalendars(ctx context.Context, serverURL, username, pas
 				name = "Calendar"
 			}
 		}
-		cals = append(cals, discoveredCalendar{URL: u, Name: name})
+		cals = append(cals, discoveredCalendar{URL: u, Name: name, ReadOnly: readOnly(p)})
 	}
 	if len(cals) == 0 {
 		_ = base
@@ -185,6 +199,15 @@ func (c *Client) findPrincipal(ctx context.Context, serverURL, username, passwor
 		lastErr = fmt.Errorf("caldav: could not reach the CalDAV server")
 	}
 	return "", "", lastErr
+}
+
+// readOnly reports whether the collection's current-user-privilege-set denies writing.
+// A server that does not report privileges is treated as writable.
+func readOnly(p msProp) bool {
+	if p.CurrentUserPrivilegeSet == nil {
+		return false
+	}
+	return p.CurrentUserPrivilegeSet.Write == nil && p.CurrentUserPrivilegeSet.All == nil
 }
 
 // supportsVEvent reports whether a calendar collection accepts VEVENT components. An empty

@@ -567,6 +567,37 @@ func TestUpdateCancel_singleAccountUnchanged(t *testing.T) {
 // pickEventOwner decides which account's credentials an event URL may receive, so the origin and
 // path rules are pinned directly, including the ones an httptest server cannot exercise (a scheme
 // or default-port change needs a second listener on the same address).
+func TestBuildICS_hasNoMethod(t *testing.T) {
+	start := time.Date(2026, 7, 1, 9, 0, 0, 0, time.UTC)
+	end := start.Add(time.Hour)
+	ics := buildICS("evt-1", start, end, "Intro call", "desc", "Room", "Wynne", "w@x.test", 1)
+	if strings.Contains(strings.ToUpper(ics), "METHOD:") {
+		t.Errorf("stored CalDAV object must not contain METHOD (RFC 4791 §4.1):\n%s", ics)
+	}
+	if !strings.Contains(ics, "SUMMARY:Intro call") {
+		t.Errorf("missing event content:\n%s", ics)
+	}
+}
+
+func TestCreateEvent_putBodyHasNoMethod(t *testing.T) {
+	c := newTestClient(t)
+	ctx := context.Background()
+	seedUser(t, c.db, "u1")
+
+	var putBody string
+	srv := fakeServer(t, &putBody, nil, nil)
+	defer srv.Close()
+	if _, _, err := c.Connect(ctx, "u1", srv.URL, "user@icloud.com", "app-pw"); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	if _, _, _, err := c.CreateEvent(ctx, "u1", bookingParams()); err != nil {
+		t.Fatalf("CreateEvent: %v", err)
+	}
+	if strings.Contains(strings.ToUpper(putBody), "METHOD:") {
+		t.Errorf("PUT body must not contain METHOD (RFC 4791 §4.1):\n%s", putBody)
+	}
+}
+
 func TestPickEventOwner(t *testing.T) {
 	acct := func(collections ...string) eventAccount { return eventAccount{collections: collections} }
 	cases := []struct {

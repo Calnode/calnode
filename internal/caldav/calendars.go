@@ -66,10 +66,7 @@ func (c *Client) listLive(ctx context.Context, username, pwEnc, boundCalURL, hom
 				name = "Calendar"
 			}
 		}
-		// CalDAV exposes exactly the collections the user configured, and they configured
-		// them precisely so Calnode could write there - so unlike Google/Microsoft there is
-		// no read-only case to detect here.
-		out = append(out, calendar.CalendarInfo{ID: u, Name: name, Primary: u == boundCalURL, Writable: true})
+		out = append(out, calendar.CalendarInfo{ID: u, Name: name, Primary: u == boundCalURL, Writable: !readOnly(p)})
 	}
 	return out, nil
 }
