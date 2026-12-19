@@ -4,6 +4,7 @@
 	import { currentUser } from '$lib/stores';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Switch } from '$lib/components/ui/switch';
 	import { Label } from '$lib/components/ui/label';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Select from '$lib/components/ui/select';
@@ -23,6 +24,7 @@
 		privacy_url: string;
 		terms_url: string;
 		fallback_locale: string;
+		hide_powered_by: boolean;
 		supported_locales: { code: string; name: string }[];
 	};
 
@@ -42,6 +44,7 @@
 	let privacyUrl = $state('');
 	let termsUrl = $state('');
 	let fallbackLocale = $state('en');
+	let showPoweredBy = $state(true);
 	let supportedLocales = $state<{ code: string; name: string }[]>([]);
 	let fileInput = $state<HTMLInputElement | undefined>();
 	let bannerFileInput = $state<HTMLInputElement | undefined>();
@@ -83,6 +86,7 @@
 		privacyUrl = b.privacy_url ?? '';
 		termsUrl = b.terms_url ?? '';
 		fallbackLocale = b.fallback_locale || 'en';
+		showPoweredBy = !b.hide_powered_by;
 		supportedLocales = b.supported_locales ?? [];
 	}, tr('settings.branding.error.load')));
 
@@ -167,7 +171,8 @@
 				banner_opacity: bannerOpacity,
 				privacy_url: privacyUrl,
 				terms_url: termsUrl,
-				fallback_locale: fallbackLocale
+				fallback_locale: fallbackLocale,
+				hide_powered_by: !showPoweredBy
 			});
 			businessName = b.business_name ?? '';
 			logoHeight = b.logo_height || 28;
@@ -176,6 +181,7 @@
 			privacyUrl = b.privacy_url ?? '';
 			termsUrl = b.terms_url ?? '';
 			fallbackLocale = b.fallback_locale || 'en';
+			showPoweredBy = !b.hide_powered_by;
 			toast.success(tr('settings.branding.toast.saved'));
 		}, tr('settings.branding.error.save'));
 	}
@@ -312,6 +318,16 @@
 				</div>
 			</div>
 		{/if}
+
+		<div class="rounded-lg border bg-card p-6">
+			<div class="flex items-center justify-between gap-4">
+				<div>
+					<Label for="show-powered-by">{$t('settings.branding.poweredBy.label')}</Label>
+					<p class="mt-0.5 text-xs text-muted-foreground">{$t('settings.branding.poweredBy.hint')}</p>
+				</div>
+				<Switch id="show-powered-by" bind:checked={showPoweredBy} />
+			</div>
+		</div>
 
 		<Button onclick={save} disabled={savingFlag.active}>{savingFlag.active ? $t('common.saving') : $t('common.save')}</Button>
 	</div>

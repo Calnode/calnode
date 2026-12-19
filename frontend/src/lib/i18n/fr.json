@@ -1189,6 +1189,10 @@
 				"upload": "Impossible de téléverser {target}",
 				"removeLogo": "Impossible de retirer le logo",
 				"removeBanner": "Impossible de retirer la bannière"
+			},
+			"poweredBy": {
+				"label": "Afficher « Propulsé par Calnode »",
+				"hint": "La mention sur vos pages de réservation et dans le widget intégré."
 			}
 		},
 		"email": {

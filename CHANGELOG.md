@@ -43,6 +43,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Hide the "Powered by Calnode" notice.** A switch under Settings, Branding removes it
+  from the booking, manage and directory pages and from the embed widget. It is shown by
+  default, and emails are unchanged.
+
 - **Release archives carry signed build provenance.** The release job now creates a
   [GitHub artifact attestation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)
   (SLSA build provenance, signed through Sigstore) for the standalone `.tar.gz`

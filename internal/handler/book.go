@@ -118,6 +118,7 @@ type bookPageData struct {
 	BannerOpacity string // CSS opacity value, e.g. "1" or "0.6"
 	PrivacyURL    string // operator Privacy Policy URL; "" hides the footer/banner link
 	TermsURL      string // operator Terms URL; "" hides the footer link
+	HidePoweredBy bool   // operator switched the "Powered by" link off
 	// DemoMode shows the "public demo" banner + a noindex meta tag (see internal/demo).
 	DemoMode bool
 }
@@ -463,6 +464,7 @@ func (h *Handler) PublicEventType(w http.ResponseWriter, r *http.Request) {
 		"redirect_with_booking_id": redirectWithID && redirectURL != "",
 		"hosts":                    outHosts,
 		"business_name":            brand.BusinessName,
+		"hide_powered_by":          brand.HidePoweredBy,
 		"logo_url":                 abs(brand.LogoURL),
 		"banner_url":               abs(brand.BannerURL),
 		"locale":                   loc.Code,
@@ -618,6 +620,7 @@ func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
 		BannerOpacity: opacityCSS(brand.BannerOpacity),
 		PrivacyURL:    brand.PrivacyURL,
 		TermsURL:      brand.TermsURL,
+		HidePoweredBy: brand.HidePoweredBy,
 		DemoMode:      h.demoMode,
 	}
 

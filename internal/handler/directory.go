@@ -50,6 +50,7 @@ type directoryPageData struct {
 	LogoOpacity      string
 	PrivacyURL       string
 	TermsURL         string
+	HidePoweredBy    bool
 	DemoMode         bool
 }
 
@@ -104,6 +105,7 @@ func (h *Handler) renderDirectory(w http.ResponseWriter, r *http.Request, data d
 	data.LogoOpacity = opacityCSS(brand.LogoOpacity)
 	data.PrivacyURL = brand.PrivacyURL
 	data.TermsURL = brand.TermsURL
+	data.HidePoweredBy = brand.HidePoweredBy
 	data.DemoMode = h.demoMode
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", publicCSP(track))
