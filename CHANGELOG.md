@@ -62,12 +62,13 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   catalogue in the operator's fallback language (`server_settings.fallback_locale`). With no
   fallback set, or English, the output is byte-identical to before. Attendee emails still
   follow the attendee's own locale.
-  The new copy exists in English and German only. Where the fallback language is another
-  shipped locale (`fr`, `fr-CA`, `es`, `it`, `nl`, `pl`, `pt`, `sv`, `el`), these emails
-  mix languages: the greeting and field labels are translated, while the subject and lead
-  sentence fall back to English until that locale adds the 22 new keys (`email_host_*`,
-  `email_magic_*`, `email_reset_*`, `email_invite_*`, `email_test_*`, `email_link_paste`,
-  `email_ignore_unrequested`). Before, they were English throughout.
+  The new copy exists in English, German and Polish (Polish reviewed by a native speaker).
+  Where the fallback language is another shipped locale (`fr`, `fr-CA`, `es`, `it`, `nl`,
+  `pt`, `sv`, `el`), these emails mix languages: the greeting and field labels are
+  translated, while the subject and lead sentence fall back to English until that locale
+  adds the 22 new keys (`email_host_*`, `email_magic_*`, `email_reset_*`, `email_invite_*`,
+  `email_test_*`, `email_link_paste`, `email_ignore_unrequested`). Before, they were English
+  throughout.
 - **Change feed for `GET /v1/bookings`: `updated_since` (+ `after_id`).** Returns every booking
   changed at or after an RFC 3339 instant, cancelled ones included, ordered by
   `(updated_at, id)`. Pass the last item's `updated_at` and `id` back as `updated_since` and
