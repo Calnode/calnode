@@ -1916,9 +1916,21 @@ func (h *Handler) ListBookings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// `total` is the size of the set being paged, so it follows the `when` filter.
+	// Counts deliberately ignores it because the tab labels need both sides (#317);
+	// returning the unfiltered Total() here made the Upcoming tab claim 27 rows when
+	// only 2 matched, which enabled Next and sent the page into an empty slice.
+	total := counts.Total()
+	switch f.When {
+	case "upcoming":
+		total = counts.Upcoming
+	case "past":
+		total = counts.Past
+	}
+
 	h.writeJSON(w, http.StatusOK, map[string]any{
 		"items":  items,
-		"total":  counts.Total(),
+		"total":  total,
 		"counts": map[string]int{"upcoming": counts.Upcoming, "past": counts.Past},
 		"limit":  f.Limit,
 		"offset": f.Offset,
