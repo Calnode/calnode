@@ -839,6 +839,8 @@ as the desired state:
 - **Per-event-type customisation:** custom note bodies (`msg_*`) and custom subject
   lines (`subj_*`, migration 00026) for the four attendee emails; a blank subject
   falls back to the built-in default (`BookingData.SubjectOverride` / `subjectOr`).
+  A note still equal to the one every event type starts with (`mailer.DefaultNote*`) is
+  translated at send time (`BookingData.Note`); once edited, it is sent verbatim.
 - **Intake answers in the host's email** (`event_types.answers_in_host_email`, migration
   00076, **default off**, #264): each host's new-booking email (on create, and to the new
   host on reassignment) lists the attendee's answers, unanswered ones left out
@@ -1455,7 +1457,7 @@ catalog. It deliberately stops at the LiveKit room and at content the operator w
 | Conversational booking assistant | yes (replies in the visitor's language) |
 | **Admin SPA** (`frontend/`) | **yes** - `en` + `fr` + `de` (`frontend/src/lib/i18n/`); English is source of truth |
 | **LiveKit room** (`livekit-room.html` + `livekit-room.js`) | **no** - see below |
-| **Admin-authored content** (event names, descriptions, intake questions, custom email copy) | **no** - stored as the operator typed it |
+| **Admin-authored content** (event names, descriptions, intake questions, custom email copy) | **no** - stored as the operator typed it; an untouched default email note is translated, see §12 |
 | IANA timezone identifiers | no - shown as `Europe/Berlin`, not localized |
 
 The admin SPA is a separate catalog from the booker locales. `frontend/src/lib/i18n/`

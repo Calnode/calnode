@@ -478,7 +478,7 @@ var confirmOrgTmpl = template.Must(template.New("confirm-org").Parse(
 {{.BaseURL}}/book/{{.EventTypeSlug}}
 {{end}}{{if .CustomNote}}
 ---
-{{.CustomNote}}
+{{.Note}}
 {{end}}
 — {{.Brand}}
 `))
@@ -518,7 +518,7 @@ var cancelOrgTmpl = template.Must(template.New("cancel-org").Parse(
 {{.BaseURL}}/book/{{.EventTypeSlug}}
 {{if .CustomNote}}
 ---
-{{.CustomNote}}
+{{.Note}}
 {{end}}
 — {{.Brand}}
 `))
@@ -561,7 +561,7 @@ var rescheduleOrgTmpl = template.Must(template.New("reschedule-org").Parse(
 {{.ManageURL}}
 {{end}}{{if .CustomNote}}
 ---
-{{.CustomNote}}
+{{.Note}}
 {{end}}
 — {{.Brand}}
 `))
@@ -604,7 +604,7 @@ var reminderOrgTmpl = template.Must(template.New("reminder-org").Parse(
 {{.ManageURL}}
 {{end}}{{if .CustomNote}}
 ---
-{{.CustomNote}}
+{{.Note}}
 {{end}}
 — {{.Brand}}
 `))
