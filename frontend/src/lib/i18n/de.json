@@ -1716,7 +1716,9 @@
 					"pasteFallback": "oder fügen Sie unten einen Zoom-Link ein, der für jede Buchung verwendet wird."
 				},
 				"livekit": "Für jede Buchung wird automatisch ein sicherer Videoraum erstellt — kein Link nötig. Gäste nehmen im Browser teil. (Den Server richten Sie unter Einstellungen → Video ein.)",
-				"phoneOutbound": "Das Buchungsformular fragt den Teilnehmer nach seiner Telefonnummer (Pflichtfeld). Sie rufen ihn zur gebuchten Zeit an; die Nummer ist der Ort der Buchung und steht als antippbarer Anruflink im Kalendereintrag und in den E-Mails."
+				"phoneOutbound": "Das Buchungsformular fragt den Teilnehmer nach seiner Telefonnummer (Pflichtfeld). Sie rufen ihn zur gebuchten Zeit an; die Nummer ist der Ort der Buchung und steht als antippbarer Anruflink im Kalendereintrag und in den E-Mails.",
+				"roomPlaceholder": "Fügen Sie [random] in den URL-Pfad ein, damit jede Buchung einen eigenen, nicht erratbaren Raum bekommt, zum Beispiel https://meet.jit.si/beratung-[random]. Ohne [random] nutzt jede Buchung denselben Link.",
+				"roomPlaceholderPreview": "Beispiel für eine Buchung: {url}"
 			}
 		},
 		"invite": {

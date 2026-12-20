@@ -621,8 +621,13 @@ type only saves with usable join info: Teams/Meet need an auto-capable connected
 calendar **or** a valid manual link (host-checked); Zoom/Video link need a valid https
 URL (Zoom host-checked); Phone needs a phone number; In-person is free-form. Enforced
 on create (when location is explicit) and on update **only when location actually
-changes**, so editing an unrelated field on a legacy event type never trips it. New
-event types get a **smart default** location from the owner's connected calendar
+changes**, so editing an unrelated field on a legacy event type never trips it.
+A Video link (`link` / `custom_video`) URL may contain the placeholder `[random]` **in its
+path only** (never host, userinfo, query or fragment); every other location type rejects it.
+`booking.Service.Create` replaces it once with 16 random hex characters and stores the
+resulting URL as the booking's `location_value`, so emails, calendar event, ICS, API,
+webhooks and reschedule all read that one concrete link and never see the template.
+New event types get a **smart default** location from the owner's connected calendar
 (Google→Meet, work-Microsoft→Teams, else Zoom) so the common case is bookable with no
 manual link.
 

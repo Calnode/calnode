@@ -21,6 +21,11 @@
 	import { t, tr, localeTag } from '$lib/i18n';
 	import LinkedText from '$lib/i18n/linked-text.svelte';
 
+	// A "Video link" URL may carry this token; the server swaps in a fresh random value
+	// for every booking. The preview only shows the shape of the result.
+	const ROOM_PLACEHOLDER = '[random]';
+	const ROOM_PREVIEW_TOKEN = '9f3a6c01d2b84e57';
+
 	// Ordered by expected usage. 'custom_video' is retired from the picker but the
 	// backend still renders any legacy event types that use it.
 	const LOCATION_TYPES = $derived([
@@ -830,6 +835,14 @@
 					{:else}
 						<Label for="et-loc-val">{LOCATION_NEEDS_VALUE[form.location_type] ?? $t('eventTypeEditor.location.labels.details')}</Label>
 						<Input id="et-loc-val" bind:value={form.location_value} placeholder={LOCATION_PLACEHOLDER[form.location_type] ?? $t('eventTypeEditor.location.placeholder.optional')} />
+						{#if form.location_type === 'link' || form.location_type === 'custom_video'}
+							<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.location.hint.roomPlaceholder')}</p>
+							{#if form.location_value.includes(ROOM_PLACEHOLDER)}
+								<p class="text-xs text-muted-foreground break-all">
+									{$t('eventTypeEditor.location.hint.roomPlaceholderPreview', { url: form.location_value.replaceAll(ROOM_PLACEHOLDER, ROOM_PREVIEW_TOKEN) })}
+								</p>
+							{/if}
+						{/if}
 					{/if}
 				</div>
 			</div>
