@@ -1190,6 +1190,10 @@
 				"upload": "Hochladen fehlgeschlagen: {target}",
 				"removeLogo": "Logo konnte nicht entfernt werden",
 				"removeBanner": "Banner konnte nicht entfernt werden"
+			},
+			"poweredBy": {
+				"label": "„Bereitgestellt von Calnode“ anzeigen",
+				"hint": "Der Hinweis auf Ihren Buchungsseiten und im eingebetteten Widget."
 			}
 		},
 		"email": {

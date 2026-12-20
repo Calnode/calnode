@@ -1190,6 +1190,10 @@
 				"upload": "Could not upload {target}",
 				"removeLogo": "Could not remove logo",
 				"removeBanner": "Could not remove banner"
+			},
+			"poweredBy": {
+				"label": "Show \"Powered by Calnode\"",
+				"hint": "The notice on your booking pages and in the embedded widget."
 			}
 		},
 		"email": {
