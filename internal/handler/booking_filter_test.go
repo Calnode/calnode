@@ -229,6 +229,18 @@ func TestListBookings_whenSplitsOnEndTime(t *testing.T) {
 	if r.Counts.Upcoming != 1 || r.Counts.Past != 1 {
 		t.Errorf("counts = %+v, want 1 upcoming and 1 past regardless of the active tab", r.Counts)
 	}
+	// total is the size of the set being paged, so unlike counts it DOES follow
+	// `when` (#317): returning upcoming+past here told the Upcoming tab it had 2
+	// rows, enabled Next, and the page looped on an empty slice.
+	if r.Total != 1 {
+		t.Errorf("total with when=upcoming = %d; want 1", r.Total)
+	}
+	if p := listBookings(t, h, key, "?when=past"); p.Total != 1 {
+		t.Errorf("total with when=past = %d; want 1", p.Total)
+	}
+	if all := listBookings(t, h, key, ""); all.Total != 2 {
+		t.Errorf("total with no when = %d; want 2", all.Total)
+	}
 }
 
 // Ordering has to move server-side with pagination: sorting a page in the browser

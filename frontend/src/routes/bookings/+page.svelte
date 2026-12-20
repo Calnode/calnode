@@ -117,9 +117,15 @@
 			// empty table under a "Showing 26-25 of 25" label with Next still enabled.
 			// Step back to the last real page instead. offset > 0 bounds the recursion.
 			if (items.length === 0 && offset > 0 && total > 0) {
-				offset = Math.max(0, (Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE);
-				await load();
-				return;
+				const back = Math.max(0, (Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE);
+				// Only step back if that actually moves us. A total that disagrees with
+				// the rows being paged (a count from another tab, #317) computes the same
+				// offset, and recursing there is an infinite load under "Loading…".
+				if (back < offset) {
+					offset = back;
+					await load();
+					return;
+				}
 			}
 		} catch (e: any) {
 			if (seq !== loadSeq) return;
