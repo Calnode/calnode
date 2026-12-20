@@ -42,6 +42,7 @@
 			{ key: 'previous_end_at', label: $t('webhooks.fields.booking.previous_end_at') },
 			{ key: 'rsvp_status', label: $t('webhooks.fields.booking.rsvp_status') },
 			{ key: 'invite_delivery', label: $t('webhooks.fields.booking.invite_delivery') },
+			{ key: 'metadata', label: $t('webhooks.fields.booking.metadata') },
 		] },
 		{ group: $t('webhooks.fieldGroup.payment'), fields: [
 			{ key: 'payment_status', label: $t('webhooks.fields.payment.payment_status') },
@@ -69,7 +70,7 @@
 	// Keys are stable identifiers; only the labels above follow the locale.
 	const allFieldKeys = [
 		'id', 'status', 'start_at', 'end_at', 'created_at', 'location_value',
-		'cancellation_reason', 'previous_start_at', 'previous_end_at', 'rsvp_status', 'invite_delivery',
+		'cancellation_reason', 'previous_start_at', 'previous_end_at', 'rsvp_status', 'invite_delivery', 'metadata',
 		'payment_status', 'amount_paid_cents', 'amount_paid_currency',
 		'event_type_slug', 'event_type_name',
 		'host_id', 'host_name', 'host_email',

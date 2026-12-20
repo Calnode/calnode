@@ -808,7 +808,8 @@
 				"previous_start_at": "Vorheriger Beginn (Verschiebung)",
 				"previous_end_at": "Vorheriges Ende (Verschiebung)",
 				"rsvp_status": "RSVP-Antwort (booking.rsvp)",
-				"invite_delivery": "Einladung versendet über (calendar, calnode, none)"
+				"invite_delivery": "Einladung versendet über (calendar, calnode, none)",
+				"metadata": "Buchungsmetadaten (vom Widget oder der API gesetzt)"
 			},
 			"payment": {
 				"payment_status": "Zahlungsstatus",

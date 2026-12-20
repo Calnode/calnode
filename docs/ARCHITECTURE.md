@@ -118,7 +118,7 @@ partial unique index covers) — no TOCTOU between concurrent bookings.
   `event_type_reminders` (per-ET `hours_before`, UNIQUE).
 - **Availability:** `availability_rules` (weekly), `availability_overrides` (dated).
 - **Bookings:** `bookings` (primary `host_id`, `external_event_id`, status,
-  `availability_override_by` - see §19),
+  `availability_override_by` - see §19, `metadata` - see §13),
   `booking_hosts` (every attending host + `is_primary` + per-host
   `external_event_id`), `booking_attendees` (organizer + invitees),
   `booking_answers`, `booking_manage_tokens` (PK is the hashed token; TTL is
@@ -932,6 +932,19 @@ as the desired state:
   (`buildData`) at enqueue time, so each subscriber gets its own `data`. New webhooks
   default to all fields ticked (self-hoster unticks what they don't want); a
   delivery-log view (status/HTTP/attempts) is in the admin webhooks page.
+- **Booking metadata** (`bookings.metadata`, migration 00082): integration data such as
+  UTM values and ad click ids, sent as `metadata` on `POST /v1/bookings` or through the
+  embed widget's `metadata` attribute, so the embedding site's CRM can record the lead
+  source. A flat JSON object of string values, checked by `booking.EncodeMetadata` (at
+  most 20 keys matching `^[a-z0-9_]{1,40}$`, values up to 500 characters, 4096 bytes
+  serialized; `{}` is none, stored as NULL). An API caller gets a `400` naming the
+  problem. `embed.js` mirrors the limits and drops an invalid attribute with one
+  `console.warn`, so a bad attribute never costs the attendee the booking. The
+  `metadata` webhook field is opt-in, emitted as an object and omitted when there is
+  none. It is host/integration data only: not in the booking response, the booking or
+  manage page, emails, the dataLayer, MCP or the assistant (whose create paths,
+  `createBookingForSlug`, do not take it). Reschedule, reassign and cancel update the row
+  in place, so it is kept.
 
 ---
 

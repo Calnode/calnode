@@ -57,6 +57,7 @@ const (
 	FieldCurrency        = "amount_paid_currency"
 	FieldRSVPStatus      = "rsvp_status"
 	FieldInviteDelivery  = "invite_delivery"
+	FieldMetadata        = "metadata"
 )
 
 // FieldHoursBefore is not selectable: it describes the event (which reminder fired)
@@ -72,14 +73,16 @@ var AllFields = []string{
 	FieldHostID, FieldHostName, FieldHostEmail,
 	FieldAttendeeName, FieldAttendeeEmail, FieldAttendeeTZ, FieldAnswers,
 	FieldPaymentStatus, FieldAmountPaid, FieldCurrency, FieldRSVPStatus,
-	FieldInviteDelivery,
+	FieldInviteDelivery, FieldMetadata,
 }
 
 // defaultFields reproduces the original payload (no PII, no answers) so a webhook with no
 // field config (fields IS NULL) keeps its historical shape. Payment fields are included but
 // omitempty, so free bookings are byte-identical to before; only paid bookings gain them.
 // FieldInviteDelivery is opt-in for the same reason: every booking has a value, so adding
-// it here would change the payload of every unconfigured webhook.
+// it here would change the payload of every unconfigured webhook. FieldMetadata is opt-in
+// too: it is data the embedding site chose to attach, and sending it to every existing
+// webhook would change their payloads.
 var defaultFields = []string{
 	FieldID, FieldEventTypeSlug, FieldHostID, FieldStartAt, FieldEndAt,
 	FieldStatus, FieldLocation, FieldCancelReason, FieldCreatedAt,
@@ -297,10 +300,13 @@ type enrichedBooking struct {
 	// inviteDelivery is who sent the booker's invite (calendar, calnode or none), read
 	// from the booking row so every event carries it without each caller passing it.
 	inviteDelivery string
+	// metadata is the integration data stored with the booking (migration 00082); nil
+	// when it has none.
+	metadata map[string]string
 }
 
 // enrich loads the data not carried in BookingPayload (host name/email, event-type
-// name, attendee identity, intake answers, invite delivery) from the booking row. Best-effort: any
+// name, attendee identity, intake answers, invite delivery, metadata) from the booking row. Best-effort: any
 // query failure simply leaves those fields empty. Queries are drained sequentially,
 // safe on the single-connection pool, and run before Enqueue opens its tx.
 func (s *Service) enrich(ctx context.Context, p BookingPayload) enrichedBooking {
@@ -308,12 +314,16 @@ func (s *Service) enrich(ctx context.Context, p BookingPayload) enrichedBooking 
 	if p.ID == "" {
 		return bd
 	}
+	var metadata sql.NullString
 	_ = s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(et.name,''), COALESCE(u.name,''), COALESCE(u.email,''), b.invite_delivery
+		SELECT COALESCE(et.name,''), COALESCE(u.name,''), COALESCE(u.email,''), b.invite_delivery, b.metadata
 		FROM bookings b
 		JOIN event_types et ON et.id = b.event_type_id
 		JOIN users u ON u.id = b.host_id
-		WHERE b.id = ?`, p.ID).Scan(&bd.eventTypeName, &bd.hostName, &bd.hostEmail, &bd.inviteDelivery)
+		WHERE b.id = ?`, p.ID).Scan(&bd.eventTypeName, &bd.hostName, &bd.hostEmail, &bd.inviteDelivery, &metadata)
+	if metadata.Valid {
+		_ = json.Unmarshal([]byte(metadata.String), &bd.metadata)
+	}
 
 	_ = s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(name,''), COALESCE(email,''), COALESCE(iana_timezone,'')
@@ -376,6 +386,8 @@ func buildData(bd enrichedBooking, fields []string) map[string]any {
 			out[f] = v
 		} else if f == FieldAmountPaid && bd.core.AmountPaidCents > 0 {
 			out[f] = bd.core.AmountPaidCents
+		} else if f == FieldMetadata && len(bd.metadata) > 0 {
+			out[f] = bd.metadata
 		}
 	}
 	if bd.core.HoursBefore > 0 {

@@ -1,11 +1,14 @@
 package handler
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/calnode/calnode/internal/booking"
 )
 
 // The embed widget script and the stylesheet it pulls are linked WITHOUT a version
@@ -120,6 +123,32 @@ func TestEmbedJS_identityPrefill(t *testing.T) {
 	}
 	if strings.Contains(body, `disabled = 'disabled'`) {
 		t.Error("identity fields use disabled, which removes them from the tab order; use readonly")
+	}
+}
+
+// The metadata="" attribute is mirrored, not shared, validation: embed.js carries its own
+// copy of booking.EncodeMetadata's limits so a value the server would refuse is dropped
+// in the browser rather than failing the attendee's booking. Source-level, like the
+// prefill guard above (no harness runs the widget); the numbers come from the Go
+// constants, so changing a limit on one side only fails here.
+func TestEmbedJS_metadataMirrorsServerLimits(t *testing.T) {
+	h := &Handler{}
+	rec := httptest.NewRecorder()
+	h.EmbedJS(rec, httptest.NewRequest(http.MethodGet, "/embed.js", nil))
+	body := rec.Body.String()
+
+	for _, want := range []string{
+		`this.metadata = parseMetadata(this.getAttribute('metadata'))`,
+		`if (self.metadata) payload.metadata = self.metadata;`,
+		`console.warn('<calnode-booking>: ignoring the metadata attribute because '`,
+		`/^[a-z0-9_]{1,40}$/`,
+		fmt.Sprintf(`keys.length > %d`, booking.MaxMetadataKeys),
+		fmt.Sprintf(`.length > %d) return 'the value of`, booking.MaxMetadataValueChars),
+		fmt.Sprintf(`new TextEncoder().encode(json).length > %d`, booking.MaxMetadataBytes),
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("embed.js no longer contains %q - the metadata attribute may have drifted from booking.EncodeMetadata", want)
+		}
 	}
 }
 

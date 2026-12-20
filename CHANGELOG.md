@@ -43,13 +43,24 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Booking metadata from the embed and the API, delivered in webhooks.** A booking can
+  carry integration data such as UTM values, ad click ids or the landing page, so the
+  embedding site's CRM can record where the lead came from. Send `metadata` (a flat JSON
+  object of string values) with `POST /v1/bookings`, or set it on the widget:
+  `<calnode-booking slug="intro" metadata='{"utm_source":"linkedin","utm_campaign":"q1"}'>`.
+  Limits: 20 keys matching `^[a-z0-9_]{1,40}$`, values up to 500 characters, 4096 bytes in
+  all; the API refuses anything else with a `400`, and the widget drops an invalid
+  attribute with a console warning and still books. It is stored on the booking
+  (migration `00082`, nullable), kept through reschedule, reassign and cancel, and sent
+  only to webhooks that select the new `metadata` field, which is not in the default set,
+  so existing webhook payloads are unchanged. The attendee never sees it: not on the
+  booking or manage page, in emails, the dataLayer, MCP or the booking assistant.
 - **Hide the "Powered by Calnode" notice.** A switch under Settings, Branding removes it
   from the booking, manage and directory pages and from the embed widget. It is shown by
   default, and emails are unchanged.
 - **The default email notes are translated.** The four notes every new event type starts with
   (confirmation, cancellation, reschedule, reminder) are now sent in the recipient's language
   (English and German). A note the host has changed goes out exactly as written.
-
 - **Release archives carry signed build provenance.** The release job now creates a
   [GitHub artifact attestation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)
   (SLSA build provenance, signed through Sigstore) for the standalone `.tar.gz`
