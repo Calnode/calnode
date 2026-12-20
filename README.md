@@ -104,6 +104,20 @@ Wire booking lifecycle events (`booking.created` / `.rescheduled` / `.cancelled`
 to n8n / Make / your own service with HMAC-signed webhooks — all configured through
 the API, not buried in a UI.
 
+**Booking metadata.** A booking can carry where the visitor came from (UTM values, ad
+click ids, the landing page) for your CRM: send `metadata`, a flat JSON object of string
+values, with `POST /v1/bookings`, or set it on the embed widget:
+
+```html
+<calnode-booking slug="intro-call" metadata='{"utm_source":"linkedin","utm_campaign":"q1"}'></calnode-booking>
+```
+
+Up to 20 keys matching `^[a-z0-9_]{1,40}$`, values up to 500 characters, 4096 bytes in
+all; the API answers anything else with a `400`, and the widget drops an invalid
+attribute with a console warning and books without it. It is delivered only to webhooks
+that select the `metadata` field (not in the default set) and never shown to the
+attendee. Reschedules and cancellations keep it.
+
 **Native MCP server.** A Model Context Protocol server is compiled *into* the binary
 (official Go SDK), exposing ten first-class tools — `list_event_types`,
 `get_event_type`, `get_available_slots`, `create_booking`, `get_booking`,

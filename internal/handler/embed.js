@@ -21,6 +21,13 @@
  *
  * Read-only is a convenience, not a guarantee: the booking endpoint still accepts
  * whatever a request sends, so this does not prove who booked.
+ *
+ * Optional metadata: a JSON object of string values the host page attaches to the
+ * booking, such as where the visitor came from. It is delivered only to webhooks that
+ * select the "metadata" field, never shown to the attendee. If it is invalid the widget
+ * warns once in the console and books without it.
+ *
+ *   <calnode-booking slug="intro-call" metadata='{"utm_source":"linkedin","utm_campaign":"q1"}'></calnode-booking>
  */
 (function () {
   'use strict';
@@ -61,6 +68,37 @@
     if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return '';
     if (withId && bookingId) u.searchParams.set('booking_id', String(bookingId));
     return u.href;
+  }
+  // metadataProblem: why the metadata="" attribute cannot be sent, or '' if it can.
+  // Mirrors the limits of booking.EncodeMetadata in internal/booking/metadata.go, so a
+  // value the server would refuse is dropped here instead of failing the booking; keep
+  // the two in step. Where they could disagree, this side is the stricter one: length
+  // counts UTF-16 units (Go counts characters), and the size counts U+2028/U+2029 as
+  // the 6-byte escapes Go writes.
+  function metadataProblem(obj) {
+    if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) return 'it is not a JSON object';
+    var keys = Object.keys(obj);
+    if (keys.length > 20) return 'it has more than 20 keys';
+    for (var i = 0; i < keys.length; i++) {
+      if (!/^[a-z0-9_]{1,40}$/.test(keys[i])) return 'key "' + keys[i] + '" is not 1-40 characters of a-z, 0-9 and _';
+      if (typeof obj[keys[i]] !== 'string') return 'the value of "' + keys[i] + '" is not a string';
+      if (obj[keys[i]].length > 500) return 'the value of "' + keys[i] + '" is longer than 500 characters';
+    }
+    var json = JSON.stringify(obj).replace(/[\u2028\u2029]/g, '\\u2028');
+    if (new TextEncoder().encode(json).length > 4096) return 'it is larger than 4096 bytes';
+    return '';
+  }
+  // parseMetadata: the attribute as an object to send, or null for none. A bad value is
+  // dropped with one console.warn: it must never cost the attendee their booking.
+  function parseMetadata(raw) {
+    if (raw === null || raw.trim() === '') return null;
+    var obj, problem;
+    try { obj = JSON.parse(raw); problem = metadataProblem(obj); } catch (e) { problem = 'it is not valid JSON'; }
+    if (problem) {
+      console.warn('<calnode-booking>: ignoring the metadata attribute because ' + problem + '.');
+      return null;
+    }
+    return Object.keys(obj).length ? obj : null;
   }
   // fmt: argument substitution for the translated strings that carry one — %s in order,
   // plus the indexed %[n]s a translation may use to reorder. Mirrors BookingLogic.fmt in
@@ -230,6 +268,7 @@
       // Optional identity prefill (#255). Trimmed; empty means "leave the field editable".
       this.prefillName = (this.getAttribute('name') || '').trim();
       this.prefillEmail = (this.getAttribute('email') || '').trim();
+      this.metadata = parseMetadata(this.getAttribute('metadata'));
       this.root = this.attachShadow({ mode: 'open' });
       var cssLink = el('link', { rel: 'stylesheet', href: BASE + '/booking.css' });
       // .clamp styling arrives with the stylesheet, so re-measure the description
@@ -811,9 +850,11 @@
             answers.push({ question_id: x.q.id, value: x.inp.value });
           }
         });
+        var payload = { event_type_slug: self.slug, start_at: slot.start, name: name.value.trim(), email: email.value.trim().toLowerCase(), phone: choice === 'video' ? '' : phone.value.trim(), location_choice: choice, timezone: TZ, language: self.locale, hp_extra: hp.value, answers: answers };
+        if (self.metadata) payload.metadata = self.metadata;
         fetch(BASE + '/v1/bookings', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event_type_slug: self.slug, start_at: slot.start, name: name.value.trim(), email: email.value.trim().toLowerCase(), phone: choice === 'video' ? '' : phone.value.trim(), location_choice: choice, timezone: TZ, language: self.locale, hp_extra: hp.value, answers: answers }),
+          body: JSON.stringify(payload),
         }).then(function (r) {
           return r.json().then(function (data) { return { ok: r.ok, status: r.status, data: data }; });
         }).then(function (res) {

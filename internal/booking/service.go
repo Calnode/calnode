@@ -160,10 +160,10 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO bookings
 		  (id, event_type_id, host_id, start_at, end_at, status, location_value, location_type,
-		   invite_delivery, availability_override_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, NULLIF(?, ''), ?, ?)`,
+		   invite_delivery, availability_override_by, metadata, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?)`,
 		bookingID, p.EventTypeID, chosenHost, startStr, endStr, p.LocationValue, p.LocationType,
-		inviteDelivery, p.AvailabilityOverrideBy, now, now)
+		inviteDelivery, p.AvailabilityOverrideBy, p.Metadata, now, now)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
 			return nil, ErrDoubleBooked

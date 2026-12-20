@@ -1,6 +1,9 @@
 package webhook
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestBuildData_defaultSetMatchesOriginalShape(t *testing.T) {
 	bd := enrichedBooking{
@@ -85,5 +88,30 @@ func TestBuildData_inviteDeliveryIsOptIn(t *testing.T) {
 	}
 	if got := ValidFields([]string{FieldInviteDelivery}); len(got) != 1 {
 		t.Errorf("invite_delivery is not a selectable field: %v", got)
+	}
+}
+
+// metadata is opt-in: selected, it is the stored object; in the default set it would
+// change every unconfigured webhook's payload, so the default payload is byte-identical
+// whether or not the booking carries metadata. A booking without metadata omits it.
+func TestBuildData_metadataIsOptIn(t *testing.T) {
+	core := BookingPayload{ID: "b1", EventTypeSlug: "call", HostID: "h1", Status: "confirmed"}
+	with := enrichedBooking{core: core, metadata: map[string]string{"utm_source": "linkedin"}}
+	without := enrichedBooking{core: core}
+
+	a, _ := json.Marshal(buildData(with, defaultFields))
+	b, _ := json.Marshal(buildData(without, defaultFields))
+	if string(a) != string(b) {
+		t.Errorf("default payload changed with metadata present:\n%s\n%s", a, b)
+	}
+	got, _ := json.Marshal(buildData(with, []string{FieldMetadata}))
+	if want := `{"metadata":{"utm_source":"linkedin"}}`; string(got) != want {
+		t.Errorf("selected metadata = %s; want %s", got, want)
+	}
+	if _, ok := buildData(without, []string{FieldMetadata})[FieldMetadata]; ok {
+		t.Error("a booking without metadata must omit the field")
+	}
+	if got := ValidFields([]string{FieldMetadata}); len(got) != 1 {
+		t.Errorf("metadata is not a selectable field: %v", got)
 	}
 }

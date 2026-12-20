@@ -129,4 +129,8 @@ type CreateParams struct {
 	// (the default, and what every public path passes) records nothing. It never
 	// relaxes the overlap checks in Create.
 	AvailabilityOverrideBy string
+	// Metadata is the booking's integration data as EncodeMetadata returned it, written
+	// in the same INSERT as the booking (migration 00082). Empty stores NULL. Only the
+	// REST create path sets it; it reaches webhooks that select it and nothing else.
+	Metadata string
 }

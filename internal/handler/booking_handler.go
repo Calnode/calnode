@@ -913,6 +913,10 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 			QuestionID string `json:"question_id"`
 			Value      string `json:"value"`
 		} `json:"answers"`
+		// Metadata is optional integration data (UTM values, ad click ids) for the
+		// site's own systems. Validated by booking.EncodeMetadata; reaches webhooks that
+		// select it and nothing the attendee sees.
+		Metadata json.RawMessage `json:"metadata"`
 	}
 	if err := json.Unmarshal(rawBody, &req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -979,6 +983,11 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 
 	if req.EventTypeSlug == "" || req.StartAt == "" || req.Name == "" || req.Email == "" {
 		h.writeError(w, http.StatusBadRequest, "event_type_slug, start_at, name, and email are required")
+		return
+	}
+	metadata, err := booking.EncodeMetadata(req.Metadata)
+	if err != nil {
+		h.writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	// Normalise before anything reads req.Email — the hourly throttle, the Stripe
@@ -1156,6 +1165,7 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 		MaxActivePerInvitee: et.MaxActiveBookings,
 		MaxBookingsPerHour:  maxBookingsPerEmailPerHour,
 		InviteDelivery:      et.InviteDelivery,
+		Metadata:            metadata,
 	})
 	if err != nil {
 		if errors.Is(err, booking.ErrDoubleBooked) {
