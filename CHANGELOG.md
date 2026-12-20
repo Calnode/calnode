@@ -43,6 +43,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Hide the "Powered by Calnode" notice.** A switch under Settings, Branding removes it
+  from the booking, manage and directory pages and from the embed widget. It is shown by
+  default, and emails are unchanged.
 - **The default email notes are translated.** The four notes every new event type starts with
   (confirmation, cancellation, reschedule, reminder) are now sent in the recipient's language
   (English and German). A note the host has changed goes out exactly as written.

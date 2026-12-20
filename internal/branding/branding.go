@@ -31,6 +31,9 @@ type Settings struct {
 	// FallbackLocale is what a visitor sees when their browser doesn't ask for any
 	// locale Calnode supports — defaults to "en". See i18n.ResolveWithFallback.
 	FallbackLocale string
+	// HidePoweredBy drops the "Powered by Calnode" notice from the public pages and the
+	// embed widget. The zero value shows it.
+	HidePoweredBy bool
 }
 
 // Load reads the brand identity from the singleton settings row.
@@ -41,9 +44,9 @@ func Load(ctx context.Context, db *sql.DB) Settings {
 		       COALESCE(logo_height,28), COALESCE(logo_opacity,100),
 		       COALESCE(banner_url,''), COALESCE(banner_opacity,100),
 		       COALESCE(privacy_url,''), COALESCE(terms_url,''),
-		       COALESCE(fallback_locale,'en')
+		       COALESCE(fallback_locale,'en'), COALESCE(hide_powered_by,0)
 		FROM server_settings WHERE id = 1`).Scan(&s.BusinessName, &s.LogoURL, &s.LogoHeight, &s.LogoOpacity,
-		&s.BannerURL, &s.BannerOpacity, &s.PrivacyURL, &s.TermsURL, &s.FallbackLocale)
+		&s.BannerURL, &s.BannerOpacity, &s.PrivacyURL, &s.TermsURL, &s.FallbackLocale, &s.HidePoweredBy)
 	if s.LogoHeight <= 0 {
 		s.LogoHeight = 28
 	}

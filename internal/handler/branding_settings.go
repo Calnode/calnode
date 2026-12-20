@@ -95,6 +95,7 @@ func (h *Handler) GetBranding(w http.ResponseWriter, r *http.Request) {
 		"privacy_url":       b.PrivacyURL,
 		"terms_url":         b.TermsURL,
 		"fallback_locale":   b.FallbackLocale,
+		"hide_powered_by":   b.HidePoweredBy,
 		"supported_locales": i18n.SupportedLocales(),
 	})
 }
@@ -114,6 +115,8 @@ func (h *Handler) PatchBranding(w http.ResponseWriter, r *http.Request) {
 		PrivacyURL     string `json:"privacy_url"`
 		TermsURL       string `json:"terms_url"`
 		FallbackLocale string `json:"fallback_locale"`
+		// A pointer so that a client which does not know the field leaves it alone.
+		HidePoweredBy *bool `json:"hide_powered_by"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -174,8 +177,9 @@ func (h *Handler) PatchBranding(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := h.db.ExecContext(r.Context(), `
 		UPDATE server_settings SET business_name = ?, logo_height = ?, logo_opacity = ?,
-		       banner_opacity = ?, privacy_url = ?, terms_url = ?, fallback_locale = ?, updated_at = datetime('now')
-		WHERE id = 1`, req.BusinessName, req.LogoHeight, req.LogoOpacity, req.BannerOpacity, privacyURL, termsURL, req.FallbackLocale); err != nil {
+		       banner_opacity = ?, privacy_url = ?, terms_url = ?, fallback_locale = ?,
+		       hide_powered_by = COALESCE(?, hide_powered_by), updated_at = datetime('now')
+		WHERE id = 1`, req.BusinessName, req.LogoHeight, req.LogoOpacity, req.BannerOpacity, privacyURL, termsURL, req.FallbackLocale, req.HidePoweredBy); err != nil {
 		h.logger.ErrorContext(r.Context(), "branding settings: update", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
 		return

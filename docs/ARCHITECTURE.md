@@ -856,6 +856,9 @@ as the desired state:
   (`/team/{slug}`) directories share the `businessHeader` partial, using the configured
   logo height (scaled by `pageLogoHeight`) and opacity, or the business name when no
   logo is set. Directory avatars remain inside the person/team card.
+  `hide_powered_by` (migration 00081, off by default) drops the "Powered by Calnode"
+  link from the `legalFooter` partial and from the embed widget, which learns it from
+  `GET /v1/event-types/{slug}/public`. Emails are unaffected.
   `GET/PATCH /v1/settings/branding` (name + opacity
   settings only); the logo and banner are each an **upload**
   (`POST/DELETE /v1/settings/branding/logo` and `.../banner`, public serve at

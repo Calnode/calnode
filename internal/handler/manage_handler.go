@@ -68,6 +68,7 @@ type managePageData struct {
 	BannerOpacity string // CSS opacity value, e.g. "1" or "0.6"
 	PrivacyURL    string // operator Privacy Policy URL (legalFooter + banner link)
 	TermsURL      string // operator Terms URL (legalFooter)
+	HidePoweredBy bool   // legalFooter
 	CSSVersion    string // cache-busts the /booking.css link (content hash)
 	// BookingLogicJS is the shared booking-calendar logic module, inlined ahead of the page script.
 	BookingLogicJS template.JS
@@ -188,6 +189,7 @@ func (h *Handler) renderManage(w http.ResponseWriter, r *http.Request, data mana
 	data.BannerOpacity = opacityCSS(brand.BannerOpacity)
 	data.PrivacyURL = brand.PrivacyURL
 	data.TermsURL = brand.TermsURL
+	data.HidePoweredBy = brand.HidePoweredBy
 	data.CSSVersion = bookingCSSVersion
 	data.BookingLogicJS = template.JS(bookingLogicJS) // #nosec G203 -- our own bundled JS source constant, not user input
 	data.DemoMode = h.demoMode

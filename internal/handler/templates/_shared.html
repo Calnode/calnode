@@ -129,7 +129,7 @@
   });
   </script>
   {{end}}
-  <a href="https://calnode.com" target="_blank" rel="noopener noreferrer">Calnode</a>
+  {{if not .HidePoweredBy}}<a href="https://calnode.com" target="_blank" rel="noopener noreferrer">Calnode</a>{{end}}
 </footer>{{end}}
 
 {{define "demoNoindex"}}{{if .DemoMode}}<meta name="robots" content="noindex,nofollow">{{end}}{{end}}
