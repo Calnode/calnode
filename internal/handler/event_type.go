@@ -9,14 +9,15 @@ import (
 
 	"github.com/calnode/calnode/internal/booking"
 	"github.com/calnode/calnode/internal/db"
+	"github.com/calnode/calnode/internal/mailer"
 	"github.com/calnode/calnode/internal/uid"
 )
 
 const (
-	defaultMsgConfirmation = "Looking forward to our meeting! Feel free to reply if you have any questions beforehand."
-	defaultMsgCancellation = "Apologies for the cancellation. You're welcome to rebook at any time."
-	defaultMsgReschedule   = "Apologies for the change — looking forward to connecting at the new time!"
-	defaultMsgReminder     = "Please reach out if you need to make any last-minute changes."
+	defaultMsgConfirmation = mailer.DefaultNoteConfirmation
+	defaultMsgCancellation = mailer.DefaultNoteCancellation
+	defaultMsgReschedule   = mailer.DefaultNoteReschedule
+	defaultMsgReminder     = mailer.DefaultNoteReminder
 )
 
 type eventTypeJSON struct {

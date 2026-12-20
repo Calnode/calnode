@@ -43,6 +43,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **The default email notes are translated.** The four notes every new event type starts with
+  (confirmation, cancellation, reschedule, reminder) are now sent in the recipient's language
+  (English and German). A note the host has changed goes out exactly as written.
+
 - **Release archives carry signed build provenance.** The release job now creates a
   [GitHub artifact attestation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)
   (SLSA build provenance, signed through Sigstore) for the standalone `.tar.gz`
