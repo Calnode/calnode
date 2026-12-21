@@ -245,6 +245,8 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   as a different principal. Reconnecting with corrected casing now absorbs the old
   connection, its conflict/destination flags and its per-calendar choices, instead of
   leaving a dead account that still received free/busy REPORT requests.
+- **German strings for the phone options.** The video/phone choice, the "we'll call you"
+  location and its telephone field showed in English on German pages.
 
 ## [0.14.0] - 2026-11-08
 
