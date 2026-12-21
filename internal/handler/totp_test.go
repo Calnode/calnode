@@ -326,10 +326,69 @@ func TestTOTP_guessesAreCappedPerAccount(t *testing.T) {
 		t.Fatalf("locked account: %d; want 429 and no session", got.Code)
 	}
 
-	mustExec(t, db, `UPDATE user_totp SET attempts_since = ?`,
-		time.Now().UTC().Add(-16*time.Minute).Format(time.RFC3339))
+	expireLock(t, db)
 	if got := verify(h, codeAt(t, secret, time.Now()), challenge(t, h, "a@example.com")); got.Code != http.StatusOK {
-		t.Errorf("after the window: %d %s", got.Code, got.Body.String())
+		t.Errorf("after the lock: %d %s", got.Code, got.Body.String())
+	}
+	if n := queryInt(t, db, `SELECT attempts FROM user_totp`); n != 0 {
+		t.Errorf("attempts after success = %d; want 0", n)
+	}
+}
+
+func expireLock(t *testing.T, db *sql.DB) {
+	t.Helper()
+	mustExec(t, db, `UPDATE user_totp SET locked_until = ?`,
+		time.Now().UTC().Add(-time.Second).Format(time.RFC3339))
+}
+
+// Without a growing lock, ten guesses per quarter hour add up to better than even
+// odds within a year.
+func TestTOTP_lockGrowsWithEveryTenWrongCodes(t *testing.T) {
+	h, db := newTestHandlerDB(t)
+	secret, _, _ := enrol(t, h, db, "u1", "a@example.com")
+	wrong := wrongCode(t, secret)
+
+	for round, want := range []time.Duration{
+		15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour, 4 * time.Hour,
+		8 * time.Hour, 16 * time.Hour, 24 * time.Hour, 24 * time.Hour,
+	} {
+		for i := range 10 {
+			if got := verify(h, wrong, challenge(t, h, "a@example.com")); got.Code != http.StatusBadRequest {
+				t.Fatalf("round %d, guess %d: %d; want 400", round+1, i+1, got.Code)
+			}
+		}
+		var until string
+		if err := db.QueryRow(`SELECT locked_until FROM user_totp`).Scan(&until); err != nil {
+			t.Fatal(err)
+		}
+		at, err := time.Parse(time.RFC3339, until)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := time.Until(at); got > want || got < want-time.Minute {
+			t.Fatalf("round %d: locked for %v; want %v", round+1, got, want)
+		}
+		if got := verify(h, wrong, challenge(t, h, "a@example.com")); got.Code != http.StatusTooManyRequests {
+			t.Fatalf("round %d: while locked: %d; want 429", round+1, got.Code)
+		}
+		expireLock(t, db)
+	}
+}
+
+// The lock must not let whoever holds the password shut the owner out.
+func TestTOTP_recoveryCodeWorksWhileLocked(t *testing.T) {
+	h, db := newTestHandlerDB(t)
+	secret, codes, _ := enrol(t, h, db, "u1", "a@example.com")
+	wrong := wrongCode(t, secret)
+	for range 10 {
+		verify(h, wrong, challenge(t, h, "a@example.com"))
+	}
+	got := verify(h, codes[0], challenge(t, h, "a@example.com"))
+	if got.Code != http.StatusOK || cookieNamed(got, sessionName) == nil {
+		t.Fatalf("recovery code while locked: %d %s", got.Code, got.Body.String())
+	}
+	if got := verify(h, codeAt(t, secret, time.Now().Add(30*time.Second)), challenge(t, h, "a@example.com")); got.Code != http.StatusOK {
+		t.Errorf("authenticator code after it: %d; want the lock lifted", got.Code)
 	}
 }
 
@@ -499,5 +558,40 @@ func TestTOTP_otherRevocationsDropChallenges(t *testing.T) {
 		if got := verify(h, "000000", c); got.Code != http.StatusUnauthorized {
 			t.Errorf("%s: pending challenge: %d; want 401", name, got.Code)
 		}
+	}
+}
+
+// A copy of the database alone must not be enough to search for recovery codes.
+func TestTOTP_recoveryCodeHashNeedsTheVaultKey(t *testing.T) {
+	h, db := newTestHandlerDB(t)
+	_, codes, _ := enrol(t, h, db, "u1", "a@example.com")
+	plain := strings.ReplaceAll(codes[0], "-", "")
+	sum := sha256.Sum256([]byte(plain))
+	if n := queryInt(t, db, `SELECT COUNT(*) FROM totp_recovery_codes WHERE code_hash = ?`,
+		hex.EncodeToString(sum[:])); n != 0 {
+		t.Fatal("recovery codes are stored as a bare SHA-256")
+	}
+}
+
+func TestTOTP_pendingEnrolmentDroppedAfterTenWrongCodes(t *testing.T) {
+	h, db := newTestHandlerDB(t)
+	seedPasswordUser(t, db, "u1", "a@example.com", totpPassword, 1)
+	session := signInSession(t, h, "a@example.com")
+	rec := httptest.NewRecorder()
+	h.RequireAuth(h.SetupTOTP)(rec, jsonReq("/v1/users/me/totp/setup", `{"password":"`+totpPassword+`"}`, session))
+	secret := decodeBody(t, rec)["secret"].(string)
+
+	enable := func(code string) int {
+		rec := httptest.NewRecorder()
+		h.RequireAuth(h.EnableTOTP)(rec, jsonReq("/v1/users/me/totp/enable", `{"code":"`+code+`"}`, session))
+		return rec.Code
+	}
+	for i := range 10 {
+		if got := enable(wrongCode(t, secret)); got != http.StatusBadRequest {
+			t.Fatalf("guess %d: %d; want 400", i+1, got)
+		}
+	}
+	if got := enable(codeAt(t, secret, time.Now())); got != http.StatusConflict {
+		t.Errorf("after ten wrong codes: %d; want 409", got)
 	}
 }

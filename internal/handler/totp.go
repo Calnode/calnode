@@ -2,7 +2,9 @@ package handler
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base32"
 	"encoding/base64"
@@ -29,10 +31,13 @@ const (
 	loginChallengeCookie = "calnode_2fa"
 	loginChallengeTTL    = 5 * time.Minute
 
-	// Guesses allowed per account and window. The per-IP limit on the routes does
-	// not bound an attacker with many addresses, and six digits are guessable.
-	totpMaxAttempts   = 10
-	totpAttemptWindow = 15 * time.Minute
+	// Six digits are guessable and the per-IP limit on the routes does not bound
+	// an attacker with many addresses, so each account is capped as well: every
+	// tenth wrong authenticator code in a row locks the account's code check, for
+	// 15 minutes the first time and twice as long each time after, up to a day.
+	totpMaxAttempts = 10
+	totpLockMinutes = 15
+	totpMaxLockMins = 24 * 60
 
 	recoveryCodeCount = 10
 
@@ -173,46 +178,75 @@ func (h *Handler) VerifyLoginTOTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // checkSecondFactor accepts an authenticator code or an unused recovery code and
-// consumes it. Every call spends one of the account's attempts; success resets them.
+// consumes it. Authenticator codes count against the account's cap and success
+// resets it. Recovery codes (50 random bits) cannot be guessed, so they stay
+// usable while the account is locked: someone who has the first factor can lock
+// the code check, but cannot shut the owner out.
 func (h *Handler) checkSecondFactor(ctx context.Context, userID, code string) error {
+	enabled, err := h.totpEnabled(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !enabled {
+		return errTOTPNotEnabled
+	}
+
 	now := time.Now().UTC()
-	cutoff := now.Add(-totpAttemptWindow).Format(time.RFC3339)
+	code = normalizeCode(code)
+	if !isTOTPCode(code) {
+		if err := h.consumeRecoveryCode(ctx, userID, code, now); err != nil {
+			return err
+		}
+		return h.resetAttempts(ctx, userID)
+	}
 
 	// Reserve the attempt before looking at the code, in one statement, so that
 	// parallel requests cannot all read the same remaining budget.
+	stamp := now.Format(time.RFC3339)
 	res, err := h.db.ExecContext(ctx, `
 		UPDATE user_totp SET
-			attempts       = CASE WHEN attempts_since IS NULL OR attempts_since <= ? THEN 1 ELSE attempts + 1 END,
-			attempts_since = CASE WHEN attempts_since IS NULL OR attempts_since <= ? THEN ? ELSE attempts_since END
+			attempts     = attempts + 1,
+			locked_until = CASE WHEN (attempts + 1) % ? = 0
+				THEN strftime('%Y-%m-%dT%H:%M:%SZ', ?,
+					'+' || min(? << min((attempts + 1) / ? - 1, 7), ?) || ' minutes')
+				END
 		WHERE user_id = ? AND confirmed_at IS NOT NULL
-		  AND (attempts_since IS NULL OR attempts_since <= ? OR attempts < ?)`,
-		cutoff, cutoff, now.Format(time.RFC3339), userID, cutoff, totpMaxAttempts)
+		  AND (locked_until IS NULL OR locked_until <= ?)`,
+		totpMaxAttempts, stamp, totpLockMinutes, totpMaxAttempts, totpMaxLockMins, userID, stamp)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		enabled, err := h.totpEnabled(ctx, userID)
-		if err != nil {
-			return err
-		}
-		if !enabled {
-			return errTOTPNotEnabled
-		}
 		return errCodeLocked
 	}
 
-	code = normalizeCode(code)
-	if isTOTPCode(code) {
-		err = h.consumeTOTPCode(ctx, userID, code, now)
-	} else {
-		err = h.consumeRecoveryCode(ctx, userID, code, now)
-	}
-	if err != nil {
+	if err := h.consumeTOTPCode(ctx, userID, code, now); err != nil {
+		if errors.Is(err, errCodeWrong) {
+			h.logLockout(ctx, userID)
+		}
 		return err
 	}
-	_, err = h.db.ExecContext(ctx,
-		`UPDATE user_totp SET attempts = 0, attempts_since = NULL WHERE user_id = ?`, userID)
+	return h.resetAttempts(ctx, userID)
+}
+
+func (h *Handler) resetAttempts(ctx context.Context, userID string) error {
+	_, err := h.db.ExecContext(ctx,
+		`UPDATE user_totp SET attempts = 0, locked_until = NULL WHERE user_id = ?`, userID)
 	return err
+}
+
+// logLockout leaves a trace for the operator when a wrong code locked the
+// account: it means someone got past the first factor.
+func (h *Handler) logLockout(ctx context.Context, userID string) {
+	var attempts int
+	var until sql.NullString
+	if err := h.db.QueryRowContext(ctx,
+		`SELECT attempts, locked_until FROM user_totp WHERE user_id = ?`, userID).
+		Scan(&attempts, &until); err != nil || !until.Valid {
+		return
+	}
+	h.logger.WarnContext(ctx, "two-factor codes locked after repeated wrong codes",
+		"user_id", userID, "attempts", attempts, "locked_until", until.String)
 }
 
 func (h *Handler) consumeTOTPCode(ctx context.Context, userID, code string, now time.Time) error {
@@ -245,7 +279,7 @@ func (h *Handler) consumeRecoveryCode(ctx context.Context, userID, code string, 
 	res, err := h.db.ExecContext(ctx, `
 		UPDATE totp_recovery_codes SET used_at = ?
 		WHERE user_id = ? AND code_hash = ? AND used_at IS NULL`,
-		now.Format(time.RFC3339), userID, hashAPIKey(code))
+		now.Format(time.RFC3339), userID, h.hashRecoveryCode(userID, code))
 	if err != nil {
 		return err
 	}
@@ -266,6 +300,14 @@ func isTOTPCode(code string) bool {
 		return false
 	}
 	return strings.Trim(code, "0123456789") == ""
+}
+
+// hashRecoveryCode keys the hash with the vault key. Fifty bits under a bare
+// SHA-256 could be searched by anyone holding a copy of the database.
+func (h *Handler) hashRecoveryCode(userID, code string) string {
+	mac := hmac.New(sha256.New, h.encKey[:])
+	mac.Write([]byte("totp-recovery:" + userID + ":" + code))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // newRecoveryCodes returns codes of the form XXXXX-XXXXX, 50 random bits each.
@@ -429,7 +471,7 @@ func (h *Handler) SetupTOTP(w http.ResponseWriter, r *http.Request) {
 	// The WHERE keeps a concurrent confirmation from being overwritten.
 	if _, err := h.db.ExecContext(r.Context(), `
 		INSERT INTO user_totp (user_id, secret_enc) VALUES (?, ?)
-		ON CONFLICT(user_id) DO UPDATE SET secret_enc = excluded.secret_enc
+		ON CONFLICT(user_id) DO UPDATE SET secret_enc = excluded.secret_enc, attempts = 0
 		WHERE user_totp.confirmed_at IS NULL`, user.ID, enc); err != nil {
 		fail("store", err)
 		return
@@ -507,6 +549,10 @@ func (h *Handler) EnableTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	step, valid := totp.Verify(plain, normalizeCode(code), time.Now())
 	if !valid {
+		if err := h.countFailedEnrolment(r.Context(), user.ID); err != nil {
+			fail("count attempt", err)
+			return
+		}
 		h.writeError(w, http.StatusBadRequest, errCodeWrong.Error())
 		return
 	}
@@ -524,7 +570,7 @@ func (h *Handler) EnableTOTP(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback() //nolint:errcheck
 	// secret_enc pins the secret the code was checked against.
 	res, err := tx.ExecContext(r.Context(), `
-		UPDATE user_totp SET confirmed_at = ?, last_step = ?, attempts = 0, attempts_since = NULL
+		UPDATE user_totp SET confirmed_at = ?, last_step = ?, attempts = 0, locked_until = NULL
 		WHERE user_id = ? AND confirmed_at IS NULL AND secret_enc = ?`,
 		time.Now().UTC().Format(time.RFC3339), step, user.ID, enc)
 	if err != nil {
@@ -538,7 +584,7 @@ func (h *Handler) EnableTOTP(w http.ResponseWriter, r *http.Request) {
 	for _, c := range codes {
 		if _, err := tx.ExecContext(r.Context(),
 			`INSERT INTO totp_recovery_codes (user_id, code_hash) VALUES (?, ?)`,
-			user.ID, hashAPIKey(normalizeCode(c))); err != nil {
+			user.ID, h.hashRecoveryCode(user.ID, normalizeCode(c))); err != nil {
 			fail("store recovery code", err)
 			return
 		}
@@ -552,6 +598,21 @@ func (h *Handler) EnableTOTP(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Cache-Control", "no-store")
 	h.writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codes})
+}
+
+// countFailedEnrolment discards a pending enrolment after too many wrong codes,
+// so that an abandoned one cannot be confirmed by guessing. Setting up again
+// asks for the password again.
+func (h *Handler) countFailedEnrolment(ctx context.Context, userID string) error {
+	if _, err := h.db.ExecContext(ctx,
+		`UPDATE user_totp SET attempts = attempts + 1 WHERE user_id = ? AND confirmed_at IS NULL`,
+		userID); err != nil {
+		return err
+	}
+	_, err := h.db.ExecContext(ctx,
+		`DELETE FROM user_totp WHERE user_id = ? AND confirmed_at IS NULL AND attempts >= ?`,
+		userID, totpMaxAttempts)
+	return err
 }
 
 // DisableTOTP handles POST /v1/users/me/totp/disable — turns two-factor

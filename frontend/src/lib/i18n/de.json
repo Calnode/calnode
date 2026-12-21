@@ -911,7 +911,7 @@
 			"back": "Zurück zur Anmeldung",
 			"wrongCode": "Dieser Code wurde nicht akzeptiert. Warten Sie auf den nächsten und versuchen Sie es erneut.",
 			"expired": "Die Anmeldung ist abgelaufen. Bitte beginnen Sie erneut.",
-			"tooMany": "Zu viele Versuche. Warten Sie einige Minuten und versuchen Sie es erneut."
+			"tooMany": "Zu viele Versuche. Warten Sie und versuchen Sie es erneut, oder nutzen Sie einen Wiederherstellungscode."
 		},
 		"login": {
 			"headTitle": "Anmelden — Calnode",
@@ -1058,7 +1058,7 @@
 					"password": "Das aktuelle Passwort ist falsch.",
 					"code": "Dieser Code wurde nicht akzeptiert. Warten Sie auf den nächsten und versuchen Sie es erneut.",
 					"signInAgain": "Melden Sie sich ab und wieder an und versuchen Sie es erneut.",
-					"tooMany": "Zu viele Versuche. Warten Sie einige Minuten und versuchen Sie es erneut.",
+					"tooMany": "Zu viele Versuche. Warten Sie und versuchen Sie es erneut.",
 					"generic": "Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
 				}
 			},

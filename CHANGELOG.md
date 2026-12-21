@@ -47,7 +47,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   Settings, Profile, with any authenticator app, plus ten single-use recovery codes. Once on,
   the code is asked for after the password, after an emailed login link and after a password
   reset. Google and Microsoft sign-in rely on the provider's own second factor; API keys and
-  MCP connections are unchanged. If both the authenticator and the recovery codes are lost,
+  MCP connections are unchanged. Every ten wrong codes in a row lock the code check, for
+  15 minutes at first and doubling up to a day; recovery codes keep working meanwhile.
+  If both the authenticator and the recovery codes are lost,
   `calnode reset-totp <email>` turns it off. The secret is encrypted with the vault key.
   Migration `00083` adds three tables and changes no existing one.
 - **Booking metadata from the embed and the API, delivered in webhooks.** A booking can

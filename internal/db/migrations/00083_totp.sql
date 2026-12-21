@@ -9,11 +9,11 @@ CREATE TABLE user_totp (
     secret_enc     TEXT NOT NULL,
     confirmed_at   TEXT,
     last_step      INTEGER NOT NULL DEFAULT 0, -- newest time step accepted; blocks replay
-    attempts       INTEGER NOT NULL DEFAULT 0, -- code guesses in the current window
-    attempts_since TEXT
+    attempts       INTEGER NOT NULL DEFAULT 0, -- authenticator codes tried since the last success
+    locked_until   TEXT                        -- set after every tenth of them
 );
 
--- Single-use codes for a lost authenticator, stored hashed.
+-- Single-use codes for a lost authenticator, stored as an HMAC under the vault key.
 CREATE TABLE totp_recovery_codes (
     user_id   TEXT NOT NULL REFERENCES user_totp(user_id) ON DELETE CASCADE,
     code_hash TEXT NOT NULL,

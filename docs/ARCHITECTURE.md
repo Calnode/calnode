@@ -220,10 +220,12 @@ the platform/recovery secret doesn't expose secrets.
   Google/Microsoft (the provider's second factor applies), first-user and invite claim (the
   account is created in that request) and the demo (no enrolment).
   Codes are RFC 6238 SHA-1, 6 digits, ±1 step, and each time step is accepted once
-  (`last_step`). Guesses are capped per account (10 per 15 minutes, on `user_totp`) on top of
-  the per-IP limit. Enrolling needs the password again (without one, a sign-in from the last
+  (`last_step`). Guesses are capped per account (on `user_totp`) on top of the per-IP limit:
+  every tenth wrong authenticator code in a row locks the code check, 15 minutes at first and
+  doubling up to a day, and logs a warning. A pending enrolment is discarded after ten. Enrolling needs the password again (without one, a sign-in from the last
   15 minutes) and ends the user's other sessions; turning it off needs a code; neither
-  accepts an API key. Recovery codes are SHA-256-hashed, 50 random bits each.
+  accepts an API key. Recovery codes are 50 random bits each, stored as an HMAC
+  under the vault key; they cannot be guessed, so they also work while the code check is locked.
   Recovery without them: `calnode reset-totp <email>`. An admin setting a member's password
   does not remove the member's second factor.
 - **CSRF:** cookie sessions are `SameSite=Lax` (blocks the classic cross-site write),

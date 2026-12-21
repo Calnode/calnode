@@ -911,7 +911,7 @@
 			"back": "Back to sign in",
 			"wrongCode": "That code did not work. Wait for the next one and try again.",
 			"expired": "The sign-in expired. Please start again.",
-			"tooMany": "Too many attempts. Wait a few minutes and try again."
+			"tooMany": "Too many attempts. Wait and try again, or use a recovery code."
 		},
 		"login": {
 			"headTitle": "Sign in — Calnode",
@@ -1058,7 +1058,7 @@
 					"password": "The current password is incorrect.",
 					"code": "That code did not work. Wait for the next one and try again.",
 					"signInAgain": "Sign out, sign in again and retry.",
-					"tooMany": "Too many attempts. Wait a few minutes and try again.",
+					"tooMany": "Too many attempts. Wait and try again.",
 					"generic": "Something went wrong. Please try again."
 				}
 			},

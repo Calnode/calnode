@@ -911,7 +911,7 @@
 			"back": "Retour à la connexion",
 			"wrongCode": "Ce code n’a pas été accepté. Attendez le suivant et réessayez.",
 			"expired": "La connexion a expiré. Veuillez recommencer.",
-			"tooMany": "Trop de tentatives. Patientez quelques minutes et réessayez."
+			"tooMany": "Trop de tentatives. Patientez puis réessayez, ou utilisez un code de récupération."
 		},
 		"login": {
 			"headTitle": "Connexion — Calnode",
@@ -1058,7 +1058,7 @@
 					"password": "Le mot de passe actuel est incorrect.",
 					"code": "Ce code n’a pas été accepté. Attendez le suivant et réessayez.",
 					"signInAgain": "Déconnectez-vous, reconnectez-vous et réessayez.",
-					"tooMany": "Trop de tentatives. Patientez quelques minutes et réessayez.",
+					"tooMany": "Trop de tentatives. Patientez puis réessayez.",
 					"generic": "Une erreur s’est produite. Veuillez réessayer."
 				}
 			},
