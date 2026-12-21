@@ -200,6 +200,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Fixed
 
+- **Time-of-day tabs no longer overlap.** In the three-column layout the slot column is
+  narrow enough that longer labels (German "Nachmittag") ran into each other; the tabs now
+  keep their label width and wrap onto a second row when they don't fit. (#274)
 - **"Allow phone call" asks video or phone, and a phone call needs the number.** On a
   Google Meet or Teams event type with the phone option, the number was an optional field
   and leaving it empty meant "video", so an attendee who wanted a call but skipped the
