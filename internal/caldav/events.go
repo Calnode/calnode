@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/uid"
@@ -441,20 +442,28 @@ func escapeText(s string) string {
 }
 
 // foldLine folds a content line to <=75 octets per RFC 5545, continuation lines beginning with
-// a single space. Folds on byte boundaries (ASCII-safe for our generated content).
+// a single space. A fold never splits a multi-octet UTF-8 character (RFC 5545 section 3.1), so
+// a piece can be a few octets shorter than the limit.
 func foldLine(line string) string {
 	const limit = 73 // leave room; continuation adds a leading space
 	if len(line) <= 75 {
 		return line
 	}
 	var b strings.Builder
-	b.WriteString(line[:limit])
-	rest := line[limit:]
-	for len(rest) > 0 {
-		b.WriteString("\r\n ")
-		n := limit
-		if len(rest) < n {
-			n = len(rest)
+	rest := line
+	for first := true; len(rest) > 0; first = false {
+		if !first {
+			b.WriteString("\r\n ")
+		}
+		n := min(limit, len(rest))
+		// Back the cut up to the start of a character, at most utf8.UTFMax-1 octets. Text that
+		// is not valid UTF-8 can hold a longer run with no start byte; that run is cut at the
+		// limit, as before, rather than scanned past the start of the piece.
+		for back := 0; back < utf8.UTFMax-1 && n < len(rest) && !utf8.RuneStart(rest[n]); back++ {
+			n--
+		}
+		if n < len(rest) && !utf8.RuneStart(rest[n]) {
+			n = min(limit, len(rest))
 		}
 		b.WriteString(rest[:n])
 		rest = rest[n:]

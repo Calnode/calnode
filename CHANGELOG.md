@@ -273,6 +273,11 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   as a different principal. Reconnecting with corrected casing now absorbs the old
   connection, its conflict/destination flags and its per-calendar choices, instead of
   leaving a dead account that still received free/busy REPORT requests.
+- **A long event line no longer splits an accented letter or emoji.** Lines sent to a
+  CalDAV server, and lines in the `.ics` invite attached to booking emails, are folded at
+  75 octets, and a fold could fall inside a multi-octet UTF-8 character, which a strict
+  client shows as replacement characters or refuses. A fold now moves back to the start of
+  the character (RFC 5545 section 3.1). Fixes #336.
 - **German strings for the phone options.** The video/phone choice, the "we'll call you"
   location and its telephone field showed in English on German pages.
 
