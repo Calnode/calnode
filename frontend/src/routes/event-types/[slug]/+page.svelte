@@ -88,6 +88,9 @@
 	const isOnlineMeeting = (t: string) => t === 'google_meet' || t === 'teams';
 	// Any location that produces a join link the booker has to receive somehow.
 	const isOnlineLocation = (t: string) => isOnlineMeeting(t) || t === 'zoom' || t === 'livekit';
+	// Online meetings, including fixed video links, can offer a phone call instead.
+	// Mirrors offersPhoneChoice in the Go handler.
+	const offersPhoneChoice = (t: string) => isOnlineLocation(t) || t === 'link' || t === 'custom_video';
 
 	// Visibility is a closed set (#272). The read-only view labels all four in case a
 	// row arrives with a state this build cannot set (internal, until step 2).
@@ -762,7 +765,7 @@
 			</div>
 		</div>
 
-		{#if isOnlineMeeting(form.location_type)}
+		{#if offersPhoneChoice(form.location_type)}
 			<label class="flex items-center gap-3 text-sm"><input type="checkbox" bind:checked={allowPhoneCall} />{$t('eventTypeEditor.general.allowPhoneCall')}</label>
 		{/if}
 		<!-- Location -->
