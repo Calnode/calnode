@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // BuildICS renders an RFC 5545 iCalendar for the booking using the given METHOD:
@@ -101,27 +102,42 @@ func escapeICSParam(s string) string {
 }
 
 // writeICSLine appends a content line, folding it to ≤75 octets per RFC 5545 §3.1
-// (continuation lines begin with a single space) and terminating with CRLF. Folds
-// on octet boundaries; our values are URLs/ASCII names, so this won't split a
-// multi-byte rune in practice.
+// (continuation lines begin with a single space) and terminating with CRLF. Folds on
+// octet boundaries but never inside a multi-octet UTF-8 character: names, locations and
+// translated strings can hold any text.
 func writeICSLine(b *strings.Builder, line string) {
 	const max = 75
-	if len(line) <= max {
-		b.WriteString(line)
-		b.WriteString("\r\n")
-		return
-	}
-	b.WriteString(line[:max])
-	b.WriteString("\r\n")
-	rest := line[max:]
-	for len(rest) > 0 {
-		n := max - 1 // leading space consumes one octet of the 75-octet budget
-		if len(rest) < n {
-			n = len(rest)
+	rest := line
+	for first := true; ; first = false {
+		n := max
+		if !first {
+			b.WriteString(" ")
+			n = max - 1 // leading space consumes one octet of the 75-octet budget
 		}
-		b.WriteString(" ")
+		n = icsFoldCut(rest, n)
 		b.WriteString(rest[:n])
 		b.WriteString("\r\n")
 		rest = rest[n:]
+		if len(rest) == 0 {
+			return
+		}
 	}
+}
+
+// icsFoldCut returns where to cut s so the piece is at most limit octets: limit, backed up
+// to the start of a UTF-8 character. The scan stops after utf8.UTFMax-1 octets, as far as a
+// valid character can need; text that is not valid UTF-8 can hold a longer run with no
+// start byte, and that run is cut at the limit.
+func icsFoldCut(s string, limit int) int {
+	if len(s) <= limit {
+		return len(s)
+	}
+	n := limit
+	for back := 0; back < utf8.UTFMax-1 && !utf8.RuneStart(s[n]); back++ {
+		n--
+	}
+	if !utf8.RuneStart(s[n]) {
+		return limit
+	}
+	return n
 }

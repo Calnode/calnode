@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestBuildICS_request(t *testing.T) {
@@ -170,4 +171,107 @@ func TestBuildRaw_multipartWithICS(t *testing.T) {
 	if !strings.Contains(raw, "body text") {
 		t.Error("missing text body part")
 	}
+}
+
+// icsLines folds line with writeICSLine and returns the physical lines, CRLF removed.
+func icsLines(t *testing.T, line string) []string {
+	t.Helper()
+	var b strings.Builder
+	writeICSLine(&b, line)
+	out := b.String()
+	if !strings.HasSuffix(out, "\r\n") {
+		t.Fatalf("content line does not end in CRLF: %q", out)
+	}
+	return strings.Split(strings.TrimSuffix(out, "\r\n"), "\r\n")
+}
+
+// A fold never splits a multi-octet UTF-8 character (RFC 5545 §3.1), at the first fold or a
+// continuation fold, and unfolding gives the line back.
+func TestWriteICSLine_neverSplitsAUTF8Character(t *testing.T) {
+	cases := map[string]string{
+		// "é" is 2 octets: octets 75 and 76 of the line, astride the first fold.
+		"two-octet at the first fold": "SUMMARY:" + strings.Repeat("a", 66) + "é" + "tail",
+		// "€" is 3 octets, starting at octet 74.
+		"three-octet at the first fold": "SUMMARY:" + strings.Repeat("a", 65) + "€" + "tail",
+		// A 4-octet emoji astride the first fold, then one astride the next fold.
+		"four-octet at two folds": "DESCRIPTION:" + strings.Repeat("a", 61) + "🎉" + strings.Repeat("c", 69) + "🎉" + "tail",
+		// 76 octets ending in "é": the fold falls between its two octets.
+		"76 octets, last character astride the limit": "SUMMARY:" + strings.Repeat("a", 66) + "é",
+		"all multi-octet": "SUMMARY:" + strings.Repeat("Réunion à Montréal, ", 12),
+	}
+	for name, line := range cases {
+		t.Run(name, func(t *testing.T) {
+			parts := icsLines(t, line)
+			if len(parts) < 2 {
+				t.Fatalf("a %d-octet line was not folded", len(line))
+			}
+			for i, p := range parts {
+				if len(p) > 75 {
+					t.Errorf("line %d is %d octets, over the RFC 5545 limit of 75", i, len(p))
+				}
+				if !utf8.ValidString(p) {
+					t.Errorf("line %d splits a UTF-8 character: %q", i, p)
+				}
+				if i > 0 && !strings.HasPrefix(p, " ") {
+					t.Errorf("continuation line %d does not begin with a space: %q", i, p)
+				}
+			}
+			if un := joinICSLines(parts); un != line {
+				t.Errorf("unfolded line differs:\n got %q\nwant %q", un, line)
+			}
+		})
+	}
+}
+
+// A line of exactly 75 octets is written whole, even when it ends in a multi-octet character.
+func TestWriteICSLine_exactLimitIsNotFolded(t *testing.T) {
+	for _, line := range []string{
+		"SUMMARY:" + strings.Repeat("a", 67),
+		"SUMMARY:" + strings.Repeat("a", 65) + "é",
+		"SUMMARY:" + strings.Repeat("a", 63) + "🎉",
+	} {
+		if len(line) != 75 {
+			t.Fatalf("test line is %d octets, want 75", len(line))
+		}
+		if parts := icsLines(t, line); len(parts) != 1 || parts[0] != line {
+			t.Errorf("75-octet line was changed: %q", parts)
+		}
+	}
+}
+
+// Text that is not valid UTF-8 can hold a run of continuation bytes with no start byte across
+// a fold point, or begin with one. Folding still makes progress, keeps every line within 75
+// octets and unfolds to the same bytes.
+func TestWriteICSLine_invalidUTF8StillFolds(t *testing.T) {
+	cases := map[string]string{
+		"run across a fold":  "DESCRIPTION:" + strings.Repeat("\x80", 200),
+		"run at the start":   strings.Repeat("\x80", 200),
+		"run after a letter": "SUMMARY:" + strings.Repeat("a", 60) + strings.Repeat("\x80", 80) + "tail",
+	}
+	for name, line := range cases {
+		t.Run(name, func(t *testing.T) {
+			parts := icsLines(t, line)
+			for i, p := range parts {
+				if len(p) > 75 {
+					t.Errorf("line %d is %d octets, over the RFC 5545 limit of 75", i, len(p))
+				}
+			}
+			if un := joinICSLines(parts); un != line {
+				t.Errorf("unfolded line differs:\n got %q\nwant %q", un, line)
+			}
+		})
+	}
+}
+
+// joinICSLines joins physical lines back into the content line (RFC 5545 §3.1: drop each
+// continuation line's leading space).
+func joinICSLines(parts []string) string {
+	var b strings.Builder
+	for i, p := range parts {
+		if i > 0 {
+			p = strings.TrimPrefix(p, " ")
+		}
+		b.WriteString(p)
+	}
+	return b.String()
 }
