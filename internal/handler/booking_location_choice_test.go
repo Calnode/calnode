@@ -171,3 +171,76 @@ func TestBookPage_locationChoice(t *testing.T) {
 		t.Error("the number field should start disabled, so video sends no number")
 	}
 }
+
+// TestBookingLocationChoice_onlineLocations: the phone choice is offered on every online
+// location, fixed video links included, and nowhere else.
+func TestBookingLocationChoice_onlineLocations(t *testing.T) {
+	const room = "https://meet.example.com/room"
+	const phone = "+48 600 100 200"
+	for _, tc := range []struct {
+		locType string
+		offered bool
+	}{
+		{"google_meet", true}, {"teams", true}, {"zoom", true}, {"livekit", true},
+		{"link", true}, {"custom_video", true},
+		{"in_person", false}, {"phone", false},
+	} {
+		for _, choice := range []string{"phone", "video"} {
+			t.Run(tc.locType+"/"+choice, func(t *testing.T) {
+				h, db, key, _ := setupWorkspaceWithDB(t)
+				slug, _ := seedEventTypeHTTP(t, h, key)
+				if _, err := db.Exec(`UPDATE event_types SET location_type = ?, location_value = ?, allow_phone_call = 1 WHERE slug = ?`, tc.locType, room, slug); err != nil {
+					t.Fatal(err)
+				}
+
+				req := httptest.NewRequest(http.MethodGet, "/v1/event-types/"+slug+"/public", nil)
+				req.SetPathValue("slug", slug)
+				rec := httptest.NewRecorder()
+				h.PublicEventType(rec, req)
+				var public struct {
+					AllowPhoneCall bool `json:"allow_phone_call"`
+				}
+				if err := json.Unmarshal(rec.Body.Bytes(), &public); err != nil {
+					t.Fatal(err)
+				}
+				if public.AllowPhoneCall != tc.offered {
+					t.Fatalf("public allow_phone_call = %v, want %v", public.AllowPhoneCall, tc.offered)
+				}
+
+				number := ""
+				if choice == "phone" {
+					number = phone
+				}
+				body := fmt.Sprintf(`{"event_type_slug":%q,"start_at":"2026-06-15T09:00:00Z","name":"Test","email":"test@example.com","phone":%q,"location_choice":%q}`, slug, number, choice)
+				rec = httptest.NewRecorder()
+				h.CreateBooking(rec, httptest.NewRequest(http.MethodPost, "/v1/bookings", strings.NewReader(body)))
+				want := http.StatusCreated
+				if choice == "phone" && !tc.offered {
+					want = http.StatusBadRequest
+				}
+				if rec.Code != want {
+					t.Fatalf("status %d, want %d: %s", rec.Code, want, rec.Body)
+				}
+				if want != http.StatusCreated {
+					return
+				}
+				var locType, locValue string
+				if err := db.QueryRow(`SELECT location_type, COALESCE(location_value,'') FROM bookings`).Scan(&locType, &locValue); err != nil {
+					t.Fatal(err)
+				}
+				if choice == "phone" {
+					if locType != "phone" || locValue != "tel:"+phone {
+						t.Fatalf("stored %q %q; want phone tel:%s", locType, locValue, phone)
+					}
+					return
+				}
+				if locType != tc.locType {
+					t.Fatalf("stored type %q, want %q", locType, tc.locType)
+				}
+				if (tc.locType == "link" || tc.locType == "custom_video") && locValue != room {
+					t.Fatalf("stored value %q, want the video link", locValue)
+				}
+			})
+		}
+	}
+}
