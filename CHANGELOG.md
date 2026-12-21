@@ -43,6 +43,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Booking colours can be themed with CSS custom properties.** Every colour on the booking
+  page, the manage page, the directory and the embed widget now reads a `--booking-*`
+  property (`--booking-bg`, `--booking-text`, `--booking-border`, ...) whose fallback is
+  the colour it had before, so nothing looks different until a site sets one. An embedder
+  themes the widget with one rule, `calnode-booking { --booking-bg: ...; }`; a popup takes
+  the colours of its trigger (`[data-calnode-popup]`) or `:root`, the hosted pages read
+  them from `:root`. List and fallbacks in
+  `docs/ARCHITECTURE.md` §15 (#321).
+
 - **Booking metadata from the embed and the API, delivered in webhooks.** A booking can
   carry integration data such as UTM values, ad click ids or the landing page, so the
   embedding site's CRM can record where the lead came from. Send `metadata` (a flat JSON

@@ -12,8 +12,8 @@
 <style>
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  background: #f3f4f6;
-  color: #111827;
+  background: var(--booking-surface-muted, #f3f4f6);
+  color: var(--booking-text, #111827);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -22,8 +22,8 @@ body {
   gap: 1.25rem;
 }
 .dir-card {
-  background: #fff;
-  border: 1px solid #e5e7eb;
+  background: var(--booking-bg, #fff);
+  border: 1px solid var(--booking-border, #e5e7eb);
   border-radius: 0.75rem;
   max-width: 36rem;
   width: 100%;
@@ -32,33 +32,33 @@ body {
 .dir-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.25rem; }
 .dir-avatar {
   width: 3.5rem; height: 3.5rem; border-radius: 9999px; flex-shrink: 0;
-  background: #111827; color: #fff;
+  background: var(--booking-text, #111827); color: var(--booking-bg, #fff);
   display: flex; align-items: center; justify-content: center;
   font-size: 1.25rem; font-weight: 600; overflow: hidden;
 }
 .dir-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .dir-title { font-size: 1.375rem; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
-.dir-sub { color: #6b7280; font-size: 0.9375rem; margin: 0.35rem 0 0; }
+.dir-sub { color: var(--booking-text-muted, #6b7280); font-size: 0.9375rem; margin: 0.35rem 0 0; }
 .dir-members { margin: 1.25rem 0 0; padding: 0; list-style: none; }
-.dir-members li { padding: 0.4rem 0; border-top: 1px solid #f3f4f6; font-size: 0.9375rem; }
+.dir-members li { padding: 0.4rem 0; border-top: 1px solid var(--booking-border, #f3f4f6); font-size: 0.9375rem; }
 .dir-members li:first-child { border-top: 0; }
-.dir-members a { color: #111827; font-weight: 550; text-decoration: none; }
+.dir-members a { color: var(--booking-text, #111827); font-weight: 550; text-decoration: none; }
 .dir-members a:hover { text-decoration: underline; }
 .dir-list { margin: 1.25rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; }
 .dir-item {
   display: flex; align-items: center; gap: 1rem;
-  border: 1px solid #e5e7eb; border-radius: 0.625rem; padding: 0.9rem 1rem;
+  border: 1px solid var(--booking-border, #e5e7eb); border-radius: 0.625rem; padding: 0.9rem 1rem;
 }
 .dir-item-main { min-width: 0; flex: 1; }
 .dir-item-name { font-weight: 600; margin: 0; }
 .dir-item-name a { color: inherit; text-decoration: none; }
 .dir-item-name a:hover { text-decoration: underline; }
-.dir-item-meta { color: #6b7280; font-size: 0.8125rem; margin: 0.2rem 0 0; }
+.dir-item-meta { color: var(--booking-text-muted, #6b7280); font-size: 0.8125rem; margin: 0.2rem 0 0; }
 .dir-book {
-  flex-shrink: 0; background: #111827; color: #fff; font-weight: 600; font-size: 0.875rem;
+  flex-shrink: 0; background: var(--booking-text, #111827); color: var(--booking-bg, #fff); font-weight: 600; font-size: 0.875rem;
   padding: 0.55rem 1.1rem; border-radius: 0.5rem; text-decoration: none; white-space: nowrap;
 }
-.dir-empty { color: #6b7280; margin: 1.25rem 0 0; }
+.dir-empty { color: var(--booking-text-muted, #6b7280); margin: 1.25rem 0 0; }
 </style>
 </head>
 <body>

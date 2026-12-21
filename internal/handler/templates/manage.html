@@ -34,8 +34,8 @@
    /booking.css above — the same sheet book.html and the embed widget use. */
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  background: #f3f4f6;
-  color: #111827;
+  background: var(--booking-surface-muted, #f3f4f6);
+  color: var(--booking-text, #111827);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -47,38 +47,39 @@ body {
 /* .powered-by footer styles live in booking.css (shared with the booking page). */
 
 /* Page-specific id hooks + tweaks layered on the shared sheet. */
-#month-label { flex: 1; font-size: .9375rem; font-weight: 600; color: #111827; }
+#month-label { flex: 1; font-size: .9375rem; font-weight: 600; color: var(--booking-text, #111827); }
 #tz-sizer { position: absolute; visibility: hidden; white-space: nowrap; font-size: .6875rem; font-family: inherit; }
 .tz-wrapper select { max-width: 190px; }
 
 /* ── Manage-specific views ──────────────────────── */
-.section-title { font-size: .9375rem; font-weight: 600; color: #111827; margin-bottom: 1rem; }
-.scheduled-label { font-size: .6875rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: #9ca3af; margin-bottom: .25rem; }
-.scheduled-time { font-size: .9375rem; font-weight: 600; color: #111827; margin-bottom: 1.5rem; }
+.section-title { font-size: .9375rem; font-weight: 600; color: var(--booking-text, #111827); margin-bottom: 1rem; }
+.scheduled-label { font-size: .6875rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--booking-text-subtle, #9ca3af); margin-bottom: .25rem; }
+.scheduled-time { font-size: .9375rem; font-weight: 600; color: var(--booking-text, #111827); margin-bottom: 1.5rem; }
 /* Main view: center + cap the action buttons in the (wide) right column. */
 #main-view .btn-primary, #main-view .btn-secondary { margin-left: auto; margin-right: auto; }
 .btn-primary { display: block; max-width: 340px; margin-top: 0; }
 .btn-secondary {
   display: block; width: 100%; max-width: 340px; padding: .675rem 1rem; margin-top: .5rem;
-  background: #fff; color: #b91c1c; border: 1.5px solid #e5e7eb; border-radius: 8px;
+  background: var(--booking-bg, #fff); color: var(--booking-danger, #b91c1c); border: 1.5px solid var(--booking-border, #e5e7eb); border-radius: 8px;
   font-size: .9375rem; font-weight: 600; cursor: pointer; transition: border-color .12s, background .12s;
 }
-.btn-secondary:hover { border-color: #fca5a5; background: #fef2f2; }
+.btn-secondary:hover { border-color: var(--booking-danger, #fca5a5); background: var(--booking-danger-bg, #fef2f2); }
 
 .confirm-times { display: flex; flex-direction: column; gap: .5rem; margin: 0 0 1.25rem; }
 .confirm-times .row { display: flex; gap: .75rem; align-items: baseline; }
-.confirm-times .row-label { font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: #9ca3af; width: 2.75rem; flex-shrink: 0; }
-.confirm-times .row-val { font-size: .875rem; font-weight: 600; color: #111827; }
-.confirm-times .row-val.new { color: #16a34a; }
+.confirm-times .row-label { font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--booking-text-subtle, #9ca3af); width: 2.75rem; flex-shrink: 0; }
+.confirm-times .row-val { font-size: .875rem; font-weight: 600; color: var(--booking-text, #111827); }
+.confirm-times .row-val.new { color: var(--booking-success, #16a34a); }
 
 /* State / success pages */
 .state-page { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem 1rem; min-height: 240px; }
 .state-icon { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: .875rem; }
-.state-icon.check { background: #dcfce7; }
-.state-icon.warn  { background: #fef3c7; }
-.state-icon.info  { background: #f3f4f6; }
+/* The icons stroke in currentColor, so each state's colour is set (and themable) here. */
+.state-icon.check { background: var(--booking-success-bg, #dcfce7); color: var(--booking-success, #16a34a); }
+.state-icon.warn  { background: var(--booking-warning-bg, #fef3c7); color: var(--booking-warning, #d97706); }
+.state-icon.info  { background: var(--booking-surface-muted, #f3f4f6); color: var(--booking-text-muted, #6b7280); }
 .state-page h2 { font-size: 1rem; font-weight: 700; margin-bottom: .375rem; }
-.state-page p  { font-size: .8125rem; color: #6b7280; line-height: 1.6; max-width: 320px; }
+.state-page p  { font-size: .8125rem; color: var(--booking-text-muted, #6b7280); line-height: 1.6; max-width: 320px; }
 
 /* Mobile back-to-calendar button inside the reschedule picker; hidden on desktop. */
 .cal-back { display: none; }
@@ -87,11 +88,11 @@ body {
 @media (max-width: 700px) {
   body { padding: 0 0 1.5rem; gap: 1rem; }
   .card { flex-direction: column; border-radius: 0; box-shadow: none; min-height: calc(100vh - 3rem); width: 100%; }
-  .info { width: 100%; border-right: none; border-bottom: 1px solid #e5e7eb; padding: 1.25rem 1rem; }
+  .info { width: 100%; border-right: none; border-bottom: 1px solid var(--booking-border, #e5e7eb); padding: 1.25rem 1rem; }
   .info .host-faces { margin-bottom: .25rem; }
   /* Full-width info panel: lay duration + location on one line (matches the embed widget). */
   .meta { flex-direction: row; flex-wrap: wrap; gap: .35rem .9rem; margin-top: .75rem; }
-  .cal-col { border-right: none; border-bottom: 1px solid #e5e7eb; padding: 1.25rem 1rem; }
+  .cal-col { border-right: none; border-bottom: 1px solid var(--booking-border, #e5e7eb); padding: 1.25rem 1rem; }
   .cal-grid { grid-template-columns: repeat(7, 1fr); width: 100%; }
   .ch, .cd { width: 100%; }
   .right-col { padding: 1.25rem 1rem; }
@@ -117,7 +118,7 @@ body {
   <section class="right-col">
     <div class="state-page">
       <div class="state-icon warn" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
       </div>
       <h2>{{call .T "link_expired_title"}}</h2>
       <p>{{call .T "link_expired_text"}}</p>
@@ -153,7 +154,7 @@ body {
   <section class="right-col">
     <div class="state-page">
       <div class="state-icon info" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </div>
       <h2>{{call .T "booking_already_cancelled_title"}}</h2>
       <p>{{call .T "booking_already_cancelled_text"}}</p>
@@ -226,7 +227,7 @@ body {
     <!-- Success: rescheduled -->
     <div id="success-reschedule-view" class="hidden">
       <div class="state-page">
-        <div class="state-icon check" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <div class="state-icon check" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
         <h2>{{call .T "booking_rescheduled_title"}}</h2>
         <p>{{call .T "booking_rescheduled_prefix"}}<strong id="success-new-time"></strong>. {{call .T "confirmation_email_sent"}}</p>
       </div>
@@ -235,7 +236,7 @@ body {
     <!-- Success: cancelled -->
     <div id="success-cancel-view" class="hidden">
       <div class="state-page">
-        <div class="state-icon check" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <div class="state-icon check" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
         <h2>{{call .T "booking_cancelled_title"}}</h2>
         <p>{{call .T "booking_cancelled_text"}} {{call .T "confirmation_email_sent"}}</p>
       </div>

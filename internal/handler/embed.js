@@ -134,7 +134,7 @@
   var SVG_PREV = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
   var SVG_NEXT = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
   var SVG_BACK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
-  var SVG_CHECK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+  var SVG_CHECK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
   var SVG_X = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
   var SVG_SPARK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.8L18.7 9.7l-4.8 1.9L12 16.4l-1.9-4.8L5.3 9.7l4.8-1.9L12 3z"/></svg>';
   var SVG_CHEV2 = '<svg class="asst-link-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>';
@@ -204,7 +204,7 @@
   // letterbox banner → stacked), step-flow visibility, powered footer. The visual
   // primitives all come from the shared booking.css <link>.
   var STYLE = '' +
-    ':host{all:initial;display:block;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#111827;line-height:1.5;}' +
+    ':host{all:initial;display:block;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--booking-text,#111827);line-height:1.5;}' +
     '.wrap{container-type:inline-size;}' +
     '.card{box-shadow:0 1px 3px rgba(0,0,0,.06);}' +
     // Constrained widths: info becomes a compact horizontal header bar (avatar left,
@@ -213,7 +213,7 @@
       '.card{flex-wrap:wrap;}' +
       // min-width:0 lets the info pane shrink to the card width so its text wraps
       // instead of overflowing to the right.
-      '.info{width:100%;flex-basis:100%;min-width:0;border-right:none;border-bottom:1px solid #e5e7eb;}' +
+      '.info{width:100%;flex-basis:100%;min-width:0;border-right:none;border-bottom:1px solid var(--booking-border,#e5e7eb);}' +
       '.info-head{display:flex;align-items:center;gap:14px;}' +
       '.info .host-faces{margin-bottom:0;flex-shrink:0;}' +
       '.info .avatar-img,.info .avatar-initials{width:46px;height:46px;margin-bottom:0;font-size:1.05rem;}' +
@@ -224,14 +224,14 @@
       // 2-line clamp is applied by JS (the shared .clamp class) only when overflowing.
       '.info .meta{flex-direction:row;flex-wrap:wrap;gap:5px 14px;margin-top:12px;}' +
       '.info .description{margin-top:6px;overflow-wrap:break-word;}' +
-      '.cal-col{border-right:1px solid #e5e7eb;}' +
+      '.cal-col{border-right:1px solid var(--booking-border,#e5e7eb);}' +
     '}' +
     // Narrow / mobile: stack the panes; JS shows one at a time (step-flow). The info
     // header stays the horizontal bar (flex-basis reset so it sizes to content).
     '@container (max-width:559px){' +
       '.card{flex-direction:column;flex-wrap:nowrap;}' +
       '.info{flex-basis:auto;}' +
-      '.cal-col{border-right:none;border-bottom:1px solid #e5e7eb;}' +
+      '.cal-col{border-right:none;border-bottom:1px solid var(--booking-border,#e5e7eb);}' +
       '.cal-grid{grid-template-columns:repeat(7,1fr);width:100%;}' +
       '.ch,.cd{width:100%;}' +
     '}' +
@@ -246,10 +246,10 @@
     '.right-col .next-available{display:block;}' +
     '.cal-col .next-available{display:none;}' +
     '.card.step-cal .cal-col .next-available{display:block;}' +
-    '.powered{text-align:center;font-size:.6875rem;color:#9ca3af;padding:10px;}' +
-    '.powered a{color:#6b7280;text-decoration:none;font-weight:600;}' +
+    '.powered{text-align:center;font-size:.6875rem;color:var(--booking-text-subtle,#9ca3af);padding:10px;}' +
+    '.powered a{color:var(--booking-text-muted,#6b7280);text-decoration:none;font-weight:600;}' +
     '.powered a:hover{text-decoration:underline;}' +
-    '.loading{padding:48px 24px;color:#6b7280;font-size:.875rem;text-align:center;}' +
+    '.loading{padding:48px 24px;color:var(--booking-text-muted,#6b7280);font-size:.875rem;text-align:center;}' +
     '.infotext{display:block;}' +
     '@media (max-width:560px){:host([data-modal]) .card{min-height:100dvh;border-radius:0;}}';
 
@@ -957,14 +957,38 @@
   customElements.define('calnode-booking', CalnodeBooking);
 
   // ── popup mode (isolated in its own Shadow DOM so host CSS can't break it) ──
+  // That isolation also means no page rule reaches the popup's widget or this chrome:
+  // both sit inside the popup's shadow root. openPopup therefore copies the --booking-*
+  // colours from the trigger (see POPUP_THEME_PROPS); values on :root inherit anyway.
+  // The fallbacks below are the popup's own pre-existing colours.
   var POPUP_STYLE = '' +
     ':host{all:initial;}' +
     '*{box-sizing:border-box;}' +
-    '.ovl{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:5vh 16px;}' +
+    '.ovl{position:fixed;inset:0;background:var(--booking-overlay,rgba(15,23,42,.55));display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:5vh 16px;}' +
     '.wrap{position:relative;width:100%;max-width:860px;}' +
-    '.x{position:absolute;top:14px;right:14px;z-index:2;width:32px;height:32px;border-radius:50%;border:none;background:#fff;box-shadow:0 1px 5px rgba(15,23,42,.2);cursor:pointer;color:#334155;display:flex;align-items:center;justify-content:center;}' +
-    '.x:hover{background:#f1f5f9;}' +
+    '.x{position:absolute;top:14px;right:14px;z-index:2;width:32px;height:32px;border-radius:50%;border:none;background:var(--booking-bg,#fff);box-shadow:0 1px 5px rgba(15,23,42,.2);cursor:pointer;color:var(--booking-text,#334155);display:flex;align-items:center;justify-content:center;}' +
+    '.x:hover{background:var(--booking-surface-muted,#f1f5f9);}' +
     '@media (max-width:560px){.ovl{padding:0;}.wrap{max-width:none;min-height:100%;}}';
+
+  // The colour properties a popup takes over from its trigger (docs/ARCHITECTURE.md §15).
+  // The accent pair is left out: the widget sets it per account from /public.
+  // TestPopupThemePropsMatchTheList keeps this in step with the Go list.
+  var POPUP_THEME_PROPS = ['bg', 'surface', 'surface-muted', 'text', 'text-muted', 'text-subtle',
+    'border', 'overlay', 'danger', 'danger-bg', 'success', 'success-bg', 'warning', 'warning-bg',
+    'info', 'info-bg'];
+
+  // copyTheme sets on the popup host every --booking-* colour the trigger resolves, so a
+  // site styles a popup with the same kind of rule as an inline widget, e.g.
+  // `[data-calnode-popup] { --booking-bg: … }`. Empty values are skipped, which leaves
+  // the popup on what it inherits from :root, or on its fallbacks.
+  function copyTheme(from, to) {
+    if (!from || !from.isConnected) return;
+    var cs = getComputedStyle(from);
+    POPUP_THEME_PROPS.forEach(function (n) {
+      var v = cs.getPropertyValue('--booking-' + n).trim();
+      if (v) to.style.setProperty('--booking-' + n, v);
+    });
+  }
 
   // lang: optional explicit language override, same semantics as the inline
   // <calnode-booking lang=""> attribute — for popup mode there's no persistent element
@@ -972,9 +996,12 @@
   // wirePopups) and forwarded here. window.Calnode.openPopup(slug, lang) also accepts
   // it directly for callers driving the popup from their own JS rather than a
   // data-calnode-popup button.
-  function openPopup(slug, lang) {
+  // trigger: optional element whose --booking-* colours the popup takes over (the button
+  // for data-calnode-popup; callers of window.Calnode.openPopup may pass their own).
+  function openPopup(slug, lang, trigger) {
     var hostEl = el('div', {});
     hostEl.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;');
+    copyTheme(trigger, hostEl);
     var sr = hostEl.attachShadow({ mode: 'open' });
     sr.appendChild(el('style', { text: POPUP_STYLE }));
     var widget = document.createElement('calnode-booking');
@@ -1006,7 +1033,7 @@
   function wirePopups(scope) {
     (scope || document).querySelectorAll('[data-calnode-popup]:not([data-calnode-wired])').forEach(function (b) {
       b.setAttribute('data-calnode-wired', '1');
-      b.addEventListener('click', function (e) { e.preventDefault(); openPopup(b.getAttribute('data-calnode-popup'), b.getAttribute('lang')); });
+      b.addEventListener('click', function (e) { e.preventDefault(); openPopup(b.getAttribute('data-calnode-popup'), b.getAttribute('lang'), b); });
     });
   }
   if (document.readyState !== 'loading') wirePopups();

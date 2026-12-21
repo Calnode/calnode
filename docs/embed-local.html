@@ -18,6 +18,18 @@
 <h1>With booking metadata (delivered to webhooks that select "metadata")</h1>
 <calnode-booking slug="20-min-call" metadata='{"utm_source":"linkedin","utm_campaign":"q1"}'></calnode-booking>
 
+<h1>Themed with --booking-* custom properties (one host rule, see ARCHITECTURE §15)</h1>
+<style>
+  calnode-booking.themed {
+    --booking-bg: #0b1220; --booking-surface: #1f2937; --booking-surface-muted: #1f2937;
+    --booking-text: #f9fafb; --booking-text-muted: #9ca3af; --booking-text-subtle: #6b7280;
+    --booking-border: #374151;
+  }
+</style>
+<div style="background: #030712; padding: 1rem;">
+<calnode-booking class="themed" slug="20-min-call"></calnode-booking>
+</div>
+
 <h1>Popup mode (auto-detect)</h1>
 <button data-calnode-popup="20-min-call">Book a call</button>
 
