@@ -1018,6 +1018,74 @@ as the desired state:
 
 Each account can set `booking_accent` in its profile. The default preserves the dark booking controls. Booking pages, management pages, and the embed widget use the event owner's color, with a contrasting text color chosen by luminance. The profile API accepts only six-digit hex colors.
 
+**Booking colours are custom properties.** Every colour on the booking page, the manage
+page, the directory and the embed widget reads a `--booking-*` property, written as
+`var(--booking-<name>, <value>)`. The fallback is the colour the rule had before the
+properties existed, and Calnode sets none of them except the accent pair, so an
+installation that sets nothing looks exactly as before. Where one property stands for
+several of the old shades, each rule keeps its own shade as the fallback (the table
+lists them); a site that sets the property gets one colour for all of them.
+
+| Property | Paints | Fallbacks |
+|---|---|---|
+| `--booking-accent` | selected day and time, primary button, "Book another time" (set from `booking_accent`) | `#111827` (`#1f2937` primary-button hover, which the accent rule overrides) |
+| `--booking-accent-text` | text on the accent (set from the accent's luminance) | `#fff` |
+| `--booking-bg` | card, panels, inputs, buttons; text on dark fills | `#fff` (`white` on the period switch; `Field`, the browser's own field colour, on text inputs and textareas, which set no background before) |
+| `--booking-surface` | hover fill, booked ("taken") slot | `#f9fafb` |
+| `--booking-surface-muted` | available day, assistant bubble, period switch, page background | `#f3f4f6` (popup close hover `#f1f5f9`) |
+| `--booking-text` | headings, times, inputs, focus borders; fill of the dark assistant and cookie buttons | `#111827` (`#374151` day numbers and labels, `#1f2937` hover of the dark assistant and cookie buttons, `#334155` popup close) |
+| `--booking-text-muted` | secondary text, labels, back link | `#6b7280` (`#4b5563` meta and cookie text) |
+| `--booking-text-subtle` | hints, weekday headers, time zone, icons, disabled days | `#9ca3af` (`#d1d5db` disabled days, booked-slot strike) |
+| `--booking-border` | dividers, input and button borders, hovered day, initials avatar | `#e5e7eb` (`#f3f4f6` faint dividers, `#d1d5db` cookie buttons) |
+| `--booking-overlay` | popup backdrop | `rgba(15,23,42,.55)` |
+| `--booking-danger` / `--booking-danger-bg` | form errors, required star, the manage page's cancel button | `#dc2626`, `#b91c1c` / `#fef2f2` |
+| `--booking-success` / `--booking-success-bg` | confirmation check, new time on reschedule, assistant success (and its border) | `#16a34a`, `#065f46`, `#a7f3d0` border / `#dcfce7`, `#ecfdf5` |
+| `--booking-warning` / `--booking-warning-bg` | demo banner (and its border), manage page warning icon | `#78350f`, `#d97706`, `#fde68a` border / `#fffbeb`, `#fef3c7` |
+| `--booking-info` / `--booking-info-bg` | the "Book by chat" link, its border and focus ring | `#0284c7`, `#0369a1`, `#0ea5e9`, `#bae6fd`/`#7dd3fc` border, `rgba(14,165,233,.35)` focus ring / `#f0f9ff`, `#e0f2fe` |
+
+The borders of the tinted elements (assistant success message, chat link, demo banner)
+read the state colour, not its tint, so a theme that sets both keeps a visible edge; by
+default they keep their pale shades. Box shadows stay fixed (translucent black reads on
+any background). Icons stroke in
+`currentColor`, so the confirmation check and the manage page's state icons follow
+`--booking-success`, `--booking-warning` and `--booking-text-muted`.
+
+An embedder themes the inline widget with one rule; custom properties inherit into the
+shadow root although `:host` resets everything else with `all: initial`:
+
+```css
+calnode-booking {
+  --booking-bg: #0b1220; --booking-surface: #1f2937; --booking-surface-muted: #1f2937;
+  --booking-text: #f9fafb; --booking-text-muted: #9ca3af; --booking-text-subtle: #6b7280;
+  --booking-border: #374151; --booking-overlay: rgba(0, 0, 0, .7);
+  --booking-danger: #f87171;  --booking-danger-bg: #450a0a;
+  --booking-success: #4ade80; --booking-success-bg: #052e16;
+  --booking-warning: #fbbf24; --booking-warning-bg: #451a03;
+  --booking-info: #38bdf8;    --booking-info-bg: #082f49;
+}
+```
+
+A dark card needs a light accent: the default accent `#111827` would leave the selected
+day, the selected time and the primary button almost invisible on it, and no dark card
+colour fixes that. The accent is not a page rule but the account's **Booking accent color**
+(Settings -> Profile, `booking_accent`, e.g. `#60a5fa`); `embed.js` sets it inline on the
+host element and Calnode picks the text colour on it by luminance.
+
+The popup (`data-calnode-popup`) renders its widget inside its own shadow root, which no
+page rule reaches, so `openPopup` copies every `--booking-*` colour the trigger resolves
+(`getComputedStyle`, empty values skipped) onto the popup host (`POPUP_THEME_PROPS` in
+`embed.js`, kept equal to this list by `TestPopupThemePropsMatchTheList`). One rule
+therefore covers both modes, `calnode-booking, [data-calnode-popup] { --booking-…; }`;
+values on `:root` reach popups too, by inheritance. The values are copied when the popup
+opens; a theme switch while it is open shows from the next opening. `window.Calnode.openPopup(slug, lang,
+trigger)` takes the element to copy from as an optional third argument. The booking, manage
+and directory pages read the properties from `:root` (operator Head HTML). The accent pair is the exception: the widget sets it inline on its host element
+from `/public`, and the pages set it on `<body>`, so it stays per account.
+`TestBookingColoursUseCustomProperties` fails on a colour written outside a
+`var(--booking-*)` in `booking.css`, the widget's style layer and icons, and the page
+templates; `frontend/src/booking-theme.test.ts` checks the computed colours in a real
+browser, with and without a host rule.
+
 - Svelte 5, SvelteKit 2 (adapter-static SPA), Vite 8 (Rolldown), Tailwind v4
   (`@tailwindcss/vite`), shadcn-svelte (nova style) + bits-ui, tailwind-variants 3,
   **tailwind-merge v3** (must match Tailwind v4 — v2 mis-merges v4 classes; memory
