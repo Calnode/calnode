@@ -184,6 +184,49 @@ func validPhone(v string) bool {
 	return digits >= 6
 }
 
+// roomPlaceholderSample stands in for the generated token while a URL template is
+// being validated, so the placeholder never has to pass as part of a real URL.
+const roomPlaceholderSample = "0000000000000000"
+
+// checkRoomPlaceholder validates the use of booking.RoomPlaceholder in a location value
+// and returns the value to run the normal URL checks on. Without the placeholder the
+// value comes back unchanged. With it: only the generic video-link types accept it
+// (Zoom, Meet, Teams and LiveKit mint their own rooms), and only in the URL path, never
+// the scheme, host, userinfo, query or fragment, so a template cannot redirect a booking
+// to a different host.
+func checkRoomPlaceholder(locType, link string) (string, error) {
+	if !booking.HasRoomPlaceholder(link) {
+		return link, nil
+	}
+	if !booking.RoomPlaceholderLocation(locType) {
+		return "", fmt.Errorf("%s can only be used in a Video link URL", booking.RoomPlaceholder)
+	}
+	if !placeholderOnlyInPath(link) {
+		return "", fmt.Errorf("%s can only be used in the path of the URL, not in the host, query or fragment", booking.RoomPlaceholder)
+	}
+	return strings.ReplaceAll(link, booking.RoomPlaceholder, roomPlaceholderSample), nil
+}
+
+// placeholderOnlyInPath reports whether every booking.RoomPlaceholder in raw sits in the
+// path component of a scheme://authority/path URL.
+func placeholderOnlyInPath(raw string) bool {
+	i := strings.Index(raw, "://")
+	if i < 0 {
+		return false
+	}
+	rest := raw[i+len("://"):]
+	// Everything before the first "/", "?" or "#" is the authority (userinfo + host + port).
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 || strings.Contains(rest[:end], booking.RoomPlaceholder) {
+		return false
+	}
+	// A "?" or "#" ends the path; the placeholder must not appear after it.
+	if q := strings.IndexAny(rest[end:], "?#"); q >= 0 && strings.Contains(rest[end+q:], booking.RoomPlaceholder) {
+		return false
+	}
+	return true
+}
+
 // validateLocation enforces that an event type's location carries usable join info:
 // Teams/Meet need an auto-capable connected calendar or a valid manual link;
 // Zoom/Video link need a valid https URL; Phone needs a phone number. In-person and
@@ -192,6 +235,13 @@ func (h *Handler) validateLocation(ctx context.Context, ownerID, locType string,
 	link := ""
 	if locValue != nil {
 		link = strings.TrimSpace(*locValue)
+	}
+	// A "[random]" placeholder is only meaningful (and only allowed) in a Video link
+	// URL, and only in its path. From here on `link` is the URL with the placeholder
+	// swapped for a sample token, so the ordinary https/host checks see a real URL.
+	link, err := checkRoomPlaceholder(locType, link)
+	if err != nil {
+		return err
 	}
 	switch locType {
 	case "teams", "google_meet":
