@@ -215,6 +215,8 @@ the platform/recovery secret doesn't expose secrets.
   `calnode_session` cookie is present, so public booking, API-key, and manage-token
   requests are untouched. API-key auth isn't CSRF-able (custom header).
 - **Roles:** Member / Admin / Owner. `is_owner` is additive over `is_admin`.
+  Both `/v1/setup` and the browser claim make the first account the owner; `db.Migrate`
+  gives an instance without one its earliest active admin.
   Owner-gated actions: grant/revoke admin, transfer ownership. Admins can cancel
   any booking, see all bookings, manage teams/members, and edit, duplicate or delete
   any event type (§14). Safe-removal + archive guards prevent orphaning.

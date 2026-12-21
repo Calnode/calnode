@@ -200,6 +200,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Fixed
 
+- The first account created in the browser is now the workspace owner. Before, it was only an
+  admin, so the instance had no owner and roles could not be changed. Affected instances are
+  repaired at the next start: the earliest active admin becomes the owner.
 - **"Allow phone call" asks video or phone, and a phone call needs the number.** On a
   Google Meet or Teams event type with the phone option, the number was an optional field
   and leaving it empty meant "video", so an attendee who wanted a call but skipped the
