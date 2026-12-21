@@ -21,18 +21,19 @@ var bookingColourProps = []string{
 }
 
 var (
-	cssCommentRE  = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	jsLineComment = regexp.MustCompile(`(?m)^\s*//.*$`)
-	bookingVarRE  = regexp.MustCompile(`var\(\s*--booking-([a-z-]+)\s*(,)?`)
-	declRE        = regexp.MustCompile(`([a-zA-Z-]+)\s*:\s*([^;{}]*)`)
-	hexColourRE   = regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)
-	colourFuncRE  = regexp.MustCompile(`(?i)\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(`)
-	namedColourRE = regexp.MustCompile(`(?i)(^|[^\w-])(white|black|red|green|blue|gr[ae]y|silver|maroon|navy|teal|olive|purple|fuchsia|lime|aqua|yellow|orange|pink|brown|gold|ivory|beige|tan|crimson|indigo|violet|coral|salmon|khaki|lavender|plum|orchid|azure|snow|linen|wheat|tomato|turquoise|chocolate|firebrick|darkred|darkgreen|darkblue|lightgr[ae]y|darkgr[ae]y|whitesmoke|gainsboro|slategr[ae]y)([^\w-]|$)`)
-	styleBlockRE  = regexp.MustCompile(`(?s)<style[^>]*>(.*?)</style>`)
-	styleAttrRE   = regexp.MustCompile(`\sstyle="([^"]*)"`)
-	svgPaintRE    = regexp.MustCompile(`\s(stroke|fill)="([^"]*)"`)
-	jsStyleRE     = regexp.MustCompile(`(?s)var (STYLE|POPUP_STYLE) = (.*?)';\n`)
-	jsSVGRE       = regexp.MustCompile(`var SVG_\w+ = '([^']*)'`)
+	cssCommentRE   = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	jsLineComment  = regexp.MustCompile(`(?m)^\s*//.*$`)
+	bookingVarRE   = regexp.MustCompile(`var\(\s*--booking-([a-z-]+)\s*(,)?`)
+	declRE         = regexp.MustCompile(`([a-zA-Z-]+)\s*:\s*([^;{}]*)`)
+	hexColourRE    = regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)
+	colourFuncRE   = regexp.MustCompile(`(?i)\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(`)
+	namedColourRE  = regexp.MustCompile(`(?i)(^|[^\w-])(white|black|red|green|blue|gr[ae]y|silver|maroon|navy|teal|olive|purple|fuchsia|lime|aqua|yellow|orange|pink|brown|gold|ivory|beige|tan|crimson|indigo|violet|coral|salmon|khaki|lavender|plum|orchid|azure|snow|linen|wheat|tomato|turquoise|chocolate|firebrick|darkred|darkgreen|darkblue|lightgr[ae]y|darkgr[ae]y|whitesmoke|gainsboro|slategr[ae]y)([^\w-]|$)`)
+	systemColourRE = regexp.MustCompile(`(?i)(^|[^\w-])(canvas|canvastext|field|fieldtext|buttonface|buttontext|buttonborder|highlight|highlighttext|linktext|visitedtext|activetext|graytext|mark|marktext|selecteditem|selecteditemtext|accentcolor|accentcolortext)([^\w-]|$)`)
+	styleBlockRE   = regexp.MustCompile(`(?s)<style[^>]*>(.*?)</style>`)
+	styleAttrRE    = regexp.MustCompile(`\sstyle="([^"]*)"`)
+	svgPaintRE     = regexp.MustCompile(`\s(stroke|fill)="([^"]*)"`)
+	jsStyleRE      = regexp.MustCompile(`(?s)var (STYLE|POPUP_STYLE) = (.*?)';\n`)
+	jsSVGRE        = regexp.MustCompile(`var SVG_\w+ = '([^']*)'`)
 )
 
 // unwrapBookingVars removes every var(--booking-<name>, <fallback>) (fallback included,
@@ -84,7 +85,7 @@ func hardcodedColours(css string) []string {
 		if prop == "box-shadow" {
 			continue
 		}
-		if hexColourRE.MatchString(val) || colourFuncRE.MatchString(val) || namedColourRE.MatchString(val) {
+		if hexColourRE.MatchString(val) || colourFuncRE.MatchString(val) || namedColourRE.MatchString(val) || systemColourRE.MatchString(val) {
 			problems = append(problems, strings.TrimSpace(m[0]))
 		}
 	}
@@ -176,6 +177,7 @@ func TestColourGuardCatchesHardcodedColours(t *testing.T) {
 		`.a { color: var(--booking-text); }`,
 		`.a { color: var(--booking-txt, #111827); }`,
 		`.a { outline: 2px solid hsl(0 0% 0%); }`,
+		`.a { background-color: Field; }`,
 	}
 	for _, css := range bad {
 		if len(hardcodedColours(css)) == 0 {
@@ -186,6 +188,7 @@ func TestColourGuardCatchesHardcodedColours(t *testing.T) {
 		`.a { color: var(--booking-text, #111827); }`,
 		`.a { outline: 2px solid var(--booking-info, rgba(14,165,233,.35)); }`,
 		`.a { box-shadow: 0 1px 3px rgba(0,0,0,.06); }`,
+		`.a { background-color: var(--booking-bg, Field); }`,
 		`#month-label { white-space: nowrap; color: currentColor; background: transparent; }`,
 		`/* #e5e7eb in a comment */ .a { border-color: inherit; }`,
 	}

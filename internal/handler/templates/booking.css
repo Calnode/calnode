@@ -280,9 +280,15 @@ button, input, select, textarea { font-family: inherit; }
   outline: none;
   transition: border-color .12s, box-shadow .12s;
 }
+/* Text fields take their background from the browser unless a theme sets one: they set
+   their own text colour, so a dark theme would otherwise put light text on the browser's
+   white. `Field` is the system colour the browser itself uses for them, so the default
+   is unchanged. Checkboxes and radios keep the browser's own look. */
+.field input:not([type="checkbox"]):not([type="radio"]) { background-color: var(--booking-bg, Field); }
 .field input:focus { border-color: var(--booking-text, #111827); box-shadow: 0 0 0 3px rgba(17,24,39,.06); }
 .field textarea {
   width: 100%;
+  background-color: var(--booking-bg, Field); /* see .field input */
   box-sizing: border-box;
   padding: .55rem .75rem;
   border: 1.5px solid var(--booking-border, #e5e7eb);
@@ -440,7 +446,7 @@ button, input, select, textarea { font-family: inherit; }
 .asst-msg.ok { align-self: flex-start; background: var(--booking-success-bg, #ecfdf5); color: var(--booking-success, #065f46); border: 1px solid var(--booking-success, #a7f3d0); }
 .asst-typing { align-self: flex-start; color: var(--booking-text-subtle, #9ca3af); font-size: .8125rem; padding: .25rem; }
 .asst-row { display: flex; gap: .5rem; padding: .75rem; border-top: 1px solid var(--booking-border, #f3f4f6); flex-shrink: 0; }
-.asst-input { flex: 1; min-width: 0; border: 1px solid var(--booking-border, #e5e7eb); border-radius: 10px; padding: .5rem .75rem; font: inherit; font-size: .875rem; color: var(--booking-text, #111827); outline: none; }
+.asst-input { flex: 1; min-width: 0; border: 1px solid var(--booking-border, #e5e7eb); border-radius: 10px; padding: .5rem .75rem; font: inherit; font-size: .875rem; color: var(--booking-text, #111827); background-color: var(--booking-bg, Field); outline: none; }
 .asst-input:focus { border-color: var(--booking-text, #111827); }
 .asst-send { border: none; background: var(--booking-text, #111827); color: var(--booking-bg, #fff); border-radius: 10px; padding: .5rem 1rem; font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; }
 .asst-send:disabled { opacity: .5; cursor: default; }

@@ -8,15 +8,22 @@ import bookingCss from '../../internal/handler/templates/booking.css?raw';
 // reach into the shadow root. The Go guard (TestBookingColoursUseCustomProperties)
 // proves no colour bypasses a property; this proves the properties actually apply.
 
-type Widget = HTMLElement & { confirmView(slot: { start: string }): HTMLElement };
+type Widget = HTMLElement & {
+	confirmView(slot: { start: string }): HTMLElement;
+	formView(slot: { start: string }): HTMLElement;
+};
 
-const noon = new Date();
-noon.setHours(12, 0, 0, 0);
+// One fixed "today" for every test (only Date is faked, timers stay real), so a run
+// across midnight cannot put the free slot on a different day than the calendar.
+const today = new Date(2030, 0, 15, 9, 0, 0);
+const noon = new Date(2030, 0, 15, 12, 0, 0);
 
 let fetchMock: ReturnType<typeof vi.spyOn>;
 const cleanup: Element[] = [];
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(today);
 	Function(embed)();
 	// The widget's three requests, answered with one free slot today so a day renders as
 	// available. Nothing reaches a server.
@@ -32,6 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	fetchMock.mockRestore();
 	cleanup.splice(0).forEach((e) => e.remove());
 });
@@ -61,6 +69,15 @@ async function mountWidget() {
 	const probe = document.createElement('div');
 	probe.innerHTML = '<button class="slot-btn taken">10:00</button><p class="form-error">x</p>';
 	root.querySelector('.wrap')!.append(probe);
+	// The real booking form (name/email inputs), plus the assistant input, a checkbox in a
+	// field, and unstyled controls of each kind: those show the browser's own default,
+	// which is what the styled ones rendered on main, where they set no background.
+	root.querySelector('.wrap')!.append(widget.formView({ start: noon.toISOString() }));
+	const controls = document.createElement('div');
+	controls.innerHTML =
+		'<input class="asst-input"><div class="field"><textarea></textarea><input type="checkbox"></div>' +
+		'<div class="ua"><input type="text"><textarea></textarea><input type="checkbox"></div>';
+	root.querySelector('.wrap')!.append(controls);
 	return { widget, root };
 }
 
@@ -85,7 +102,9 @@ function colours(widget: Widget, root: ShadowRoot) {
 		checkBg: cs('.confirm-icon').backgroundColor,
 		checkStroke: cs('.confirm-icon polyline').stroke,
 		takenSlot: cs('.slot-btn.taken').backgroundColor, // --booking-surface
-		formError: cs('.form-error').color // --booking-danger
+		formError: cs('.form-error').color, // --booking-danger
+		nameInput: cs('form .field input[autocomplete=name]').backgroundColor,
+		asstInput: cs('.asst-input').backgroundColor
 	};
 }
 
@@ -102,12 +121,25 @@ const DEFAULTS = {
 	checkBg: 'rgb(220, 252, 231)',
 	checkStroke: 'rgb(22, 163, 74)',
 	takenSlot: 'rgb(249, 250, 251)',
-	formError: 'rgb(220, 38, 38)'
+	formError: 'rgb(220, 38, 38)',
+	nameInput: 'rgb(255, 255, 255)', // the browser's Field colour, see the next test
+	asstInput: 'rgb(255, 255, 255)'
 };
 
 it('renders today’s colours when no --booking-* property is set', async () => {
 	const { widget, root } = await mountWidget();
 	expect(colours(widget, root)).toEqual(DEFAULTS);
+});
+
+it('leaves text fields on the browser’s own background when --booking-bg is unset', async () => {
+	const { root } = await mountWidget();
+	const bg = (sel: string) => getComputedStyle(root.querySelector(sel)!).backgroundColor;
+	const uaInput = bg('.ua input[type=text]');
+	expect(bg('form .field input[autocomplete=name]')).toBe(uaInput);
+	expect(bg('form .field input[autocomplete=email]')).toBe(uaInput);
+	expect(bg('.asst-input')).toBe(uaInput);
+	expect(bg('.field textarea')).toBe(bg('.ua textarea'));
+	expect(bg('.field input[type=checkbox]')).toBe(bg('.ua input[type=checkbox]'));
 });
 
 it('takes its colours from one host rule on calnode-booking', async () => {
@@ -130,7 +162,9 @@ it('takes its colours from one host rule on calnode-booking', async () => {
 		checkBg: 'rgb(20, 83, 45)',
 		checkStroke: 'rgb(74, 222, 128)',
 		takenSlot: 'rgb(17, 26, 46)',
-		formError: 'rgb(248, 113, 113)'
+		formError: 'rgb(248, 113, 113)',
+		nameInput: 'rgb(11, 18, 32)',
+		asstInput: 'rgb(11, 18, 32)'
 	});
 });
 

@@ -1004,7 +1004,7 @@ lists them); a site that sets the property gets one colour for all of them.
 |---|---|---|
 | `--booking-accent` | selected day and time, primary button, "Book another time" (set from `booking_accent`) | `#111827` (`#1f2937` primary-button hover, which the accent rule overrides) |
 | `--booking-accent-text` | text on the accent (set from the accent's luminance) | `#fff` |
-| `--booking-bg` | card, panels, inputs, buttons; text on dark fills | `#fff` (`white` on the period switch) |
+| `--booking-bg` | card, panels, inputs, buttons; text on dark fills | `#fff` (`white` on the period switch; `Field`, the browser's own field colour, on text inputs and textareas, which set no background before) |
 | `--booking-surface` | hover fill, booked ("taken") slot | `#f9fafb` |
 | `--booking-surface-muted` | available day, assistant bubble, period switch, page background | `#f3f4f6` (popup close hover `#f1f5f9`) |
 | `--booking-text` | headings, times, inputs, focus borders; fill of the dark assistant and cookie buttons | `#111827` (`#374151` day numbers and labels, `#1f2937` hover of the dark assistant and cookie buttons, `#334155` popup close) |
@@ -1031,14 +1031,19 @@ shadow root although `:host` resets everything else with `all: initial`:
 calnode-booking {
   --booking-bg: #0b1220; --booking-surface: #1f2937; --booking-surface-muted: #1f2937;
   --booking-text: #f9fafb; --booking-text-muted: #9ca3af; --booking-text-subtle: #6b7280;
-  --booking-border: #374151;
+  --booking-border: #374151; --booking-overlay: rgba(0, 0, 0, .7);
+  --booking-danger: #f87171;  --booking-danger-bg: #450a0a;
+  --booking-success: #4ade80; --booking-success-bg: #052e16;
+  --booking-warning: #fbbf24; --booking-warning-bg: #451a03;
+  --booking-info: #38bdf8;    --booking-info-bg: #082f49;
 }
 ```
 
-Keep `--booking-bg` apart from the accent (default `#111827`), or the selected day, the
-selected time and the primary button disappear into the card. The accent itself is changed
-in the account's profile (`booking_accent`): `embed.js` sets it inline on the host element,
-so a page rule does not override it.
+A dark card needs a light accent: the default accent `#111827` would leave the selected
+day, the selected time and the primary button almost invisible on it, and no dark card
+colour fixes that. The accent is not a page rule but the account's **Booking accent color**
+(Settings -> Profile, `booking_accent`, e.g. `#60a5fa`); `embed.js` sets it inline on the
+host element and Calnode picks the text colour on it by luminance.
 
 The popup (`data-calnode-popup`) renders its widget inside its own shadow root, which no
 page rule reaches, so `openPopup` copies every `--booking-*` colour the trigger resolves
