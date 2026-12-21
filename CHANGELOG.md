@@ -43,6 +43,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Phone or video on any online location.** "Let invitees choose a phone call" was limited
+  to Google Meet and Teams. It now also works with a fixed video link (a self-hosted Jitsi
+  room, say), Zoom and the built-in video. An event type that still has the option set from
+  an earlier Meet or Teams location offers it on those locations too.
 - **Booking metadata from the embed and the API, delivered in webhooks.** A booking can
   carry integration data such as UTM values, ad click ids or the landing page, so the
   embedding site's CRM can record where the lead came from. Send `metadata` (a flat JSON
