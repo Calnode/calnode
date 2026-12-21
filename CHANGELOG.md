@@ -204,6 +204,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Fixed
 
+- **Time-of-day tabs no longer overlap.** In the three-column layout the slot column is
+  narrow enough that longer labels (German "Nachmittag") ran into each other; the tabs now
+  keep their label width and wrap onto a second row when they don't fit. (#274)
 - The first account created in the browser is now the workspace owner. Before, it was only an
   admin, so the instance had no owner and roles could not be changed. Affected instances are
   repaired at the next start: the earliest active admin becomes the owner.
