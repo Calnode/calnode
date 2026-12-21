@@ -904,6 +904,15 @@
 		}
 	},
 	"auth": {
+		"totp": {
+			"title": "Two-factor authentication",
+			"hint": "Enter the 6-digit code from your authenticator app, or one of your recovery codes.",
+			"code": "Code",
+			"back": "Back to sign in",
+			"wrongCode": "That code did not work. Wait for the next one and try again.",
+			"expired": "The sign-in expired. Please start again.",
+			"tooMany": "Too many attempts. Wait and try again, or use a recovery code."
+		},
 		"login": {
 			"headTitle": "Sign in — Calnode",
 			"title": "Sign in to Calnode",
@@ -1016,6 +1025,43 @@
 		},
 		"profile": {
 			"loading": "Loading…",
+			"totp": {
+				"title": "Two-factor authentication",
+				"description": "Ask for a code from an authenticator app when signing in with your password or an emailed link. Signing in with Google or Microsoft uses the protection of that account.",
+				"on": "On",
+				"off": "Off",
+				"setUp": "Set up two-factor authentication",
+				"turnOff": "Turn off two-factor authentication",
+				"codesLeft": {
+					"one": "{count} recovery code left.",
+					"other": "{count} recovery codes left."
+				},
+				"confirmDescription": "You need an authenticator app on your phone or in your password manager.",
+				"password": "Current password",
+				"continue": "Continue",
+				"scanTitle": "Scan the QR code",
+				"scanDescription": "Scan it with your authenticator app, then enter the code the app shows.",
+				"qrAlt": "QR code for your authenticator app",
+				"manual": "Or enter this key by hand:",
+				"code": "6-digit code",
+				"codeOrRecovery": "Code or recovery code",
+				"activate": "Turn on",
+				"codesTitle": "Save your recovery codes",
+				"codesDescription": "Each code signs you in once if you lose your authenticator. They are shown only now.",
+				"saved": "I have saved them",
+				"disableDescription": "Confirm with a code from your authenticator app or a recovery code. To move to another device, turn it off and set it up again.",
+				"toast": {
+					"disabled": "Two-factor authentication is off."
+				},
+				"error": {
+					"load": "Could not load the two-factor authentication status.",
+					"password": "The current password is incorrect.",
+					"code": "That code did not work. Wait for the next one and try again.",
+					"signInAgain": "Sign out, sign in again and retry.",
+					"tooMany": "Too many attempts. Wait and try again.",
+					"generic": "Something went wrong. Please try again."
+				}
+			},
 			"section": {
 				"profile": "Profile",
 				"preferences": "Preferences"

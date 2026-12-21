@@ -904,6 +904,15 @@
 		}
 	},
 	"auth": {
+		"totp": {
+			"title": "Zwei-Faktor-Anmeldung",
+			"hint": "Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App oder einen Ihrer Wiederherstellungscodes ein.",
+			"code": "Code",
+			"back": "Zurück zur Anmeldung",
+			"wrongCode": "Dieser Code wurde nicht akzeptiert. Warten Sie auf den nächsten und versuchen Sie es erneut.",
+			"expired": "Die Anmeldung ist abgelaufen. Bitte beginnen Sie erneut.",
+			"tooMany": "Zu viele Versuche. Warten Sie und versuchen Sie es erneut, oder nutzen Sie einen Wiederherstellungscode."
+		},
 		"login": {
 			"headTitle": "Anmelden — Calnode",
 			"title": "Bei Calnode anmelden",
@@ -1016,6 +1025,43 @@
 		},
 		"profile": {
 			"loading": "Wird geladen…",
+			"totp": {
+				"title": "Zwei-Faktor-Anmeldung",
+				"description": "Bei der Anmeldung mit Passwort oder E-Mail-Link wird zusätzlich ein Code aus einer Authenticator-App verlangt. Bei der Anmeldung mit Google oder Microsoft gilt der Schutz des jeweiligen Kontos.",
+				"on": "Aktiv",
+				"off": "Inaktiv",
+				"setUp": "Zwei-Faktor-Anmeldung einrichten",
+				"turnOff": "Zwei-Faktor-Anmeldung deaktivieren",
+				"codesLeft": {
+					"one": "Noch {count} Wiederherstellungscode übrig.",
+					"other": "Noch {count} Wiederherstellungscodes übrig."
+				},
+				"confirmDescription": "Sie benötigen eine Authenticator-App auf dem Smartphone oder in Ihrem Passwortmanager.",
+				"password": "Aktuelles Passwort",
+				"continue": "Weiter",
+				"scanTitle": "QR-Code scannen",
+				"scanDescription": "Scannen Sie ihn mit Ihrer Authenticator-App und geben Sie dann den angezeigten Code ein.",
+				"qrAlt": "QR-Code für Ihre Authenticator-App",
+				"manual": "Oder diesen Schlüssel von Hand eingeben:",
+				"code": "6-stelliger Code",
+				"codeOrRecovery": "Code oder Wiederherstellungscode",
+				"activate": "Aktivieren",
+				"codesTitle": "Wiederherstellungscodes sichern",
+				"codesDescription": "Jeder Code ermöglicht eine Anmeldung, falls Sie den Zugriff auf Ihre Authenticator-App verlieren. Sie werden nur jetzt angezeigt.",
+				"saved": "Ich habe sie gesichert",
+				"disableDescription": "Bestätigen Sie mit einem Code aus Ihrer Authenticator-App oder einem Wiederherstellungscode. Für ein neues Gerät deaktivieren Sie die Funktion und richten sie erneut ein.",
+				"toast": {
+					"disabled": "Die Zwei-Faktor-Anmeldung ist deaktiviert."
+				},
+				"error": {
+					"load": "Der Status der Zwei-Faktor-Anmeldung konnte nicht geladen werden.",
+					"password": "Das aktuelle Passwort ist falsch.",
+					"code": "Dieser Code wurde nicht akzeptiert. Warten Sie auf den nächsten und versuchen Sie es erneut.",
+					"signInAgain": "Melden Sie sich ab und wieder an und versuchen Sie es erneut.",
+					"tooMany": "Zu viele Versuche. Warten Sie und versuchen Sie es erneut.",
+					"generic": "Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
+				}
+			},
 			"section": {
 				"profile": "Profil",
 				"preferences": "Präferenzen"

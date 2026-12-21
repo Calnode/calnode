@@ -23,6 +23,20 @@
 	let magicMessage = $state('');
 	let magicError = $state('');
 	let magicEmail = $state('');
+	// Set by the login form below, or by ?step=totp after a login link or a
+	// password reset on an account with two-factor authentication.
+	let needsCode = $state($page.url.searchParams.get('step') === 'totp');
+	let code = $state('');
+	let verifying = $state(false);
+	let codeInput = $state<HTMLInputElement | null>(null);
+	// Deferred: on a full page load (?step=totp) SvelteKit resets the focus after
+	// mounting, which would undo an immediate focus() or an autofocus attribute.
+	$effect(() => {
+		const el = codeInput;
+		if (!el) return;
+		const timer = setTimeout(() => el.focus());
+		return () => clearTimeout(timer);
+	});
 
 	const oauthErrorMessages = $derived<Record<string, string>>({
 		state: $t('auth.login.oauth.state'),
@@ -63,13 +77,54 @@
 				body: JSON.stringify({ email: email.trim().toLowerCase(), password })
 			});
 			if (res.ok) {
-				window.location.href = '/admin';
+				const data = await res.json().catch(() => ({}));
+				if (data.totp_required) {
+					password = '';
+					needsCode = true;
+				} else {
+					window.location.href = '/admin';
+				}
 			} else {
 				const data = await res.json().catch(() => ({}));
 				loginError = data.error || tr('auth.login.error.loginFailed');
 			}
 		} finally {
 			submitting = false;
+		}
+	}
+
+	function backToSignIn() {
+		needsCode = false;
+		code = '';
+		loginError = '';
+	}
+
+	async function verifyCode(e: SubmitEvent) {
+		e.preventDefault();
+		verifying = true;
+		loginError = '';
+		try {
+			const res = await fetch('/v1/auth/totp/verify', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ code })
+			});
+			if (res.ok) {
+				window.location.href = '/admin';
+			} else if (res.status === 401) {
+				backToSignIn();
+				loginError = tr('auth.totp.expired');
+			} else if (res.status === 429) {
+				loginError = tr('auth.totp.tooMany');
+			} else if (res.status === 400) {
+				loginError = tr('auth.totp.wrongCode');
+			} else {
+				loginError = tr('auth.login.error.loginFailed');
+			}
+		} catch {
+			loginError = tr('auth.login.error.loginFailed');
+		} finally {
+			verifying = false;
 		}
 	}
 
@@ -120,7 +175,7 @@
 					<path fill="#ffffff" d="M 13.529898,23.489202 c 0.41676,-0.42858 2.30921,-2.34577 4.20548,-4.26044 3.89443,-3.93222 3.79896,-3.77881 2.93494,-4.71617 -0.86333,-0.9366 -0.70987,-1.03489 -4.7574,3.04728 -2.01816,2.03542 -3.63135,3.56753 -3.70704,3.52074 -0.0737,-0.0455 -0.86549,-0.83379 -1.759495,-1.7516 -1.7365396,-1.78282 -2.1646795,-2.10404 -2.5380305,-1.90423 -0.40259,0.21546 -1.13741,1.12099 -1.13741,1.40162 0,0.18848 0.79327,1.06899 2.5741409,2.85723 3.0861346,3.09893 2.9741146,3.05059 4.1848146,1.80557 z"/>
 				</svg>
 			</div>
-			<h1 class="text-xl font-semibold tracking-tight">{$t('auth.login.title')}</h1>
+			<h1 class="text-xl font-semibold tracking-tight">{needsCode ? $t('auth.totp.title') : $t('auth.login.title')}</h1>
 		</div>
 
 		{#if oauthError}
@@ -130,7 +185,19 @@
 			<div class="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{loginError}</div>
 		{/if}
 
-		{#if status === null || status.demo_mode}
+		{#if needsCode}
+			<form onsubmit={verifyCode} class="space-y-4">
+				<p class="text-center text-sm text-muted-foreground">{$t('auth.totp.hint')}</p>
+				<div class="space-y-1.5">
+					<Label for="code">{$t('auth.totp.code')}</Label>
+					<Input id="code" autocomplete="one-time-code" autocapitalize="characters" bind:ref={codeInput} bind:value={code} required />
+				</div>
+				<Button type="submit" class="h-11 w-full" disabled={verifying}>
+					{verifying ? $t('auth.login.submitting') : $t('auth.login.submit')}
+				</Button>
+				<Button type="button" variant="ghost" class="w-full" onclick={backToSignIn}>{$t('auth.totp.back')}</Button>
+			</form>
+		{:else if status === null || status.demo_mode}
 			<div class="text-center text-sm text-muted-foreground">
 				{status?.demo_mode ? $t('auth.login.enteringDemo') : $t('auth.login.loading')}
 			</div>
