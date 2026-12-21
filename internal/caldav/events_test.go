@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/slots"
@@ -662,5 +663,49 @@ func TestRecognizesEvent(t *testing.T) {
 		if got := c.RecognizesEvent(id); got != want {
 			t.Errorf("RecognizesEvent(%q) = %v, want %v", id, got, want)
 		}
+	}
+}
+
+// Folding must not cut a multi-byte UTF-8 sequence in half: RFC 5545 §3.1 says content
+// lines SHOULD NOT be folded mid-character, and clients decode each physical line on
+// its own, so both halves become invalid UTF-8 (#336).
+func TestFoldLine_doesNotSplitMultibyteRunes(t *testing.T) {
+	cases := []struct {
+		name string
+		line string
+	}{
+		{"2-byte char straddling byte 73", "SUMMARY:" + strings.Repeat("a", 64) + "é" + strings.Repeat("b", 10)},
+		{"4-byte emoji straddling a fold", "SUMMARY:" + strings.Repeat("a", 63) + "😀" + strings.Repeat("b", 20)},
+		{"all multi-byte", "DESCRIPTION:" + strings.Repeat("é", 60)},
+		{"mixed accents", "LOCATION:" + strings.Repeat("ü", 40) + "😀" + strings.Repeat("ç", 30)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			folded := foldLine(c.line)
+			if got := strings.ReplaceAll(folded, "\r\n ", ""); got != c.line {
+				t.Fatalf("unfolding does not restore the original line")
+			}
+			lines := strings.Split(folded, "\r\n")
+			for i, l := range lines {
+				if !utf8.ValidString(l) {
+					t.Errorf("physical line %d is not valid UTF-8: %q", i, l)
+				}
+				if len(l) > 75 {
+					t.Errorf("physical line %d is %d octets; RFC 5545 allows 75", i, len(l))
+				}
+			}
+		})
+	}
+}
+
+// The ASCII case must fold exactly as before: 73 octets then " "+73.
+func TestFoldLine_asciiUnchanged(t *testing.T) {
+	line := "SUMMARY:" + strings.Repeat("a", 100)
+	lines := strings.Split(foldLine(line), "\r\n")
+	if len(lines) != 2 || len(lines[0]) != 73 || lines[1][0] != ' ' {
+		t.Fatalf("unexpected fold shape: %d lines, first=%d", len(lines), len(lines[0]))
+	}
+	if strings.ReplaceAll(foldLine(line), "\r\n ", "") != line {
+		t.Fatal("unfolding does not restore the ASCII line")
 	}
 }

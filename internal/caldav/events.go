@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/uid"
@@ -441,23 +442,42 @@ func escapeText(s string) string {
 }
 
 // foldLine folds a content line to <=75 octets per RFC 5545, continuation lines beginning with
-// a single space. Folds on byte boundaries (ASCII-safe for our generated content).
+// a single space.
 func foldLine(line string) string {
 	const limit = 73 // leave room; continuation adds a leading space
 	if len(line) <= 75 {
 		return line
 	}
 	var b strings.Builder
-	b.WriteString(line[:limit])
-	rest := line[limit:]
+	first := foldAt(line, limit)
+	b.WriteString(line[:first])
+	rest := line[first:]
 	for len(rest) > 0 {
 		b.WriteString("\r\n ")
-		n := limit
-		if len(rest) < n {
-			n = len(rest)
-		}
+		n := foldAt(rest, limit)
 		b.WriteString(rest[:n])
 		rest = rest[n:]
 	}
 	return b.String()
+}
+
+// foldAt returns the byte index at which to cut s, at most max octets in, never in
+// the middle of a multi-byte UTF-8 sequence: RFC 5545 §3.1 says content lines SHOULD
+// NOT be folded mid-character, and clients decode the physical lines one at a time,
+// so a split rune shows up as replacement characters or a rejected event (#336).
+//
+// If no rune boundary exists within max octets the input is not valid UTF-8; it is cut
+// at max anyway so folding always makes progress rather than looping.
+func foldAt(s string, max int) int {
+	if len(s) <= max {
+		return len(s)
+	}
+	n := max
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	if n == 0 {
+		return max
+	}
+	return n
 }
