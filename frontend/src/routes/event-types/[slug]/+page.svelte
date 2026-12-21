@@ -24,7 +24,7 @@
 	// A "Video link" URL may carry this token; the server swaps in a fresh random value
 	// for every booking. The preview only shows the shape of the result.
 	const ROOM_PLACEHOLDER = '[random]';
-	const ROOM_PREVIEW_TOKEN = '9f3a6c01d2b84e57';
+	const ROOM_PREVIEW_SAMPLE = '0000000000000000';
 
 	// Ordered by expected usage. 'custom_video' is retired from the picker but the
 	// backend still renders any legacy event types that use it.
@@ -842,7 +842,7 @@
 							<p class="text-xs text-muted-foreground">{$t('eventTypeEditor.location.hint.roomPlaceholder')}</p>
 							{#if form.location_value.includes(ROOM_PLACEHOLDER)}
 								<p class="text-xs text-muted-foreground break-all">
-									{$t('eventTypeEditor.location.hint.roomPlaceholderPreview', { url: form.location_value.replaceAll(ROOM_PLACEHOLDER, ROOM_PREVIEW_TOKEN) })}
+									{$t('eventTypeEditor.location.hint.roomPlaceholderPreview', { url: form.location_value.replaceAll(ROOM_PLACEHOLDER, ROOM_PREVIEW_SAMPLE) })}
 								</p>
 							{/if}
 						{/if}

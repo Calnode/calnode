@@ -1,0 +1,13 @@
+title = "Calnode gitleaks configuration"
+
+[extend]
+useDefault = true
+
+# The event-type editor shows the shape of a generated room URL with a fixed sample
+# token. It is not a credential; the real token is random per booking (migration
+# 00082/#327). The generic-api-key rule matches its 16 hex characters once it is in
+# history, so allow that value in that file only.
+[[allowlists]]
+description = "Sample room token in the event-type preview, not a secret"
+regexes = ["9f3a6c01d2b84e57"]
+paths = ["^frontend/src/routes/event-types/\\[slug\\]/\\+page\\.svelte$"]
