@@ -439,7 +439,7 @@ func (h *Handler) PublicEventType(w http.ResponseWriter, r *http.Request) {
 		// duration_minutes stays for clients that want the raw number.
 		"duration_label":            durationLabel(durMins, loc),
 		"location_type":             locType,
-		"allow_phone_call":          allowPhoneCall && onlineMeetingLocation(locType),
+		"allow_phone_call":          allowPhoneCall && offersPhoneChoice(locType),
 		"phone_required":            locType == phoneOutboundLocation,
 		"booking_accent":            accentColor,
 		"booking_accent_foreground": accentForeground(accentColor),
@@ -573,7 +573,7 @@ func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
 	data := bookPageData{
 		RedirectURL:           redirectURL,
 		RedirectWithBookingID: redirectWithID && redirectURL != "",
-		PhoneChoice:           allowPhoneCall && onlineMeetingLocation(locType),
+		PhoneChoice:           allowPhoneCall && offersPhoneChoice(locType),
 		PhoneRequired:         locType == phoneOutboundLocation,
 		AccentColor:           accentColor,
 		AccentForeground:      accentForeground(accentColor),

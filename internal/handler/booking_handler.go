@@ -73,6 +73,17 @@ func onlineMeetingLocation(locType string) bool {
 	return locType == "google_meet" || locType == "teams"
 }
 
+// offersPhoneChoice reports whether an event type with allow_phone_call can let the
+// attendee pick a phone call instead: any location that is an online meeting, whether
+// the link is minted per booking or is a fixed URL (a self-hosted Jitsi room, say).
+func offersPhoneChoice(locType string) bool {
+	switch locType {
+	case "google_meet", "teams", "zoom", "livekit", "link", "custom_video":
+		return true
+	}
+	return false
+}
+
 // phoneOutboundLocation is the event-type location where the host calls the attendee.
 // It exists only on the event type: every booking on it requires the attendee's number
 // and is stored as location_type "phone" with "tel:<number>", the same shape as the
@@ -1073,7 +1084,7 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, http.StatusBadRequest, `location_choice must be "video" or "phone"`)
 			return
 		}
-		phoneOffered := et.AllowPhoneCall && onlineMeetingLocation(et.LocationType)
+		phoneOffered := et.AllowPhoneCall && offersPhoneChoice(et.LocationType)
 		if req.LocationChoice == locationChoiceVideo {
 			// Video stays video: a number sent alongside (typed, then switched back) is
 			// dropped, and the online meeting falls back as it always has, so choosing
@@ -1102,7 +1113,7 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 	case req.Phone != "":
 		// No location_choice: the number alone means a phone call, its absence the online
 		// meeting. Kept for API clients, MCP and cached copies of the embed script.
-		if !et.AllowPhoneCall || !onlineMeetingLocation(et.LocationType) || len(req.Phone) > 40 || !validPhone(req.Phone) {
+		if !et.AllowPhoneCall || !offersPhoneChoice(et.LocationType) || len(req.Phone) > 40 || !validPhone(req.Phone) {
 			h.writeError(w, http.StatusBadRequest, "invalid telephone number")
 			return
 		}
