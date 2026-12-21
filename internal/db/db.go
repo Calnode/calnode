@@ -62,7 +62,8 @@ func Migrate(db *sql.DB) error {
 		return fmt.Errorf("run migrations: %w", err)
 	}
 
-	return nil
+	// A repair rather than a migration: it is safe to run at every start.
+	return ensureOwner(db)
 }
 
 var (

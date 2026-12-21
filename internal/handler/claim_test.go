@@ -116,6 +116,24 @@ func TestClaim_firstUser(t *testing.T) {
 	if !found {
 		t.Error("calnode_session cookie not set after claim")
 	}
+
+	// Without an owner nobody could ever change roles on this instance.
+	me := httptest.NewRequest(http.MethodGet, "/v1/users/me", nil)
+	for _, c := range rec.Result().Cookies() {
+		me.AddCookie(c)
+	}
+	meRec := httptest.NewRecorder()
+	h.RequireAuth(h.GetMe)(meRec, me)
+	var got struct {
+		IsAdmin bool `json:"is_admin"`
+		IsOwner bool `json:"is_owner"`
+	}
+	if err := json.Unmarshal(meRec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("users/me: %d %s", meRec.Code, meRec.Body.String())
+	}
+	if !got.IsAdmin || !got.IsOwner {
+		t.Errorf("first account: is_admin = %v, is_owner = %v; want both", got.IsAdmin, got.IsOwner)
+	}
 }
 
 func TestClaim_alreadyClaimed(t *testing.T) {
