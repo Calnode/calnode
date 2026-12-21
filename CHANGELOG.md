@@ -43,6 +43,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Phone or video on any online location.** "Let invitees choose a phone call" was limited
+  to Google Meet and Teams. It now also works with a fixed video link (a self-hosted Jitsi
+  room, say), Zoom and the built-in video. An event type that still has the option set from
+  an earlier Meet or Teams location offers it on those locations too.
 - **Booking metadata from the embed and the API, delivered in webhooks.** A booking can
   carry integration data such as UTM values, ad click ids or the landing page, so the
   embedding site's CRM can record where the lead came from. Send `metadata` (a flat JSON
@@ -203,6 +207,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - **Time-of-day tabs no longer overlap.** In the three-column layout the slot column is
   narrow enough that longer labels (German "Nachmittag") ran into each other; the tabs now
   keep their label width and wrap onto a second row when they don't fit. (#274)
+- The first account created in the browser is now the workspace owner. Before, it was only an
+  admin, so the instance had no owner and roles could not be changed. Affected instances are
+  repaired at the next start: the earliest active admin becomes the owner.
 - **"Allow phone call" asks video or phone, and a phone call needs the number.** On a
   Google Meet or Teams event type with the phone option, the number was an optional field
   and leaving it empty meant "video", so an attendee who wanted a call but skipped the
@@ -214,6 +221,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   meeting and ignores any number sent with it. Requests without `location_choice` (API
   clients, MCP, a cached copy of the widget) behave exactly as before. `phone_outbound`
   event types ignore the field.
+- **The host's calendar event now shows where to meet.** For a fixed video link or an
+  in-person address, the event Calnode wrote to the host's calendar had an empty location;
+  the link was only in the emails and the admin. Bookings made before the upgrade are not
+  rewritten.
 - **Reminders whose time has already passed are skipped, not sent at once.** A booking made
   five hours ahead with reminders at 24 h and 2 h used to get the 24-hour reminder
   immediately, next to the confirmation, as if the meeting were still a day away.
@@ -245,6 +256,8 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   as a different principal. Reconnecting with corrected casing now absorbs the old
   connection, its conflict/destination flags and its per-calendar choices, instead of
   leaving a dead account that still received free/busy REPORT requests.
+- **German strings for the phone options.** The video/phone choice, the "we'll call you"
+  location and its telephone field showed in English on German pages.
 
 ## [0.14.0] - 2026-11-08
 
