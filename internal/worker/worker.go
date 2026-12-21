@@ -136,6 +136,11 @@ func (w *Worker) Poll(ctx context.Context) {
 		`DELETE FROM sessions WHERE expires_at < ?`, now); err != nil {
 		w.logger.Error("worker: purge expired sessions", "error", err)
 	}
+	// A sign-in that stopped at the two-factor code leaves a short-lived row behind.
+	if _, err := w.db.ExecContext(ctx,
+		`DELETE FROM login_challenges WHERE expires_at < ?`, now); err != nil {
+		w.logger.Error("worker: purge login challenges", "error", err)
+	}
 	// Magic-link tokens are single-use + short-lived; sweep expired/consumed ones.
 	if _, err := w.db.ExecContext(ctx,
 		`DELETE FROM magic_link_tokens WHERE expires_at < ? OR used_at IS NOT NULL`, now); err != nil {

@@ -73,6 +73,17 @@ func onlineMeetingLocation(locType string) bool {
 	return locType == "google_meet" || locType == "teams"
 }
 
+// offersPhoneChoice reports whether an event type with allow_phone_call can let the
+// attendee pick a phone call instead: any location that is an online meeting, whether
+// the link is minted per booking or is a fixed URL (a self-hosted Jitsi room, say).
+func offersPhoneChoice(locType string) bool {
+	switch locType {
+	case "google_meet", "teams", "zoom", "livekit", "link", "custom_video":
+		return true
+	}
+	return false
+}
+
 // phoneOutboundLocation is the event-type location where the host calls the attendee.
 // It exists only on the event type: every booking on it requires the attendee's number
 // and is stored as location_type "phone" with "tel:<number>", the same shape as the
@@ -173,6 +184,49 @@ func validPhone(v string) bool {
 	return digits >= 6
 }
 
+// roomPlaceholderSample stands in for the generated token while a URL template is
+// being validated, so the placeholder never has to pass as part of a real URL.
+const roomPlaceholderSample = "0000000000000000"
+
+// checkRoomPlaceholder validates the use of booking.RoomPlaceholder in a location value
+// and returns the value to run the normal URL checks on. Without the placeholder the
+// value comes back unchanged. With it: only the generic video-link types accept it
+// (Zoom, Meet, Teams and LiveKit mint their own rooms), and only in the URL path, never
+// the scheme, host, userinfo, query or fragment, so a template cannot redirect a booking
+// to a different host.
+func checkRoomPlaceholder(locType, link string) (string, error) {
+	if !booking.HasRoomPlaceholder(link) {
+		return link, nil
+	}
+	if !booking.RoomPlaceholderLocation(locType) {
+		return "", fmt.Errorf("%s can only be used in a Video link URL", booking.RoomPlaceholder)
+	}
+	if !placeholderOnlyInPath(link) {
+		return "", fmt.Errorf("%s can only be used in the path of the URL, not in the host, query or fragment", booking.RoomPlaceholder)
+	}
+	return strings.ReplaceAll(link, booking.RoomPlaceholder, roomPlaceholderSample), nil
+}
+
+// placeholderOnlyInPath reports whether every booking.RoomPlaceholder in raw sits in the
+// path component of a scheme://authority/path URL.
+func placeholderOnlyInPath(raw string) bool {
+	i := strings.Index(raw, "://")
+	if i < 0 {
+		return false
+	}
+	rest := raw[i+len("://"):]
+	// Everything before the first "/", "?" or "#" is the authority (userinfo + host + port).
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 || strings.Contains(rest[:end], booking.RoomPlaceholder) {
+		return false
+	}
+	// A "?" or "#" ends the path; the placeholder must not appear after it.
+	if q := strings.IndexAny(rest[end:], "?#"); q >= 0 && strings.Contains(rest[end+q:], booking.RoomPlaceholder) {
+		return false
+	}
+	return true
+}
+
 // validateLocation enforces that an event type's location carries usable join info:
 // Teams/Meet need an auto-capable connected calendar or a valid manual link;
 // Zoom/Video link need a valid https URL; Phone needs a phone number. In-person and
@@ -181,6 +235,13 @@ func (h *Handler) validateLocation(ctx context.Context, ownerID, locType string,
 	link := ""
 	if locValue != nil {
 		link = strings.TrimSpace(*locValue)
+	}
+	// A "[random]" placeholder is only meaningful (and only allowed) in a Video link
+	// URL, and only in its path. From here on `link` is the URL with the placeholder
+	// swapped for a sample token, so the ordinary https/host checks see a real URL.
+	link, err := checkRoomPlaceholder(locType, link)
+	if err != nil {
+		return err
 	}
 	switch locType {
 	case "teams", "google_meet":
@@ -1073,7 +1134,7 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, http.StatusBadRequest, `location_choice must be "video" or "phone"`)
 			return
 		}
-		phoneOffered := et.AllowPhoneCall && onlineMeetingLocation(et.LocationType)
+		phoneOffered := et.AllowPhoneCall && offersPhoneChoice(et.LocationType)
 		if req.LocationChoice == locationChoiceVideo {
 			// Video stays video: a number sent alongside (typed, then switched back) is
 			// dropped, and the online meeting falls back as it always has, so choosing
@@ -1102,7 +1163,7 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 	case req.Phone != "":
 		// No location_choice: the number alone means a phone call, its absence the online
 		// meeting. Kept for API clients, MCP and cached copies of the embed script.
-		if !et.AllowPhoneCall || !onlineMeetingLocation(et.LocationType) || len(req.Phone) > 40 || !validPhone(req.Phone) {
+		if !et.AllowPhoneCall || !offersPhoneChoice(et.LocationType) || len(req.Phone) > 40 || !validPhone(req.Phone) {
 			h.writeError(w, http.StatusBadRequest, "invalid telephone number")
 			return
 		}
@@ -1330,6 +1391,12 @@ func (h *Handler) mintMeetingLink(ctx context.Context, b *booking.Booking, in bo
 	// Seed the propagated location with the organizer's manual link when we won't
 	// auto-generate, so the calendar events and emails still carry a join link.
 	if onlineMeetingLocation(in.LocationType) && !autoGenMeet {
+		meetURL = b.LocationValue
+	}
+	// A fixed video link or a street address is the location as it stands: nothing is
+	// minted, and without this the host's calendar event had an empty location.
+	switch in.LocationType {
+	case "link", "custom_video", "in_person":
 		meetURL = b.LocationValue
 	}
 	// Zoom is an independent meeting-link provider (not tied to the host's calendar): for a

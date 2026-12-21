@@ -60,4 +60,13 @@ func runResetAdmin(args []string) {
 	}
 
 	fmt.Printf("password reset for %s — they can now log in with email + new password\n", email)
+
+	// A new password does not get past two-factor authentication; say so now
+	// rather than at the login screen.
+	var twoFactor int
+	if err := database.QueryRow(`
+		SELECT COUNT(*) FROM user_totp t JOIN users u ON u.id = t.user_id
+		WHERE u.email = ? AND t.confirmed_at IS NOT NULL`, email).Scan(&twoFactor); err == nil && twoFactor > 0 {
+		fmt.Printf("two-factor authentication is still on for this account — if the authenticator is lost, run: calnode reset-totp %s\n", email)
+	}
 }

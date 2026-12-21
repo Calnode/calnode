@@ -88,8 +88,9 @@ func (h *Handler) sendPasswordReset(ctx context.Context, userID, email string) {
 
 // ResetPassword handles POST /v1/auth/password/reset — consumes a reset token and
 // sets a new password. The token proves ownership of the email address, so no session
-// is required; on success every existing session is revoked and a fresh one is
-// created, signing the user straight in (same assurance as VerifyMagicLink).
+// is required; on success every existing session is revoked and the user is signed
+// in (same assurance as VerifyMagicLink). With two-factor authentication on, the
+// reply carries totp_required and the session only follows the code.
 func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	var req struct {
@@ -163,13 +164,15 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		`DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
 		h.logger.ErrorContext(r.Context(), "password reset: revoke sessions", "error", err, "user_id", userID)
 	}
-	if err := h.createSession(r.Context(), w, userID); err != nil {
+	h.dropLoginChallenges(r.Context(), userID)
+	codeRequired, err := h.signIn(r.Context(), w, userID)
+	if err != nil {
 		// The password IS reset; only the convenience sign-in failed. The login
 		// page bounces to /admin/login without a session, so report success and
 		// let the user sign in with the new password.
 		h.logger.ErrorContext(r.Context(), "password reset: create session", "error", err)
 	}
-	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true, "totp_required": codeRequired})
 }
 
 // resetPasswordMessage builds the reset-link email (multipart text + minimal HTML).

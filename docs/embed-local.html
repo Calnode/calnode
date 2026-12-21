@@ -18,6 +18,25 @@
 <h1>With booking metadata (delivered to webhooks that select "metadata")</h1>
 <calnode-booking slug="20-min-call" metadata='{"utm_source":"linkedin","utm_campaign":"q1"}'></calnode-booking>
 
+<h1>Themed with --booking-* custom properties (one host rule, see ARCHITECTURE §15)</h1>
+<style>
+  calnode-booking.themed {
+    --booking-bg: #0b1220; --booking-surface: #1f2937; --booking-surface-muted: #1f2937;
+    --booking-text: #f9fafb; --booking-text-muted: #9ca3af; --booking-text-subtle: #6b7280;
+    --booking-border: #374151; --booking-overlay: rgba(0, 0, 0, .7);
+    --booking-danger: #f87171;  --booking-danger-bg: #450a0a;
+    --booking-success: #4ade80; --booking-success-bg: #052e16;
+    --booking-warning: #fbbf24; --booking-warning-bg: #451a03;
+    --booking-info: #38bdf8;    --booking-info-bg: #082f49;
+  }
+</style>
+<!-- Set a light Booking accent color for this account first (Settings -> Profile, e.g.
+     #60a5fa): the accent is per account, set inline by embed.js, and the default #111827
+     all but vanishes on a dark card. -->
+<div style="background: #030712; padding: 1rem;">
+<calnode-booking class="themed" slug="20-min-call"></calnode-booking>
+</div>
+
 <h1>Popup mode (auto-detect)</h1>
 <button data-calnode-popup="20-min-call">Book a call</button>
 

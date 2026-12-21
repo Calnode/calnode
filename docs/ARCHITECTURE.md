@@ -170,7 +170,8 @@ in a new path.
   secret), and eight `server_settings` columns: `smtp_pass_enc`,
   `google_client_secret_enc`, `zoom_client_secret_enc`, `llm_api_key_enc`,
   `stripe_secret_key_enc`, `stripe_webhook_secret_enc`, `livekit_api_secret_enc`,
-  `stt_api_key_enc` (Deepgram). Grep `_enc` across `internal/db/migrations/*.sql` for
+  `stt_api_key_enc` (Deepgram). Migration `00083` adds a fifth table,
+  `user_totp.secret_enc` (two-factor secrets, §6). Grep `_enc` across `internal/db/migrations/*.sql` for
   the current authoritative list — new integrations keep adding columns here.
 - The DEK is stored **wrapped** in `crypto_keystore`, encrypted by a **KEK** =
   `Argon2id(CALNODE_ENCRYPTION_KEY)` — params **64 MiB / 3 iterations / 2 lanes**,
@@ -179,8 +180,8 @@ in a new path.
 - On startup the vault unwraps the DEK ("DEK unwrapped from keystore (primary)").
 - CLI tools: `rotate_key` re-wraps the **same DEK** under a new platform secret
   (it does **not** rotate the DEK or re-encrypt columns); `recover_key` unwraps via
-  the recovery escrow; `reset_admin` is a bcrypt password reset (not part of the
-  crypto subsystem).
+  the recovery escrow; `reset_admin` is a bcrypt password reset and `reset_totp`
+  removes a user's two-factor enrolment (neither is part of the crypto subsystem).
 - **Dev caveat:** with no `CALNODE_ENCRYPTION_KEY` and a non-https BASE_URL, the
   vault generates an **ephemeral per-process DEK** (so any persisted `*_enc` data is
   unreadable across restarts). Production (https BASE_URL) hard-fails without the key.
@@ -209,12 +210,32 @@ the platform/recovery secret doesn't expose secrets.
   `POST /v1/auth/magic-link/request` + `GET …/verify`, `magic_link.go`, migration
   00040 — alongside password auth.) The actual user-creation path for non-first
   users is **invites** (`invite_tokens`), not OAuth self-registration.
+- **Two-factor authentication (TOTP, `totp.go`, `internal/totp`, migration `00083`)** is
+  opt-in per user and covers the sign-ins this instance checks itself. Password, magic link
+  and password reset end in **`signIn`**, which creates either the session or, for an
+  enrolled user, a five-minute **login challenge** (hashed in `login_challenges`, cookie
+  `calnode_2fa` scoped to `/v1/auth/totp`). The challenge is not a session;
+  `POST /v1/auth/totp/verify` exchanges it plus a code for one. ⛔ **A new sign-in path must
+  call `signIn`, not `createSession`.** The paths that call `createSession` directly are
+  Google/Microsoft (the provider's second factor applies), first-user and invite claim (the
+  account is created in that request) and the demo (no enrolment).
+  Codes are RFC 6238 SHA-1, 6 digits, ±1 step, and each time step is accepted once
+  (`last_step`). Guesses are capped per account (on `user_totp`) on top of the per-IP limit:
+  every tenth wrong authenticator code in a row locks the code check, 15 minutes at first and
+  doubling up to a day, and logs a warning. A pending enrolment is discarded after ten. Enrolling needs the password again (without one, a sign-in from the last
+  15 minutes) and ends the user's other sessions; turning it off needs a code; neither
+  accepts an API key. Recovery codes are 50 random bits each, stored as an HMAC
+  under the vault key; they cannot be guessed, so they also work while the code check is locked.
+  Recovery without them: `calnode reset-totp <email>`. An admin setting a member's password
+  does not remove the member's second factor.
 - **CSRF:** cookie sessions are `SameSite=Lax` (blocks the classic cross-site write),
   plus a `SameOriginCheck` middleware (`internal/server`) that rejects a state-changing
   request whose Origin/Referer host ≠ the request Host — but only when the
   `calnode_session` cookie is present, so public booking, API-key, and manage-token
   requests are untouched. API-key auth isn't CSRF-able (custom header).
 - **Roles:** Member / Admin / Owner. `is_owner` is additive over `is_admin`.
+  Both `/v1/setup` and the browser claim make the first account the owner; `db.Migrate`
+  gives an instance without one its earliest active admin.
   Owner-gated actions: grant/revoke admin, transfer ownership. Admins can cancel
   any booking, see all bookings, manage teams/members, and edit, duplicate or delete
   any event type (§14). Safe-removal + archive guards prevent orphaning.
@@ -621,8 +642,13 @@ type only saves with usable join info: Teams/Meet need an auto-capable connected
 calendar **or** a valid manual link (host-checked); Zoom/Video link need a valid https
 URL (Zoom host-checked); Phone needs a phone number; In-person is free-form. Enforced
 on create (when location is explicit) and on update **only when location actually
-changes**, so editing an unrelated field on a legacy event type never trips it. New
-event types get a **smart default** location from the owner's connected calendar
+changes**, so editing an unrelated field on a legacy event type never trips it.
+A Video link (`link` / `custom_video`) URL may contain the placeholder `[random]` **in its
+path only** (never host, userinfo, query or fragment); every other location type rejects it.
+`booking.Service.Create` replaces it once with 16 random hex characters and stores the
+resulting URL as the booking's `location_value`, so emails, calendar event, ICS, API,
+webhooks and reschedule all read that one concrete link and never see the template.
+New event types get a **smart default** location from the owner's connected calendar
 (Google→Meet, work-Microsoft→Teams, else Zoom) so the common case is bookable with no
 manual link.
 
@@ -991,6 +1017,74 @@ as the desired state:
 ## 15. Frontend toolchain & conventions
 
 Each account can set `booking_accent` in its profile. The default preserves the dark booking controls. Booking pages, management pages, and the embed widget use the event owner's color, with a contrasting text color chosen by luminance. The profile API accepts only six-digit hex colors.
+
+**Booking colours are custom properties.** Every colour on the booking page, the manage
+page, the directory and the embed widget reads a `--booking-*` property, written as
+`var(--booking-<name>, <value>)`. The fallback is the colour the rule had before the
+properties existed, and Calnode sets none of them except the accent pair, so an
+installation that sets nothing looks exactly as before. Where one property stands for
+several of the old shades, each rule keeps its own shade as the fallback (the table
+lists them); a site that sets the property gets one colour for all of them.
+
+| Property | Paints | Fallbacks |
+|---|---|---|
+| `--booking-accent` | selected day and time, primary button, "Book another time" (set from `booking_accent`) | `#111827` (`#1f2937` primary-button hover, which the accent rule overrides) |
+| `--booking-accent-text` | text on the accent (set from the accent's luminance) | `#fff` |
+| `--booking-bg` | card, panels, inputs, buttons; text on dark fills | `#fff` (`white` on the period switch; `Field`, the browser's own field colour, on text inputs and textareas, which set no background before) |
+| `--booking-surface` | hover fill, booked ("taken") slot | `#f9fafb` |
+| `--booking-surface-muted` | available day, assistant bubble, period switch, page background | `#f3f4f6` (popup close hover `#f1f5f9`) |
+| `--booking-text` | headings, times, inputs, focus borders; fill of the dark assistant and cookie buttons | `#111827` (`#374151` day numbers and labels, `#1f2937` hover of the dark assistant and cookie buttons, `#334155` popup close) |
+| `--booking-text-muted` | secondary text, labels, back link | `#6b7280` (`#4b5563` meta and cookie text) |
+| `--booking-text-subtle` | hints, weekday headers, time zone, icons, disabled days | `#9ca3af` (`#d1d5db` disabled days, booked-slot strike) |
+| `--booking-border` | dividers, input and button borders, hovered day, initials avatar | `#e5e7eb` (`#f3f4f6` faint dividers, `#d1d5db` cookie buttons) |
+| `--booking-overlay` | popup backdrop | `rgba(15,23,42,.55)` |
+| `--booking-danger` / `--booking-danger-bg` | form errors, required star, the manage page's cancel button | `#dc2626`, `#b91c1c` / `#fef2f2` |
+| `--booking-success` / `--booking-success-bg` | confirmation check, new time on reschedule, assistant success (and its border) | `#16a34a`, `#065f46`, `#a7f3d0` border / `#dcfce7`, `#ecfdf5` |
+| `--booking-warning` / `--booking-warning-bg` | demo banner (and its border), manage page warning icon | `#78350f`, `#d97706`, `#fde68a` border / `#fffbeb`, `#fef3c7` |
+| `--booking-info` / `--booking-info-bg` | the "Book by chat" link, its border and focus ring | `#0284c7`, `#0369a1`, `#0ea5e9`, `#bae6fd`/`#7dd3fc` border, `rgba(14,165,233,.35)` focus ring / `#f0f9ff`, `#e0f2fe` |
+
+The borders of the tinted elements (assistant success message, chat link, demo banner)
+read the state colour, not its tint, so a theme that sets both keeps a visible edge; by
+default they keep their pale shades. Box shadows stay fixed (translucent black reads on
+any background). Icons stroke in
+`currentColor`, so the confirmation check and the manage page's state icons follow
+`--booking-success`, `--booking-warning` and `--booking-text-muted`.
+
+An embedder themes the inline widget with one rule; custom properties inherit into the
+shadow root although `:host` resets everything else with `all: initial`:
+
+```css
+calnode-booking {
+  --booking-bg: #0b1220; --booking-surface: #1f2937; --booking-surface-muted: #1f2937;
+  --booking-text: #f9fafb; --booking-text-muted: #9ca3af; --booking-text-subtle: #6b7280;
+  --booking-border: #374151; --booking-overlay: rgba(0, 0, 0, .7);
+  --booking-danger: #f87171;  --booking-danger-bg: #450a0a;
+  --booking-success: #4ade80; --booking-success-bg: #052e16;
+  --booking-warning: #fbbf24; --booking-warning-bg: #451a03;
+  --booking-info: #38bdf8;    --booking-info-bg: #082f49;
+}
+```
+
+A dark card needs a light accent: the default accent `#111827` would leave the selected
+day, the selected time and the primary button almost invisible on it, and no dark card
+colour fixes that. The accent is not a page rule but the account's **Booking accent color**
+(Settings -> Profile, `booking_accent`, e.g. `#60a5fa`); `embed.js` sets it inline on the
+host element and Calnode picks the text colour on it by luminance.
+
+The popup (`data-calnode-popup`) renders its widget inside its own shadow root, which no
+page rule reaches, so `openPopup` copies every `--booking-*` colour the trigger resolves
+(`getComputedStyle`, empty values skipped) onto the popup host (`POPUP_THEME_PROPS` in
+`embed.js`, kept equal to this list by `TestPopupThemePropsMatchTheList`). One rule
+therefore covers both modes, `calnode-booking, [data-calnode-popup] { --booking-…; }`;
+values on `:root` reach popups too, by inheritance. The values are copied when the popup
+opens; a theme switch while it is open shows from the next opening. `window.Calnode.openPopup(slug, lang,
+trigger)` takes the element to copy from as an optional third argument. The booking, manage
+and directory pages read the properties from `:root` (operator Head HTML). The accent pair is the exception: the widget sets it inline on its host element
+from `/public`, and the pages set it on `<body>`, so it stays per account.
+`TestBookingColoursUseCustomProperties` fails on a colour written outside a
+`var(--booking-*)` in `booking.css`, the widget's style layer and icons, and the page
+templates; `frontend/src/booking-theme.test.ts` checks the computed colours in a real
+browser, with and without a host rule.
 
 - Svelte 5, SvelteKit 2 (adapter-static SPA), Vite 8 (Rolldown), Tailwind v4
   (`@tailwindcss/vite`), shadcn-svelte (nova style) + bits-ui, tailwind-variants 3,

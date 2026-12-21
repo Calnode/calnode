@@ -356,6 +356,9 @@ func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logge
 	mux.HandleFunc("GET /v1/auth/magic-link/verify", loginRL(h.VerifyMagicLink))
 	mux.HandleFunc("POST /v1/auth/password/forgot", loginRL(h.RequestPasswordReset))
 	mux.HandleFunc("POST /v1/auth/password/reset", loginRL(h.ResetPassword))
+	// Second step of the three sign-ins above, for accounts with two-factor
+	// authentication. Guesses are also capped per account (see totp.go).
+	mux.HandleFunc("POST /v1/auth/totp/verify", loginRL(h.VerifyLoginTOTP))
 
 	// OAuth login (browser sessions for admin UI).
 	authRL := RateLimit(10, time.Minute)
@@ -424,6 +427,11 @@ func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logge
 	mux.HandleFunc("POST /v1/teams/{id}/members", h.RequireAuth(h.AddTeamMember))
 	mux.HandleFunc("PATCH /v1/teams/{id}/members/{userId}", h.RequireAuth(h.UpdateTeamMember))
 	mux.HandleFunc("DELETE /v1/teams/{id}/members/{userId}", h.RequireAuth(h.RemoveTeamMember))
+	totpRL := RateLimit(10, time.Minute)
+	mux.HandleFunc("GET /v1/users/me/totp", h.RequireAuth(h.GetTOTP))
+	mux.HandleFunc("POST /v1/users/me/totp/setup", totpRL(h.RequireAuth(h.SetupTOTP)))
+	mux.HandleFunc("POST /v1/users/me/totp/enable", totpRL(h.RequireAuth(h.EnableTOTP)))
+	mux.HandleFunc("POST /v1/users/me/totp/disable", totpRL(h.RequireAuth(h.DisableTOTP)))
 	mux.HandleFunc("GET /v1/users/me", h.RequireAuth(h.GetMe))
 	mux.HandleFunc("PATCH /v1/users/me", h.RequireAuth(h.PatchMe))
 	avatarRL := RateLimit(20, time.Minute)

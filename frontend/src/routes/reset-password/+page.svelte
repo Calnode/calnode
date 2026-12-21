@@ -38,8 +38,10 @@
 				body: JSON.stringify({ token, new_password: password })
 			});
 			if (res.ok) {
-				// The reset signs the user straight in.
-				window.location.href = '/admin';
+				// The reset signs the user straight in, unless two-factor
+				// authentication is on: then the login page asks for the code.
+				const data = await res.json().catch(() => ({}));
+				window.location.href = data.totp_required ? '/admin/login?step=totp' : '/admin';
 			} else {
 				const data = await res.json().catch(() => ({}));
 				error = data.error || tr('auth.reset.failed');

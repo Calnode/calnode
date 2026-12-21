@@ -82,7 +82,8 @@ func (h *Handler) sendMagicLink(ctx context.Context, userID, email string) {
 }
 
 // VerifyMagicLink handles GET /v1/auth/magic-link/verify?token=… — consumes the token, starts
-// a session, and redirects into the admin app. Invalid/expired/used tokens redirect to the
+// a session (or, with two-factor authentication on, asks for the code), and redirects into the
+// admin app. Invalid/expired/used tokens redirect to the
 // login page with an error flag.
 func (h *Handler) VerifyMagicLink(w http.ResponseWriter, r *http.Request) {
 	fail := func() {
@@ -120,9 +121,16 @@ func (h *Handler) VerifyMagicLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.createSession(r.Context(), w, userID); err != nil {
+	codeRequired, err := h.signIn(r.Context(), w, userID)
+	if err != nil {
 		h.logger.ErrorContext(r.Context(), "magic link: create session", "error", err)
 		fail()
+		return
+	}
+	// The link proves control of the mailbox, which is one factor. An account with
+	// two-factor authentication still has to give its code.
+	if codeRequired {
+		http.Redirect(w, r, h.baseURL+"/admin/login?step=totp", http.StatusFound)
 		return
 	}
 	http.Redirect(w, r, h.baseURL+"/admin/", http.StatusFound)
