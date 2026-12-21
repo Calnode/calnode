@@ -904,6 +904,15 @@
 		}
 	},
 	"auth": {
+		"totp": {
+			"title": "Authentification à deux facteurs",
+			"hint": "Saisissez le code à 6 chiffres de votre application d’authentification, ou l’un de vos codes de récupération.",
+			"code": "Code",
+			"back": "Retour à la connexion",
+			"wrongCode": "Ce code n’a pas été accepté. Attendez le suivant et réessayez.",
+			"expired": "La connexion a expiré. Veuillez recommencer.",
+			"tooMany": "Trop de tentatives. Patientez quelques minutes et réessayez."
+		},
 		"login": {
 			"headTitle": "Connexion — Calnode",
 			"title": "Connexion à Calnode",
@@ -1016,6 +1025,43 @@
 		},
 		"profile": {
 			"loading": "Chargement…",
+			"totp": {
+				"title": "Authentification à deux facteurs",
+				"description": "Un code issu d’une application d’authentification est demandé lors de la connexion par mot de passe ou par lien envoyé par e-mail. La connexion avec Google ou Microsoft s’appuie sur la protection de ce compte.",
+				"on": "Activée",
+				"off": "Désactivée",
+				"setUp": "Configurer l’authentification à deux facteurs",
+				"turnOff": "Désactiver l’authentification à deux facteurs",
+				"codesLeft": {
+					"one": "{count} code de récupération restant.",
+					"other": "{count} codes de récupération restants."
+				},
+				"confirmDescription": "Il vous faut une application d’authentification sur votre téléphone ou dans votre gestionnaire de mots de passe.",
+				"password": "Mot de passe actuel",
+				"continue": "Continuer",
+				"scanTitle": "Scannez le code QR",
+				"scanDescription": "Scannez-le avec votre application d’authentification, puis saisissez le code affiché.",
+				"qrAlt": "Code QR pour votre application d’authentification",
+				"manual": "Ou saisissez cette clé manuellement :",
+				"code": "Code à 6 chiffres",
+				"codeOrRecovery": "Code ou code de récupération",
+				"activate": "Activer",
+				"codesTitle": "Conservez vos codes de récupération",
+				"codesDescription": "Chaque code permet une seule connexion si vous perdez votre application d’authentification. Ils ne sont affichés que maintenant.",
+				"saved": "Je les ai enregistrés",
+				"disableDescription": "Confirmez avec un code de votre application d’authentification ou un code de récupération. Pour changer d’appareil, désactivez puis configurez à nouveau.",
+				"toast": {
+					"disabled": "L’authentification à deux facteurs est désactivée."
+				},
+				"error": {
+					"load": "Impossible de charger l’état de l’authentification à deux facteurs.",
+					"password": "Le mot de passe actuel est incorrect.",
+					"code": "Ce code n’a pas été accepté. Attendez le suivant et réessayez.",
+					"signInAgain": "Déconnectez-vous, reconnectez-vous et réessayez.",
+					"tooMany": "Trop de tentatives. Patientez quelques minutes et réessayez.",
+					"generic": "Une erreur s’est produite. Veuillez réessayer."
+				}
+			},
 			"section": {
 				"profile": "Profil",
 				"preferences": "Préférences"

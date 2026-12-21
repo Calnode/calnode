@@ -13,6 +13,13 @@ import (
 )
 
 // createSession inserts a session row and sets the session cookie on w.
+//
+// It does not ask for a second factor. A sign-in path this instance checks itself
+// (password, emailed link) goes through signIn instead. The direct callers are
+// exempt for a reason: Google/Microsoft sign-in relies on the provider's own
+// two-factor authentication, first-user claim and invite claim create the account
+// in the same request so it cannot have enrolled, and the demo does not allow
+// enrolment.
 func (h *Handler) createSession(ctx context.Context, w http.ResponseWriter, userID string) error {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -143,6 +150,14 @@ func (h *Handler) RevokeAllSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "revoke sessions: delete sessions", "error", err)
+		h.writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+
+	// A sign-in waiting for its two-factor code is a session about to exist.
+	if _, err := tx.ExecContext(r.Context(),
+		`DELETE FROM login_challenges WHERE user_id = ?`, targetID); err != nil {
+		h.logger.ErrorContext(r.Context(), "revoke sessions: delete login challenges", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}

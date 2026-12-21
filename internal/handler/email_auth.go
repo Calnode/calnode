@@ -72,13 +72,14 @@ func (h *Handler) LoginEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.createSession(r.Context(), w, userID); err != nil {
+	codeRequired, err := h.signIn(r.Context(), w, userID)
+	if err != nil {
 		h.logger.ErrorContext(r.Context(), "email login: create session", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 
-	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true, "totp_required": codeRequired})
 }
 
 // ChangePassword handles POST /v1/users/me/password — changes the authenticated
@@ -130,6 +131,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.revokeOtherSessions(r, user.ID)
+	h.dropLoginChallenges(r.Context(), user.ID)
 	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -226,5 +228,8 @@ func (h *Handler) AdminSetPassword(w http.ResponseWriter, r *http.Request) {
 		`DELETE FROM sessions WHERE user_id = ?`, targetID); err != nil {
 		h.logger.ErrorContext(r.Context(), "admin set password: revoke sessions", "error", err, "user_id", targetID)
 	}
+	// The target's second factor stays: an admin who sets a password must not be
+	// able to sign in as that member with it.
+	h.dropLoginChallenges(r.Context(), targetID)
 	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

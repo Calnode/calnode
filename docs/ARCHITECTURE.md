@@ -170,7 +170,8 @@ in a new path.
   secret), and eight `server_settings` columns: `smtp_pass_enc`,
   `google_client_secret_enc`, `zoom_client_secret_enc`, `llm_api_key_enc`,
   `stripe_secret_key_enc`, `stripe_webhook_secret_enc`, `livekit_api_secret_enc`,
-  `stt_api_key_enc` (Deepgram). Grep `_enc` across `internal/db/migrations/*.sql` for
+  `stt_api_key_enc` (Deepgram). Migration `00083` adds a fifth table,
+  `user_totp.secret_enc` (two-factor secrets, §6). Grep `_enc` across `internal/db/migrations/*.sql` for
   the current authoritative list — new integrations keep adding columns here.
 - The DEK is stored **wrapped** in `crypto_keystore`, encrypted by a **KEK** =
   `Argon2id(CALNODE_ENCRYPTION_KEY)` — params **64 MiB / 3 iterations / 2 lanes**,
@@ -179,8 +180,8 @@ in a new path.
 - On startup the vault unwraps the DEK ("DEK unwrapped from keystore (primary)").
 - CLI tools: `rotate_key` re-wraps the **same DEK** under a new platform secret
   (it does **not** rotate the DEK or re-encrypt columns); `recover_key` unwraps via
-  the recovery escrow; `reset_admin` is a bcrypt password reset (not part of the
-  crypto subsystem).
+  the recovery escrow; `reset_admin` is a bcrypt password reset and `reset_totp`
+  removes a user's two-factor enrolment (neither is part of the crypto subsystem).
 - **Dev caveat:** with no `CALNODE_ENCRYPTION_KEY` and a non-https BASE_URL, the
   vault generates an **ephemeral per-process DEK** (so any persisted `*_enc` data is
   unreadable across restarts). Production (https BASE_URL) hard-fails without the key.
@@ -209,6 +210,22 @@ the platform/recovery secret doesn't expose secrets.
   `POST /v1/auth/magic-link/request` + `GET …/verify`, `magic_link.go`, migration
   00040 — alongside password auth.) The actual user-creation path for non-first
   users is **invites** (`invite_tokens`), not OAuth self-registration.
+- **Two-factor authentication (TOTP, `totp.go`, `internal/totp`, migration `00083`)** is
+  opt-in per user and covers the sign-ins this instance checks itself. Password, magic link
+  and password reset end in **`signIn`**, which creates either the session or, for an
+  enrolled user, a five-minute **login challenge** (hashed in `login_challenges`, cookie
+  `calnode_2fa` scoped to `/v1/auth/totp`). The challenge is not a session;
+  `POST /v1/auth/totp/verify` exchanges it plus a code for one. ⛔ **A new sign-in path must
+  call `signIn`, not `createSession`.** The paths that call `createSession` directly are
+  Google/Microsoft (the provider's second factor applies), first-user and invite claim (the
+  account is created in that request) and the demo (no enrolment).
+  Codes are RFC 6238 SHA-1, 6 digits, ±1 step, and each time step is accepted once
+  (`last_step`). Guesses are capped per account (10 per 15 minutes, on `user_totp`) on top of
+  the per-IP limit. Enrolling needs the password again (without one, a sign-in from the last
+  15 minutes) and ends the user's other sessions; turning it off needs a code; neither
+  accepts an API key. Recovery codes are SHA-256-hashed, 50 random bits each.
+  Recovery without them: `calnode reset-totp <email>`. An admin setting a member's password
+  does not remove the member's second factor.
 - **CSRF:** cookie sessions are `SameSite=Lax` (blocks the classic cross-site write),
   plus a `SameOriginCheck` middleware (`internal/server`) that rejects a state-changing
   request whose Origin/Referer host ≠ the request Host — but only when the

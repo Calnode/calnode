@@ -28,6 +28,9 @@ func main() {
 		case "reset-admin":
 			runResetAdmin(os.Args[2:])
 			return
+		case "reset-totp":
+			runResetTOTP(os.Args[2:])
+			return
 		case "rotate-key":
 			runRotateKey(os.Args[2:])
 			return

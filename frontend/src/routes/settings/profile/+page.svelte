@@ -13,6 +13,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { toast } from 'svelte-sonner';
 	import { saveOnCmdS } from '$lib/save-shortcut';
+	import TotpSettings from '$lib/components/totp-settings.svelte';
 	import { createAsyncFlag } from '$lib/async-action.svelte';
 	import type CropperType from 'cropperjs';
 
@@ -309,6 +310,11 @@
 			{savingFlag.active ? $t('common.saving') : $t('common.save')}
 		</Button>
 	</form>
+
+	<!-- Outside the form: it saves itself, and Cmd+S must not be read as saving it. -->
+	<div class="mt-8">
+		<TotpSettings />
+	</div>
 {/if}
 
 <Dialog.Root bind:open={cropOpen} onOpenChange={(o) => { if (!o) cancelCrop(); }}>

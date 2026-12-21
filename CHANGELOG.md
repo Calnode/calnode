@@ -43,6 +43,13 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Two-factor authentication (TOTP) for the admin sign-in.** Opt-in per user under
+  Settings, Profile, with any authenticator app, plus ten single-use recovery codes. Once on,
+  the code is asked for after the password, after an emailed login link and after a password
+  reset. Google and Microsoft sign-in rely on the provider's own second factor; API keys and
+  MCP connections are unchanged. If both the authenticator and the recovery codes are lost,
+  `calnode reset-totp <email>` turns it off. The secret is encrypted with the vault key.
+  Migration `00083` adds three tables and changes no existing one.
 - **Booking metadata from the embed and the API, delivered in webhooks.** A booking can
   carry integration data such as UTM values, ad click ids or the landing page, so the
   embedding site's CRM can record where the lead came from. Send `metadata` (a flat JSON
