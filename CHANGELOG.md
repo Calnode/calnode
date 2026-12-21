@@ -211,6 +211,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   meeting and ignores any number sent with it. Requests without `location_choice` (API
   clients, MCP, a cached copy of the widget) behave exactly as before. `phone_outbound`
   event types ignore the field.
+- **The host's calendar event now shows where to meet.** For a fixed video link or an
+  in-person address, the event Calnode wrote to the host's calendar had an empty location;
+  the link was only in the emails and the admin. Bookings made before the upgrade are not
+  rewritten.
 - **Reminders whose time has already passed are skipped, not sent at once.** A booking made
   five hours ahead with reminders at 24 h and 2 h used to get the 24-hour reminder
   immediately, next to the confirmation, as if the meeting were still a day away.

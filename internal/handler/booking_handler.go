@@ -1332,6 +1332,12 @@ func (h *Handler) mintMeetingLink(ctx context.Context, b *booking.Booking, in bo
 	if onlineMeetingLocation(in.LocationType) && !autoGenMeet {
 		meetURL = b.LocationValue
 	}
+	// A fixed video link or a street address is the location as it stands: nothing is
+	// minted, and without this the host's calendar event had an empty location.
+	switch in.LocationType {
+	case "link", "custom_video", "in_person":
+		meetURL = b.LocationValue
+	}
 	// Zoom is an independent meeting-link provider (not tied to the host's calendar): for a
 	// Zoom-located event, default to the organizer's manual link, but if the primary host has
 	// connected their own Zoom account, mint a real meeting under it and use that join URL on
