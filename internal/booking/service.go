@@ -37,6 +37,11 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 		return nil, fmt.Errorf("booking: HostIDs must not be empty")
 	}
 
+	// A video link may carry the [random] placeholder; resolve it here, once, so the
+	// stored booking holds the concrete room URL and everything that reads the booking
+	// afterwards (emails, calendar, ICS, API, webhooks, reschedule) sees that same URL.
+	p.LocationValue = ResolveRoomPlaceholder(p.LocationType, p.LocationValue)
+
 	startStr := p.StartAt.UTC().Format(time.RFC3339Nano)
 	endStr := p.EndAt.UTC().Format(time.RFC3339Nano)
 

@@ -1716,7 +1716,9 @@
 					"pasteFallback": "ou collez un lien Zoom ci-dessous à utiliser pour chaque réservation."
 				},
 				"livekit": "Une salle vidéo sécurisée est créée automatiquement pour chaque réservation — aucun lien n'est nécessaire. Les invités rejoignent dans le navigateur. (Configurez le serveur dans Paramètres → Vidéo.)",
-				"phoneOutbound": "Le formulaire de réservation demande au participant son numéro de téléphone (obligatoire). Vous l'appelez à l'heure réservée ; le numéro est le lieu de la réservation et figure dans l'événement d'agenda et les e-mails sous forme de lien cliquable."
+				"phoneOutbound": "Le formulaire de réservation demande au participant son numéro de téléphone (obligatoire). Vous l'appelez à l'heure réservée ; le numéro est le lieu de la réservation et figure dans l'événement d'agenda et les e-mails sous forme de lien cliquable.",
+				"roomPlaceholder": "Ajoutez [random] dans le chemin de l'URL pour obtenir une salle distincte et impossible à deviner pour chaque réservation, par exemple https://meet.jit.si/rdv-[random]. Sans [random], toutes les réservations utilisent le même lien.",
+				"roomPlaceholderPreview": "Exemple pour une réservation : {url}"
 			}
 		},
 		"invite": {

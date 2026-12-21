@@ -1716,7 +1716,9 @@
 					"pasteFallback": "or paste a Zoom link below to use for every booking."
 				},
 				"livekit": "A secure video room is created automatically for each booking — no link needed. Guests join in the browser. (Set up the server in Settings → Video.)",
-				"phoneOutbound": "The booking form asks the attendee for their phone number (required). You call them at the booked time; the number is the booking's location, so it's in the calendar event and emails as a tap-to-call link."
+				"phoneOutbound": "The booking form asks the attendee for their phone number (required). You call them at the booked time; the number is the booking's location, so it's in the calendar event and emails as a tap-to-call link.",
+				"roomPlaceholder": "Add [random] to the URL path to get a separate, unguessable room for each booking, for example https://meet.jit.si/consult-[random]. Without it, every booking uses the same link.",
+				"roomPlaceholderPreview": "Example for a booking: {url}"
 			}
 		},
 		"invite": {
