@@ -79,7 +79,7 @@ prefer additive, nullable/defaulted columns.
 Calnode ships 12 locales (`en es fr fr-CA de el it nl pl pt sv ru`) on the booker-facing surfaces:
 booking page, manage/reschedule page, embed widget, the four emails, and the calendar
 invite. `de-x-neutral` is an opt-in wording variant, never offered in the switcher. The
-admin SPA is translated separately (`en` + `fr` + `de` today; only English is bundled).
+admin SPA is translated separately (`en` + `fr` + `de` + `nl` today; only English is bundled).
 The built-in video room is still English-only.
 
 **Translation PRs are very welcome** - both new languages and corrections to existing
@@ -135,7 +135,7 @@ one.
 2. Register the new file in `frontend/src/lib/i18n/catalog.ts`: a dynamic import in
    `loaders` (only English is bundled; the others load when the operator selects them)
    and the display name in `ADMIN_LOCALES`.
-3. Name the code the same way as booker locales: BCP-47 primary tag (`fr`, `de`).
+3. Name the code the same way as booker locales: BCP-47 primary tag (`fr`, `de`, `nl`).
 4. The operator picks the language in Settings → Profile → Preferences (stored in
    `localStorage`, with `navigator.languages` as the first-visit fallback).
 5. Run the catalog tests (`node --experimental-strip-types --test src/lib/i18n/catalog.test.ts`

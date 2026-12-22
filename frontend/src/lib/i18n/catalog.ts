@@ -3,7 +3,7 @@
 //
 // English is bundled statically; every other catalogue is a dynamic import,
 // fetched on first use (`loadCatalog`) so an English admin never downloads
-// French or German.
+// the others.
 //
 // Adding a locale: copy en.json to <code>.json, translate the values (keep
 // every key and any {placeholders}), then register a loader in `loaders` and
@@ -17,7 +17,8 @@ import en from './en.json' with { type: 'json' };
 export const ADMIN_LOCALES = [
 	{ code: 'en', name: 'English' },
 	{ code: 'fr', name: 'Français' },
-	{ code: 'de', name: 'Deutsch' }
+	{ code: 'de', name: 'Deutsch' },
+	{ code: 'nl', name: 'Nederlands' }
 ] as const;
 
 export type AdminLocale = (typeof ADMIN_LOCALES)[number]['code'];
@@ -34,7 +35,8 @@ const catalogs: Partial<Record<AdminLocale, Catalog>> = { en };
 // without an import attribute, and Vite's dev server refuses one with it.
 export const loaders: Partial<Record<AdminLocale, () => Promise<{ default: Catalog }>>> = {
 	fr: () => import('./fr.json'),
-	de: () => import('./de.json')
+	de: () => import('./de.json'),
+	nl: () => import('./nl.json')
 };
 
 /**

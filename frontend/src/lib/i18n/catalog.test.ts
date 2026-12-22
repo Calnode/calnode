@@ -3,8 +3,9 @@ import { before, describe, test } from 'node:test';
 import en from './en.json' with { type: 'json' };
 import fr from './fr.json' with { type: 'json' };
 import de from './de.json' with { type: 'json' };
+import nl from './nl.json' with { type: 'json' };
 
-const TRANSLATIONS = { fr, de } as const;
+const TRANSLATIONS = { fr, de, nl } as const;
 import {
 	isAdminLocale,
 	loadCatalog,
@@ -23,6 +24,7 @@ import {
 // The real dynamic imports are exercised by store.test.ts in the browser suite.
 loaders.fr = async () => ({ default: fr });
 loaders.de = async () => ({ default: de });
+loaders.nl = async () => ({ default: nl });
 
 const LINKED_SENTENCES: Record<string, string[]> = {
 	'calendar.noProvider.body': ['google'],
@@ -192,6 +194,7 @@ describe('locale matching', () => {
 		assert.equal(isAdminLocale('fr'), true);
 		assert.equal(isAdminLocale('ja'), false);
 		assert.equal(isAdminLocale('de'), true);
+		assert.equal(isAdminLocale('nl'), true);
 		assert.equal(isAdminLocale('fr-CA'), false);
 	});
 
@@ -200,6 +203,7 @@ describe('locale matching', () => {
 		assert.equal(matchAdminLocale('fr-FR'), 'fr');
 		assert.equal(matchAdminLocale('en-GB'), 'en');
 		assert.equal(matchAdminLocale('de-DE'), 'de');
+		assert.equal(matchAdminLocale('nl-BE'), 'nl');
 		assert.equal(matchAdminLocale('ja-JP'), null);
 	});
 

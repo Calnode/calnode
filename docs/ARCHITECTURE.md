@@ -1562,18 +1562,18 @@ catalog. It deliberately stops at the LiveKit room and at content the operator w
 | Host and operator emails (new-booking, cancellation and reschedule notices to the host; login link, password reset, team invitation, email-settings test) | yes - in the operator's fallback language |
 | Calendar invite title + description | yes |
 | Conversational booking assistant | yes (replies in the visitor's language) |
-| **Admin SPA** (`frontend/`) | **yes** - `en` + `fr` + `de` (`frontend/src/lib/i18n/`); English is source of truth |
+| **Admin SPA** (`frontend/`) | **yes** - `en` + `fr` + `de` + `nl` (`frontend/src/lib/i18n/`); English is source of truth |
 | **LiveKit room** (`livekit-room.html` + `livekit-room.js`) | **no** - see below |
 | **Admin-authored content** (event names, descriptions, intake questions, custom email copy) | **no** - stored as the operator typed it; an untouched default email note is translated, see §12 |
 | IANA timezone identifiers | no - shown as `Europe/Berlin`, not localized |
 
 The admin SPA is a separate catalog from the booker locales. `frontend/src/lib/i18n/`
 ships nested JSON (`en.json` source of truth, `fr.json` a native-speaker translation,
-`de.json` a contributed translation without a separate native review).
+`de.json` and `nl.json` contributed translations without a separate native review).
 `t` / `tr` look up a dotted key, interpolate `{placeholders}`, and fall back to English
 then to the key itself. Only English is bundled; every other catalogue is a dynamic import
 (`loadCatalog`) fetched when that locale is first selected, so an English admin never
-downloads French or German. The locale store only switches once the catalogue is in, and the
+downloads the others. The locale store only switches once the catalogue is in, and the
 root `+layout.ts` holds the first render until the starting locale's catalogue has loaded,
 so nothing flashes in the wrong language. If the import fails, the locale still applies and
 every string reads as English. Locale resolution is client-side: a stored preference
