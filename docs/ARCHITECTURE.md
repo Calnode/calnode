@@ -1535,7 +1535,7 @@ LLM summary) — the next build; consent-gated (§8.11/§15 of the PRD).
 
 ## 23. Languages (i18n)
 
-Calnode ships **12 locales**: `en` (source) · `es` · `fr` · `fr-CA` · `de` · `el` · `it` · `nl` · `pl` · `pt` · `ru` · `sv`. `de-x-neutral` is an opt-in wording variant, never offered in the switcher. The admin SPA catalogue is a separate system (`en`, `fr`, `de`; only English is bundled, the others load on selection).
+Calnode ships **12 locales**: `en` (source) · `es` · `fr` · `fr-CA` · `de` · `el` · `it` · `nl` · `pl` · `pt` · `ru` · `sv`. `de-x-neutral` is an opt-in wording variant, never offered in the switcher. The admin SPA catalogue is a separate system (`en`, `fr`, `de`, `nl`; only English is bundled, the others load on selection).
 
 `fr-CA` is the first **regional** locale, and it is a separate file rather than a fallback
 because the differences are real: `courriel` not `e-mail`, `reporter`/`report` not

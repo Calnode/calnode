@@ -168,7 +168,7 @@
 		"table": {
 			"attendee": "Deelnemer",
 			"host": "Host",
-			"event": "Event",
+			"event": "Eventtype",
 			"startTime": "Begintijd",
 			"status": "Status"
 		},
@@ -520,7 +520,7 @@
 	"teams": {
 		"headTitle": "Teams — Calnode",
 		"title": "Teams",
-		"subtitle": "Groepeer leden voor round robin- en groepsevents.",
+		"subtitle": "Groepeer leden voor eventtypes met round robin of groepen.",
 		"newTeam": "Nieuw team",
 		"newTeamForm": {
 			"title": "Nieuw team"
@@ -764,13 +764,13 @@
 		},
 		"fieldsCount": "{count} velden",
 		"tooltip": {
-			"deliveries": "Recente afleveringen",
-			"hideDeliveries": "Afleveringen verbergen",
+			"deliveries": "Recente leveringen",
+			"hideDeliveries": "Leveringen verbergen",
 			"delete": "Webhook verwijderen"
 		},
 		"deliveries": {
-			"loading": "Afleveringen laden…",
-			"empty": "Nog geen afleveringen voor deze webhook.",
+			"loading": "Leveringen laden…",
+			"empty": "Nog geen leveringen voor deze webhook.",
 			"event": "Gebeurtenis",
 			"http": "HTTP",
 			"attempts": "Pogingen",
@@ -1304,7 +1304,7 @@
 					"manual": {
 						"step1": "Open Webhooks in Resend en kies Add webhook.",
 						"endpointLabel": "Endpoint-URL:",
-						"step3": "Event: email.received.",
+						"step3": "Gebeurtenis: email.received.",
 						"step4": "Kopieer het signing secret van de webhook, plak het hier en sla op:"
 					},
 					"secretPlaceholder": "whsec_..."
@@ -1424,8 +1424,8 @@
 				"subtitle": "Registreer deze URL in LiveKit, zodat opnamen met de juiste duur worden afgerond en netjes stoppen als een meeting eindigt. Opnemen werkt ook zonder, maar dan minder betrouwbaar.",
 				"step1": "1. Open in LiveKit Cloud Project → Settings → Webhooks ({docs}).",
 				"docs": "documentatie",
-				"step2": "2. Voeg een webhook toe met de bovenstaande URL en koppel dezelfde API-sleutel die je hier hebt ingevuld. Die ondertekent de events, zodat Calnode ze kan verifiëren.",
-				"step3": "3. Sla op. LiveKit stuurt alle events van het project naar deze ene URL; Calnode verifieert elke handtekening en gebruikt de events die met opnamen te maken hebben."
+				"step2": "2. Voeg een webhook toe met de bovenstaande URL en koppel dezelfde API-sleutel die je hier hebt ingevuld. Die ondertekent de gebeurtenissen, zodat Calnode ze kan verifiëren.",
+				"step3": "3. Sla op. LiveKit stuurt alle gebeurtenissen van het project naar deze ene URL; Calnode verifieert elke handtekening en gebruikt de gebeurtenissen die met opnamen te maken hebben."
 			},
 			"notetaker": {
 				"title": "AI-notities van meetings (notulist)",
@@ -1438,7 +1438,7 @@
 				}
 			},
 			"toast": {
-				"saved": "Opgeslagen. “Calnode Video (LiveKit)” is nu te kiezen als locatie van een event.",
+				"saved": "Opgeslagen. “Calnode Video (LiveKit)” is nu te kiezen als locatie van een eventtype.",
 				"webhookCopied": "Webhook-URL gekopieerd",
 				"copyFailed": "Kopiëren is mislukt. Selecteer en kopieer de tekst handmatig.",
 				"disconnected": "LiveKit ontkoppeld",
@@ -1565,7 +1565,7 @@
 			"basePrompt": {
 				"summary": "Ingebouwde basisinstructies bekijken (alleen-lezen)"
 			},
-			"privacy": "Privacy: de assistent krijgt alleen berekende beschikbaarheid en openbare gegevens van events, en nooit de titels van je agenda-items, deelnemers of andere privégegevens. Gelden er strenge eisen voor de locatie van gegevens, gebruik dan een endpoint dat je zelf beheert.",
+			"privacy": "Privacy: de assistent krijgt alleen berekende beschikbaarheid en openbare gegevens van eventtypes, en nooit de titels van je agenda-items, deelnemers of andere privégegevens. Gelden er strenge eisen voor de locatie van gegevens, gebruik dan een endpoint dat je zelf beheert.",
 			"toast": {
 				"savedOn": "Opgeslagen. AI is ingeschakeld.",
 				"saved": "Opgeslagen",
@@ -1795,7 +1795,7 @@
 			"amount": "Bedrag",
 			"currency": "Valuta",
 			"currencyPlaceholder": "eur",
-			"hint": "Laat op 0 staan voor een gratis event. Met een prijs gaan boekers eerst naar Stripe Checkout voordat het tijdslot wordt bevestigd. Hiervoor moet {stripe} zijn gekoppeld.",
+			"hint": "Laat op 0 staan voor een gratis eventtype. Met een prijs gaan boekers eerst naar Stripe Checkout voordat het tijdslot wordt bevestigd. Hiervoor moet {stripe} zijn gekoppeld.",
 			"stripeLink": "Stripe"
 		},
 		"scheduling": {
@@ -1812,8 +1812,8 @@
 			"maxActiveHint": "Aantal komende boekingen dat één deelnemer (per e-mailadres) mag hebben. 0 = onbeperkt"
 		},
 		"hosts": {
-			"intro": "Wie dit event kan hosten en hoe meetings worden bemand.",
-			"who": "Wie kan dit event hosten?",
+			"intro": "Wie dit eventtype kan hosten en hoe meetings worden bemand.",
+			"who": "Wie kan dit eventtype hosten?",
 			"justMe": "Alleen ik",
 			"justOwner": "Alleen {owner}",
 			"specificPeople": "Specifieke personen",
@@ -1876,7 +1876,7 @@
 			"testSent": "De testmail is naar je inbox verstuurd.",
 			"smtpNotConfigured": "SMTP is niet ingesteld: {smtp}.",
 			"assistantGreeting": "Begroeting van de assistent",
-			"assistantGreetingHint": "De openingszin van de chatassistent op de boekingspagina van dit event. Laat leeg om de ingebouwde begroeting te gebruiken, die automatisch wordt vertaald naar de taal van de bezoeker. Een eigen begroeting wordt in elke taal precies zo getoond als je die schrijft.",
+			"assistantGreetingHint": "De openingszin van de chatassistent op de boekingspagina van dit eventtype. Laat leeg om de ingebouwde begroeting te gebruiken, die automatisch wordt vertaald naar de taal van de bezoeker. Een eigen begroeting wordt in elke taal precies zo getoond als je die schrijft.",
 			"greetingPlaceholder": "Hallo! Vertel me ongeveer wanneer je wilt afspreken…",
 			"subjectPlaceholder": {
 				"confirmation": "Boeking bevestigd: {name}",
@@ -1897,7 +1897,7 @@
 		"saveInProgress": "Opslaan…",
 		"toast": {
 			"saved": "Wijzigingen opgeslagen",
-			"transferred": "Event overgedragen",
+			"transferred": "Eventtype overgedragen",
 			"saveFailed": "De wijzigingen konden niet worden opgeslagen"
 		},
 		"validation": {
@@ -1983,7 +1983,7 @@
 		"preview": {
 			"sampleAttendee": "Alex Jansen",
 			"sampleHost": "Host",
-			"sampleEventFallback": "Mijn event",
+			"sampleEventFallback": "Mijn afspraak",
 			"locationLine": "Locatie:  {value}",
 			"confirmation": {
 				"body": "Hallo {attendee},\n\nJe boeking is bevestigd.\n\nAfspraak: {event}\nMet:      {host}\nBegin:    {start}\nEinde:    {end}{location}\n\nBoekingsreferentie: preview-test\n\nAnnuleren doe je hier:\n[boekingspagina]{note}\n— Calnode"
@@ -2004,7 +2004,7 @@
 		},
 		"ownerFallback": "de eigenaar",
 		"error": {
-			"transfer": "Het event kon niet worden overgedragen",
+			"transfer": "Het eventtype kon niet worden overgedragen",
 			"loadHosts": "De hosts konden niet worden geladen",
 			"loadMembers": "De leden konden niet worden geladen",
 			"loadTeams": "De teams konden niet worden geladen",

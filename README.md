@@ -224,7 +224,7 @@ domains, Resend email, Google & Microsoft OAuth, Litestream backups, troubleshoo
   `Accept-Language` with a footer switcher and an operator-set fallback language; the
   booker's choice is stored on the booking, so reminders arrive in the language they
   booked in. Adding a language is adding one JSON file - no code change. *(The admin UI
-  ships English, French and German; the built-in video room is
+  ships English, French, German and Dutch; the built-in video room is
   English-only. Most non-English translations are machine drafts and none has had a full
   native review; Polish was contributed and grammar-checked by a native speaker -
   corrections by PR are very welcome.)*
