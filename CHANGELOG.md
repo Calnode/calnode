@@ -221,6 +221,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Fixed
 
+- **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
+  honeypot field on the booking page and in the embed widget is now read-only, which
+  browsers skip when they autofill a form. (#33)
 - **Time-of-day tabs no longer overlap.** In the three-column layout the slot column is
   narrow enough that longer labels (German "Nachmittag") ran into each other; the tabs now
   keep their label width and wrap onto a second row when they don't fit. (#274)

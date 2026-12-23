@@ -127,3 +127,22 @@ func TestEmbedJSDoesNotDependOnBookingLogic(t *testing.T) {
 		}
 	}
 }
+
+// TestBookingSurfaces_honeypotIsReadonly: browsers autofill hidden fields but skip
+// read-only ones, so without this a real attendee can be rejected as a bot (#33).
+func TestBookingSurfaces_honeypotIsReadonly(t *testing.T) {
+	for name, src := range map[string]string{
+		"book.html": bookTmplSrc,
+		"embed.js":  string(embedJS),
+	} {
+		var trap string
+		for _, line := range strings.Split(src, "\n") {
+			if strings.Contains(line, "tabindex") && strings.Contains(line, "hp_extra") {
+				trap = line
+			}
+		}
+		if !strings.Contains(trap, "readonly") {
+			t.Errorf("%s: honeypot input is not readonly: %q", name, strings.TrimSpace(trap))
+		}
+	}
+}

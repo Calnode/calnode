@@ -563,7 +563,8 @@ An event type can set a **post-booking redirect** (`redirect_url`, `redirect_wit
 - **Public-surface abuse controls:** the `/slots` endpoint is rate-limited (60/min/IP,
   `slotsRL`) and `POST /v1/bookings` (20/min/IP, `bookingRL`); a per-email hourly cap
   (`maxBookingsPerEmailPerHour`) backstops rotating-IP spam; and the booking form has a
-  hidden **honeypot** (`company`) that rejects bots. Booker email *verification* is
+  hidden, read-only **honeypot** (`hp_extra`) that rejects bots; `readonly` keeps browser
+  autofill from filling it for a real person. Booker email *verification* is
   intentionally absent — it would need a pending-booking state (a deliberate non-goal).
 - **Cancel:** `CancelBooking` (admin) and `CancelByToken` (manage link) share
   `Handler.cancelSideEffects` — loops `booking_hosts`, cancels each host's calendar
