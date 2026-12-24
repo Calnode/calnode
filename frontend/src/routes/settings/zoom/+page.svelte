@@ -11,6 +11,10 @@
 	import { t, tr } from '$lib/i18n';
 	import LinkedText from '$lib/i18n/linked-text.svelte';
 
+	// What Zoom Calendar needs on top of the meeting scope (internal/zoom/calendar.go).
+	const CALENDAR_SCOPES =
+		'calendar:read:list_calendar_lists, calendar:read:list_events, calendar:write:event, calendar:update:event, calendar:delete:event';
+
 	const loadingFlag = createAsyncFlag(true);
 	const savingFlag = createAsyncFlag();
 
@@ -155,6 +159,10 @@
 					/>
 				</div>
 			{/if}
+
+			<p class="mt-4 text-xs text-muted-foreground">
+				{$t('settings.zoom.calendarScopes', { scopes: CALENDAR_SCOPES })}
+			</p>
 
 			<div class="mt-5">
 				<Button onclick={save} disabled={savingFlag.active}>

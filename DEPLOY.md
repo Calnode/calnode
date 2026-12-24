@@ -92,7 +92,7 @@ Releases published before this was added have checksums only.
 | `EMAIL_SMTP_CONNECT_HOST` / `EMAIL_SMTP_CONNECT_PORT` | no | SMTP host / port | TCP relay address, loaded at startup. Applies to environment and database SMTP settings; TLS and authentication still use the SMTP host. |
 | `EMAIL_SMTP_TLS` / `_STARTTLS` | no | `false` | `STARTTLS` for 587, implicit `TLS` for 465. |
 | `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | no | `bookings@localhost` / `Calnode` | The From identity. |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | — | Google sign-in + calendar. Seeds Settings → Google OAuth on first boot; once stored there, the database value wins (see the precedence note above). |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | — | Google sign-in + calendar. Seeds Settings → Google on first boot; once stored there, the database value wins (see the precedence note above). |
 | `LITESTREAM_REPLICA_URL` | recommended | — | Enables continuous SQLite backup (see §6). |
 | `COOKIE_SECURE` | no | https→true | Override cookie Secure flag; defaults from `BASE_URL` scheme. |
 | `TRUSTED_PROXY_CIDRS` | no | — | Comma-separated CIDRs (a bare address = one host) whose `X-Forwarded-For` is believed when keying per-IP rate limits, e.g. `10.0.0.0/8`. Include a fronting CDN's own ranges so the walk steps over its edge and lands on the visitor. Unset ⇒ the header is ignored and the limit keys on the TCP peer, so behind a CDN every visitor shares one bucket. **Only list networks you control**: anything in the list can name any client IP it likes. Single-value vendor headers (`CF-Connecting-IP`, `X-Real-IP`) are never read, from any peer. |
@@ -225,10 +225,26 @@ https://<your-domain>/v1/auth/callback
 https://<your-domain>/v1/calendar/callback
 ```
 
-Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (env or Settings → Google OAuth — the
+Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (env or Settings → Google — the
 page shows the exact redirect URIs for the running instance). Calendar is a
 sensitive scope, so submit the app for verification before wide public use
 (unverified = warning screen + 100-user cap).
+
+### Microsoft 365 / Outlook (sign-in + calendar)
+
+In the Microsoft Entra admin center → App registrations → your app → Authentication, add
+these **Web** redirect URIs:
+
+```
+https://<your-domain>/v1/auth/microsoft/callback
+https://<your-domain>/v1/calendar/callback
+```
+
+Enter the application (client) ID, a client secret and the tenant in **Settings →
+Microsoft 365**, which lists the steps and permissions, or set `MICROSOFT_CLIENT_ID`,
+`MICROSOFT_CLIENT_SECRET` and `MICROSOFT_TENANT`. Saved settings win over the environment;
+clearing the client ID there falls back to it. Keep the tenant on `common` unless only one
+organization may connect.
 
 ---
 
@@ -406,7 +422,8 @@ Full setup guide, including recording consent, the AI notetaker, and host contro
 Optional. With a Zoom app configured in **Settings → Zoom**, each host connects their own
 Zoom account (Calendar page) and a Zoom-located booking gets a meeting minted under the
 assigned host's account. The settings page shows the exact **Redirect URL** to register
-(`https://<your-domain>/v1/zoom/callback`).
+(`https://<your-domain>/v1/zoom/callback`). With a few extra scopes hosts can connect their
+**Zoom Calendar** through the same app; see [docs/ZOOM.md](docs/ZOOM.md).
 
 **Who can connect depends on how the Zoom app is distributed, and that is Zoom's rule,
 not Calnode's.** A Zoom **General app** that is not published to the Zoom App Marketplace
@@ -439,7 +456,7 @@ video rooms (§7) need no per-host account at all.
 
 Open `https://<your-domain>/` → it redirects to `/admin/`. On a fresh database
 you'll be guided through **first-run setup** (create the owner account). Then:
-Settings → Email, → Google OAuth, → Branding (logo, business name), and create your
+Settings → Email, → Google or Microsoft 365, → Branding (logo, business name), and create your
 first event type + availability.
 
 ---
