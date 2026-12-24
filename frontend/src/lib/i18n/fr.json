@@ -383,7 +383,7 @@
 			"serverUrl": "URL du serveur",
 			"serverPlaceholder": "https://cloud.example.com/remote.php/dav",
 			"username": "Nom d'utilisateur / e-mail",
-			"usernamePlaceholder": "vous@icloud.com",
+			"usernamePlaceholder": "vous@example.com",
 			"appPassword": "Mot de passe d'application",
 			"icloudHelp": "Créez un mot de passe d'application sur appleid.apple.com",
 			"fastmailHelp": "Créez un mot de passe d'application dans les paramètres Fastmail",
