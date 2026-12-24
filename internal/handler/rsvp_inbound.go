@@ -17,19 +17,20 @@ import (
 	"github.com/calnode/calnode/internal/webhook"
 )
 
-// RSVP tracking for Calnode-sent invites (migration 00069).
+// RSVP tracking for Calnode-sent invites (migrations 00069 and 00084).
 //
 // A booker's Yes/No/Maybe is an iTIP REPLY their mail client emails to the invite's
 // ORGANIZER. When RSVP tracking is set up, that organizer is a private per-booking address
-// on a domain Resend receives for (rsvp+<token>@reply.example.com). Resend calls
-// POST /v1/email/inbound/resend with the message's metadata; Calnode checks the signature,
-// fetches the message, reads the REPLY and records the answer on the booking.
+// (rsvp+<token>@reply.example.com), and the reply reaches Calnode the way mail is set up
+// (rsvpRoute): Resend's own webhook, another email service's webhook (rsvp_routes.go), or a
+// mailbox read over IMAP when mail goes out over SMTP.
 //
 // An answer is recorded only when all of these hold:
-//   - the webhook carries a valid Resend signature;
+//   - the delivery is authentic: Resend's signature, the key in the webhook URL, or a
+//     mailbox Calnode logged in to;
 //   - it is addressed to the unguessable per-booking reply address of a booking that is
 //     still confirmed and upcoming;
-//   - Resend authenticated the message's From domain (DMARC or DKIM pass) and that From is
+//   - the message's From domain is authenticated (DMARC or DKIM pass) and that From is
 //     the booking's booker. The REPLY body itself is sender-controlled, so its ATTENDEE
 //     line alone proves nothing: anyone holding a forwarded invite could write one;
 //   - the REPLY is for this booking's event, and answers for the booker.
@@ -42,21 +43,18 @@ var fetchReceived = mailer.FetchReceived
 var rsvpStatuses = map[string]bool{"accepted": true, "declined": true, "tentative": true}
 
 // rsvpAddress returns the configured RSVP inbox (e.g. rsvp@reply.example.com) when RSVP
-// tracking can actually work end to end: an address, the Resend webhook secret to trust
-// deliveries, and a Resend API key to fetch them. "" otherwise, and invites fall back to
+// tracking can work with the way mail is set up. "" otherwise, and invites fall back to
 // the plain sender, which is what they would get anyway.
 func (h *Handler) rsvpAddress(ctx context.Context) string {
-	var addr, secretEnc, apiKeyEnc string
-	if err := h.db.QueryRowContext(ctx,
-		`SELECT rsvp_address, resend_webhook_secret_enc, resend_api_key_enc FROM server_settings WHERE id = 1`).
-		Scan(&addr, &secretEnc, &apiKeyEnc); err != nil {
+	s, err := h.loadRSVP(ctx)
+	if err != nil {
 		h.logger.ErrorContext(ctx, "load rsvp settings", "error", err)
 		return ""
 	}
-	if addr == "" || secretEnc == "" || apiKeyEnc == "" {
+	if !s.ready {
 		return ""
 	}
-	return addr
+	return s.addr
 }
 
 // replyToken is 128 bits of randomness, lower-case base32 so it survives case-folding
@@ -64,8 +62,8 @@ func (h *Handler) rsvpAddress(ctx context.Context) string {
 var replyToken = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // newReplyAddress derives a private per-booking address from the RSVP inbox:
-// rsvp@reply.example.com → rsvp+<token>@reply.example.com. Resend receives every local
-// part at its domain, so no mailbox has to exist for it.
+// rsvp@reply.example.com → rsvp+<token>@reply.example.com. An email service receives every
+// local part at its domain, and mail servers deliver a +tag to the mailbox before it.
 func newReplyAddress(base string) (string, error) {
 	local, domain, ok := strings.Cut(base, "@")
 	if !ok || local == "" || domain == "" {
@@ -170,21 +168,32 @@ func (h *Handler) InboundEmailResend(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusBadGateway, "could not fetch the received email")
 		return
 	}
+	status, ignored, err := h.acceptReply(ctx, bookingID, bookerEmail, msg)
+	switch {
+	case err != nil:
+		h.logger.ErrorContext(ctx, "inbound email: record rsvp", "error", err, "booking_id", bookingID)
+		h.writeError(w, http.StatusInternalServerError, "internal error")
+	case ignored != "":
+		ignore(ignored)
+	default:
+		h.writeJSON(w, http.StatusOK, map[string]string{"rsvp_status": status})
+	}
+}
+
+// acceptReply records the answer in a message addressed to a booking's reply address, or
+// says why it is not one to act on. The sender must have been authenticated already.
+func (h *Handler) acceptReply(ctx context.Context, bookingID, bookerEmail string, msg mailer.ReceivedEmail) (status, ignored string, err error) {
 	from, err := mail.ParseAddress(msg.From)
 	if err != nil || !strings.EqualFold(from.Address, bookerEmail) || !msg.SenderAuthenticated() {
-		ignore("not sent, verifiably, by this booking's booker")
-		return
+		return "", "not sent, verifiably, by this booking's booker", nil
 	}
 	reply, err := mailer.ParseICSReply(msg.Raw)
 	if err != nil {
-		ignore("no calendar reply in message")
-		return
+		return "", "no calendar reply in message", nil
 	}
 	if !strings.EqualFold(reply.UID, bookingID+"@calnode") {
-		ignore("reply is for a different event")
-		return
+		return "", "reply is for a different event", nil
 	}
-	status := ""
 	for _, a := range reply.Attendees {
 		if strings.EqualFold(a.Email, bookerEmail) {
 			status = a.PartStat
@@ -192,20 +201,17 @@ func (h *Handler) InboundEmailResend(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !rsvpStatuses[status] {
-		ignore("no answer from this booking's booker")
-		return
+		return "", "no answer from this booking's booker", nil
 	}
 
 	changed, err := h.recordRSVP(ctx, bookingID, status)
 	if err != nil {
-		h.logger.ErrorContext(ctx, "inbound email: record rsvp", "error", err, "booking_id", bookingID)
-		h.writeError(w, http.StatusInternalServerError, "internal error")
-		return
+		return "", "", err
 	}
-	h.writeJSON(w, http.StatusOK, map[string]string{"rsvp_status": status})
 	if changed {
 		h.enqueueRSVPWebhook(ctx, bookingID, status)
 	}
+	return status, "", nil
 }
 
 // bookingForReplyAddress finds the booking one of the recipients was minted for, and that
@@ -235,7 +241,7 @@ func (h *Handler) bookingForReplyAddress(ctx context.Context, recipients []strin
 	return "", ""
 }
 
-// recordRSVP stores the booker's answer, reporting whether it changed. Resend retries and
+// recordRSVP stores the booker's answer, reporting whether it changed. Services retry and
 // clients re-send the same answer, so an unchanged answer is a no-op, not a new event.
 func (h *Handler) recordRSVP(ctx context.Context, bookingID, status string) (bool, error) {
 	res, err := h.db.ExecContext(ctx, `

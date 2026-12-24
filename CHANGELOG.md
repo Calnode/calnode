@@ -43,6 +43,19 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Send email through 18 more services' APIs.** Settings → Email has a "Send email with"
+  choice: Amazon SES, Brevo, Elastic Email, Hyvor Relay, Lettermint, MailerSend, Mailgun,
+  Mailjet, Mailtrap, Plunk, Postal, Postmark, Scaleway TEM, SendGrid, SMTP2GO, Stalwart,
+  useSend and Zoho ZeptoMail. They send over HTTPS, so they work on hosts that block SMTP.
+  The page now has one choice, a service (Resend included) or SMTP, and shows only the
+  fields that belong to it. With a service you can switch on SMTP as a fallback for emails it
+  fails to send. Existing Resend and SMTP setups keep working as they are.
+- **RSVP tracking without Resend.** It now follows the "Send email with" choice: Amazon SES,
+  Lettermint, MailerSend, Mailgun, Postal, Postmark and SendGrid pass answers on by webhook;
+  with SMTP, Stalwart or an SMTP fallback Calnode reads them from a mailbox over IMAP. Other
+  services need the fallback, and the page says so. It has an on/off switch now; existing
+  Resend setups stay on.
+
 - **Booking colours can be themed with CSS custom properties.** Every colour on the booking
   page, the manage page, the directory and the embed widget now reads a `--booking-*`
   property (`--booking-bg`, `--booking-text`, `--booking-border`, ...) whose fallback is
