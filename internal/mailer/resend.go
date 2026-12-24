@@ -38,10 +38,9 @@ var ErrEmailRejected = errors.New("email rejected by provider")
 // misconfiguration. Resend's own guidance is to prefer the HTTPS API regardless, since
 // port 443 is never blocked.
 //
-// Deliberately concrete rather than a provider abstraction: Resend is already the
-// documented recommendation in DEPLOY.md, and one working transport beats a plugin
-// framework built for providers nobody has asked for. A second provider means a second
-// file implementing Mailer, not a redesign.
+// Resend stands apart from the services in api.go because its key does more than send: RSVP
+// tracking uses it to set up a webhook and read replies (resend_inbound.go), and keeps
+// doing so when another service delivers the mail.
 type Resend struct {
 	apiKey   string
 	from     string

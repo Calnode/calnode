@@ -184,17 +184,23 @@ arguments) and nothing else; it is not a printf and must not become one.
 **If you are building a plural form, a duration or a date format in JavaScript, you have
 crossed the line** - move it into `book.go` and send the result.
 
-## Email - two transports, and the SMTP trap
+## Email - three transports, and the SMTP trap
 
-`internal/mailer` has **two** real transports behind one `Mailer` interface: `smtp.go` and
-`resend.go` (HTTPS to `api.resend.com`). **`handler.BuildMailer` is the ONLY place the
-choice is made** - boot (`server.go`) and settings-save both call it, so they cannot drift.
-The rule: a Resend API key selects HTTPS, else an SMTP host selects SMTP, else `Noop`.
+`internal/mailer` has **three** real transports behind one `Mailer` interface: `smtp.go`,
+`resend.go` (HTTPS to `api.resend.com`) and `api.go` (HTTPS to any service in the
+`APIProviders` table: SES, Brevo, Postmark, Mailgun, Postal, Stalwart, ...).
+**`handler.BuildMailer` is the ONLY place the choice is made** - boot (`server.go`) and
+settings-save both call it, so they cannot drift.
+The rule: `email_provider` is the admin's choice (`smtp`, `resend` or an `APIProviders` ID).
+Empty means an install from before that choice existed: a Resend API key selects HTTPS, else an
+SMTP host selects SMTP. Nothing usable is `Noop`.
 
 - **Do not turn this into probe-and-fallback.** It was considered and rejected: a probe
   tests reachability at boot rather than at send time, an open TCP port is not a working
   delivery path, and silent switching masks a broken SMTP config while making "which path
-  sent this?" unanswerable. Credentials state intent.
+  sent this?" unanswerable. The configuration states intent. The **SMTP fallback**
+  (`email_smtp_fallback`, `mailer.Fallback`) is not that: the admin switches it on, it acts on
+  a send that failed, each use is logged, and the test button tests both routes separately.
 - **Why the HTTPS path exists at all:** several platforms (Railway below Pro) block
   outbound SMTP by *dropping* packets. It presents as a hang, then as a credentials
   problem, on every SMTP port, for every provider. Nothing at the SMTP layer fixes it.
@@ -205,6 +211,17 @@ The rule: a Resend API key selects HTTPS, else an SMTP host selects SMTP, else `
   makes clients show RSVP instead of a file. The Resend path sets `content_type`
   explicitly; if invites ever arrive as plain attachments, look there first
   (`TestICSAttachmentKeepsItsMethodParameter`).
+- **Adding an email service = one entry in `APIProviders`** plus a case in `TestAPI_requests`,
+  which fails for a provider without one. The settings page reads the list from the API, so it
+  needs no change. Three things to look up in the service's docs: does it report failures
+  inside a 2xx (then set `refused`), does its attachment type field keep `method=REQUEST` (if
+  not, set `PlainInvites`; prefer an endpoint that takes raw MIME), and does it echo the key
+  in errors (`detail` redacts it).
+- **RSVP tracking follows the sending choice** (`rsvpRoute`): Resend's webhook, a service's
+  inbound webhook, or a mailbox over IMAP (SMTP, the fallback, Stalwart). A service that can
+  hand over the original message gets `Receives` + `receive` in `APIProviders` and a case in
+  `TestReceive_everyWebhookService`; one that cannot stays empty and uses the fallback. Never
+  trust an `Authentication-Results` header in a message: the sender can write it.
 - Adding a secret to email settings: use `storeEmailSecret`, and make the JSON field a
   **pointer** so "omitted" (keep) stays distinguishable from `""` (clear).
 

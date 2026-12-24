@@ -167,10 +167,11 @@ in a new path.
   `calendar_connections.access_token_enc` + `refresh_token_enc`,
   `zoom_connections.access_token_enc` + `refresh_token_enc` (its own table — Zoom is
   a meeting-link provider, not a calendar), `webhooks.secret_enc` (webhook signing
-  secret), and eight `server_settings` columns: `smtp_pass_enc`,
+  secret), and these `server_settings` columns: `smtp_pass_enc`,
   `google_client_secret_enc`, `zoom_client_secret_enc`, `llm_api_key_enc`,
   `stripe_secret_key_enc`, `stripe_webhook_secret_enc`, `livekit_api_secret_enc`,
-  `stt_api_key_enc` (Deepgram). Migration `00083` adds a fifth table,
+  `stt_api_key_enc` (Deepgram), `resend_api_key_enc`, `resend_webhook_secret_enc`,
+  `email_api_key_enc`, `email_api_secret_enc`. Migration `00083` adds a fifth table,
   `user_totp.secret_enc` (two-factor secrets, §6). Grep `_enc` across `internal/db/migrations/*.sql` for
   the current authoritative list — new integrations keep adding columns here.
 - The DEK is stored **wrapped** in `crypto_keystore`, encrypted by a **KEK** =
@@ -697,9 +698,23 @@ goose's normal transaction. The column now sits last in both tables.
 Yes/No/Maybe is an iTIP `REPLY` their mail client emails to the invite's `ORGANIZER`. Each
 booking's organizer address is fixed at its first send (`bookings.invite_organizer`,
 `bookingInviteOrganizer`), because clients match later updates by UID *and* organizer. With
-RSVP tracking set up (Settings → Email: an address on a Resend receiving domain, the
-webhook signing secret, and a **full-access** Resend API key) that address is private per
-booking, `rsvp+<128-bit token>@domain`. `POST /v1/settings/email/rsvp-webhook`
+RSVP tracking set up (Settings → Email) that address is private per booking,
+`rsvp+<128-bit token>@domain`. `rsvpRoute` (`rsvp_routes.go`) derives how answers arrive from
+the "Send email with" choice; nothing about the route is stored:
+
+- **Resend**: its webhook, below. Needs the signing secret and a **full-access** API key.
+- **Webhook** (`APIProvider.Receives`): `POST /v1/email/inbound/{service}?key=…`, parsed per
+  service in `mailer/inbound.go`. The key is an HMAC of the vault key, because not every
+  service signs its calls. Counts as set up only on an `https://` base URL.
+- **Mailbox** (SMTP, the SMTP fallback, Stalwart): `mailer.Mailbox.Poll` reads `INBOX` over
+  IMAP every 2 minutes, read-only, from a stored UID cursor (`rsvp_imap_cursor`). It starts at
+  the end of the mailbox and downloads only messages addressed to an RSVP variant.
+
+All three end in `acceptReply`. Resend reports SPF/DKIM/DMARC verdicts itself; for the others
+`ReceivedEmail.VerifySender` takes the service's DMARC verdict or checks DKIM on the raw
+message, aligned with the From domain. An `Authentication-Results` header is never trusted.
+
+For Resend, `POST /v1/settings/email/rsvp-webhook`
 (`mailer.EnsureResendInboundWebhook`) creates or reuses the Resend webhook and stores its
 secret; the page falls back to manual steps when it cannot. Resend posts `email.received`
 to `POST /v1/email/inbound/resend`; the handler verifies the Svix signature
@@ -792,15 +807,24 @@ as the desired state:
 
 ## 12. Notifications & email
 
-- `internal/mailer`: two transports behind one `Mailer` interface. The `From` header =
+- `internal/mailer`: three transports behind one `Mailer` interface. The `From` header =
   `{EmailFromName} <{EmailFrom}>` (`smtp.go: buildRaw`). Configurable in Settings → Email
   (`email_from`, `email_from_name`) or env.
-- **Two transports, chosen by credentials, not by probing** (`handler.BuildMailer`, the
+- **Transports are chosen by configuration, not by probing** (`handler.BuildMailer`, the
   single place the decision is made - boot and the settings-save path both call it):
-  - a **Resend API key** set (`resend_api_key_enc`, migration 00054) selects `resend.go`,
-    which posts to `api.resend.com` over HTTPS;
-  - otherwise an SMTP host selects `smtp.go`;
-  - neither selects `Noop`.
+  - `email_provider` (migration 00084) is the admin's choice: `smtp` selects `smtp.go`,
+    `resend` selects `resend.go`, which posts to `api.resend.com` over HTTPS, and any other
+    **email service** selects `api.go`, which sends through that service's HTTP API. `APIProviders` is one table: per service the
+    endpoint, the credential header, the payload, and how it reports a refusal. SES, SMTP2GO,
+    Mailgun, Postal and Stalwart take the raw MIME message `smtp.go: buildRaw` builds; the
+    rest take JSON. SES requests are signed in `sigv4.go`, and Stalwart is spoken to over JMAP;
+  - empty means an install from before that choice existed: a Resend API key
+    (`resend_api_key_enc`, migration 00054) selects Resend, otherwise an SMTP host selects SMTP;
+  - nothing usable selects `Noop`.
+
+  With a service, the admin can switch on `email_smtp_fallback`: `mailer.Fallback` then sends a
+  message the service failed to send through `smtp.go`, and logs a warning. A service that
+  accepted the message but answered too late can therefore cause a duplicate.
 
   This exists because **SMTP is not universally available**: several platforms (Railway
   below Pro among them) block outbound SMTP on cheaper plans by *dropping* packets, so it
@@ -811,7 +835,12 @@ as the desired state:
   silently switching transports makes "which path sent this?" unanswerable while masking a
   genuinely broken SMTP config. Explicit credentials state intent. `GET /v1/settings/email`
   returns the live `transport`, and the admin UI badges it, so filled-in SMTP fields are
-  never mistaken for SMTP delivery.
+  never mistaken for SMTP delivery. The SMTP fallback does not change this: it is switched on
+  explicitly, acts on a send that failed, and the test endpoint tests both routes separately.
+- **Email service credentials** (`email_api_key_enc`, `email_api_secret_enc`) belong to one
+  service: switching service drops them, so one provider is never handed another's key.
+  Redirects are not followed, and a custom address (needed for self-hosted Postal and
+  Stalwart, so private networks are allowed) goes through the metadata-safe HTTP transport.
 - **SMTP authentication:** after the configured TLS handshake, if any, `smtp.go`
   reads the server's advertised AUTH mechanisms. It uses PLAIN when
   available, otherwise LOGIN if offered (as with some Microsoft 365 servers).
@@ -833,6 +862,8 @@ as the desired state:
   explicitly for this and pinned by `TestICSAttachmentKeepsItsMethodParameter`, but their
   docs do not commit to preserving parameters verbatim - **if invites ever arrive as plain
   attachments, check this first**; the fallback is to carry the calendar part in the body.
+  Brevo, MailerSend, Scaleway and useSend cannot carry the parameter at all (`PlainInvites`),
+  which the settings page says when one of them is chosen.
 - Email types: confirmation, cancellation, reschedule, reminder — to attendee
   and/or host, gated by per-user notification prefs. Custom per-event-type notes +
   per-event "send test".

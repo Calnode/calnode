@@ -1246,19 +1246,31 @@
 			"title": "Email",
 			"subtitle": "How Calnode sends booking emails.",
 			"transport": {
-				"resend": "Sending via Resend API",
 				"smtp": "Sending via SMTP",
-				"none": "Not configured"
+				"none": "Not configured",
+				"api": "Sending via {service}"
+			},
+			"api": {
+				"service": "Send email with",
+				"serviceHint": "Sends over HTTPS, so it also works on hosts that block SMTP.",
+				"switchHint": "Saving removes the API key stored for the previous service.",
+				"key": "API key",
+				"accessKey": "API key / access key ID",
+				"secret": "Secret key",
+				"region": "Region",
+				"domain": "Sending domain",
+				"projectId": "Project ID",
+				"url": "Server address",
+				"urlOptional": "API address (optional)",
+				"alternateUrls": "Leave blank for the default. Other regions: {urls}",
+				"plainInvites": "{service} can't mark a calendar invite as an invitation, so it may arrive as a plain .ics file without Accept and Decline buttons. This only affects event types whose invites Calnode sends."
 			},
 			"resend": {
-				"title": "Resend API key",
-				"hint": "Sends over HTTPS instead of SMTP. Use this if your host blocks SMTP.",
 				"removeKey": "Remove key",
-				"willRemove": "Will be removed on save; SMTP will be used instead.",
-				"railwayHint": "Many hosts (including Railway below Pro) block outbound SMTP entirely, which looks identical to a wrong password. An API key avoids that path."
+				"willRemove": "Will be removed on save.",
+				"stored": "A Resend API key is still stored."
 			},
 			"smtp": {
-				"dimmedHint": "Mail is being sent through the Resend API, so these SMTP settings are not in use. They are kept so you can switch back by removing the key above.",
 				"host": "SMTP host",
 				"hostPlaceholder": "smtp.gmail.com",
 				"port": "Port",
@@ -1275,19 +1287,22 @@
 				"starttls": "STARTTLS",
 				"starttlsHint": "Recommended for port 587",
 				"implicitTls": "Implicit TLS",
-				"implicitTlsHint": "For port 465 (SSL)"
+				"implicitTlsHint": "For port 465 (SSL)",
+				"option": "SMTP (your own mail server)",
+				"blockedHint": "Many hosts (including Railway below Pro) block outbound SMTP, which looks identical to a wrong password. If that happens, choose an email service instead."
 			},
 			"sendTest": "Send test email",
 			"rsvp": {
 				"title": "RSVP tracking",
-				"subtitle": "For event types whose invites Calnode sends. Bookers' Yes / No / Maybe comes back through Resend and shows on the booking.",
-				"on": "On",
-				"off": "Off",
-				"fullAccessKey": "Needs a Full access Resend API key above: Calnode uses it to set up the webhook and to read replies. A sending-only key can't do either.",
+				"subtitle": "Optional, for event types whose invites Calnode sends: shows each booker's Yes / No / Maybe on the booking.",
+				"notActive": "Not active yet: finish the setup below and save.",
+				"fullAccessKey": "Needs a Full access Resend API key: Calnode uses it to set up the webhook and to read replies. A sending-only key can't do either.",
 				"address": {
 					"label": "RSVP address",
 					"placeholder": "rsvp@reply.example.com",
-					"hint": "An address on a subdomain you receive email on in Resend (Resend → Domains → enable receiving, then add its MX record). Each invite gets its own private variant of it, so answers find their booking."
+					"hint": "An address on a subdomain you receive email on in Resend (Resend → Domains → enable receiving, then add its MX record). Each invite gets its own private variant of it, so answers find their booking.",
+					"hintService": "An address on a subdomain {service} receives email for. Don't use your main domain: the MX record takes over all of its mail.",
+					"hintMailbox": "An address delivered to the mailbox below. Answers go to variants of it such as {example}, so your mail server must support plus addressing."
 				},
 				"webhook": {
 					"title": "Resend webhook",
@@ -1308,20 +1323,58 @@
 						"step4": "Copy the webhook's signing secret, paste it here and save:"
 					},
 					"secretPlaceholder": "whsec_..."
+				},
+				"via": {
+					"service": "You send with {service}, which can also receive the answers.",
+					"smtp": "You send over SMTP, which can't receive email. Calnode therefore reads the answers from a mailbox on your mail server (IMAP).",
+					"fallback": "{service} can't pass answers on to Calnode, so your SMTP fallback is used: Calnode reads them from a mailbox on that mail server (IMAP).",
+					"ownServer": "{service} is a mail server itself, so Calnode reads the answers from a mailbox on it (IMAP).",
+					"none": "{service} can't pass answers on to Calnode. To use RSVP tracking, switch on the SMTP fallback: Calnode then reads them from a mailbox on that mail server (IMAP)."
+				},
+				"inbound": {
+					"title": "Inbound webhook in {service}",
+					"url": "Webhook URL, which contains a secret key:",
+					"notHttps": "{service} can only deliver to a public https address, and this Calnode is not on one.",
+					"steps": {
+						"ses": "In Amazon SES → Email receiving, add a receipt rule for your subdomain with the action “Publish to Amazon SNS topic” (encoding Base64). Then subscribe this URL to that topic over HTTPS; Calnode confirms the subscription itself.",
+						"lettermint": "In Lettermint, create an Inbound route with your subdomain and add this URL on its Webhooks tab. Keep messages for more than one day, or Lettermint leaves out the original.",
+						"mailersend": "In MailerSend, open your domain → Inbound and add a route for your subdomain that catches all recipients and forwards to this URL.",
+						"mailgun": "In Mailgun → Receiving, create a route that matches the recipient {pattern} and forwards to this URL. Copy the URL whole: its ending makes Mailgun send the original message.",
+						"postal": "In Postal → Routing, add an HTTP endpoint with this URL and the raw message format, and a route from your RSVP address to it.",
+						"postmark": "In Postmark, open your server's inbound stream → Settings. Enter this URL as the webhook and your subdomain as the inbound domain, and tick “Include raw email content in JSON payload”.",
+						"sendgrid": "In SendGrid → Settings → Inbound Parse, add your subdomain and this URL, and tick “POST the raw, full MIME message”."
+					}
+				},
+				"mailbox": {
+					"title": "Mailbox",
+					"host": "IMAP server",
+					"user": "Username",
+					"pass": "Password",
+					"sameLogin": "Leave the username and password empty to use the SMTP ones.",
+					"tls": "Connects over TLS (port 993) every 2 minutes. Calnode only opens answers to its invites and changes nothing in the mailbox.",
+					"check": "Check mailbox"
 				}
 			},
 			"toast": {
 				"saved": "Email settings saved",
 				"webhookCreated": "Webhook created in Resend",
 				"webhookExisting": "Connected to your existing Resend webhook",
-				"testSent": "Test email sent to {email}"
+				"testSent": "Test email sent to {email}",
+				"testSentBoth": "Test emails sent to {email}: one through your email service and one through SMTP",
+				"mailboxOpened": "Mailbox opened"
 			},
 			"error": {
 				"load": "Could not load email settings",
 				"save": "Could not save email settings",
 				"webhook": "Could not set up the webhook in Resend.",
 				"testSaveFirst": "Save your settings first, then try again.",
-				"test": "Could not send test email"
+				"test": "Could not send test email",
+				"mailbox": "Could not open the mailbox",
+				"rsvpAddress": "Enter an RSVP address, or switch RSVP tracking off."
+			},
+			"fallback": {
+				"label": "Use SMTP as a fallback",
+				"hint": "If {service} fails to send an email, Calnode sends it through your own mail server."
 			}
 		},
 		"google": {
