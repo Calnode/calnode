@@ -35,7 +35,7 @@ type Config struct {
 	GoogleClientID     string
 	GoogleClientSecret string
 
-	// Microsoft 365 / Outlook (calendar) — env-only; tenant defaults to "common".
+	// Microsoft 365 / Outlook (sign-in and calendar); tenant defaults to "common".
 	MicrosoftClientID     string
 	MicrosoftClientSecret string
 	MicrosoftTenant       string

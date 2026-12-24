@@ -43,6 +43,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Microsoft 365 can be set up in Settings.** Settings → Microsoft 365 takes the Entra
+  client ID, secret and tenant, shows the redirect URIs to register and applies without a
+  restart, like Google. The `MICROSOFT_*` environment variables keep working as the fallback.
+  The Google OAuth page next to it is now called Google.
+- **Zoom Calendar, Yahoo Calendar and Zoho Calendar.** Zoom Calendar connects through the
+  existing Zoom app, which needs extra calendar scopes (`docs/ZOOM.md`); disconnecting Zoom
+  now also disconnects that calendar. Yahoo and Zoho are new choices in the CalDAV form and
+  use an app password. Migration `00085` adds the columns and rebuilds
+  `calendar_connections`.
 - **Booking colours can be themed with CSS custom properties.** Every colour on the booking
   page, the manage page, the directory and the embed widget now reads a `--booking-*`
   property (`--booking-bg`, `--booking-text`, `--booking-border`, ...) whose fallback is
@@ -221,6 +230,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Fixed
 
+- **Saving Google settings no longer switches off other calendars.** Until the next restart it
+  left only Google available: Microsoft 365 and CalDAV calendars were not checked for
+  conflicts and could not be connected.
 - **Time-of-day tabs no longer overlap.** In the three-column layout the slot column is
   narrow enough that longer labels (German "Nachmittag") ran into each other; the tabs now
   keep their label width and wrap onto a second row when they don't fit. (#274)

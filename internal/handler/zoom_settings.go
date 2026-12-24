@@ -103,6 +103,7 @@ func (h *Handler) PatchZoomSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.SetZoom(nil)
+		h.ReloadCalendarProviders()
 		h.GetZoomSettings(w, r)
 		return
 	}
@@ -166,6 +167,7 @@ func (h *Handler) PatchZoomSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.SetZoom(zc)
+		h.ReloadCalendarProviders()
 		h.logger.Info("zoom settings: credentials updated and client hot-reloaded")
 	}
 

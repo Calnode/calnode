@@ -6,6 +6,21 @@ Bookings with a Zoom location get a real meeting link minted under the assigned 
 account. The settings page shows the exact Redirect URL and required scope
 (`meeting:write`); the app can stay unpublished for a single-account team.
 
+## Zoom Calendar
+
+The same app can also connect a host's **Zoom Calendar**, for conflict checks and as the
+calendar bookings are written to. It needs these scopes on top of `meeting:write`:
+`calendar:read:list_calendar_lists`, `calendar:read:list_events`, `calendar:write:event`,
+`calendar:update:event` and `calendar:delete:event`.
+Then connect it from the Calendar page.
+
+- Hosts who connected Zoom before you added the scopes have to connect again: Zoom grants
+  scopes at consent time.
+- Meeting links and the calendar share one authorization, because Zoom keeps only the latest
+  one per user and app. Connecting the calendar therefore also connects meeting links, and
+  disconnecting Zoom also disconnects the calendar.
+- One Zoom Calendar account per host. Connecting another replaces the first.
+
 ## Multi-member teams: read this before inviting people
 
 Zoom — not Calnode — decides who may authorize your app. An **unpublished** app can

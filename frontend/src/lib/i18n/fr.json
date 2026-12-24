@@ -323,16 +323,18 @@
 		"noProvider": {
 			"title": "Aucun fournisseur de calendrier configuré",
 			"body": "Ajoutez les identifiants OAuth Google dans {google}, ou définissez les identifiants Microsoft (Outlook) via les variables d'environnement, puis redémarrez le serveur.",
-			"googleLink": "Paramètres → Google OAuth"
+			"googleLink": "Paramètres → Google"
 		},
 		"provider": {
 			"google": "Google Calendar",
 			"microsoft": "Microsoft 365 (Outlook)",
-			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)"
+			"caldav": "CalDAV",
+			"zoom": "Zoom Calendar"
 		},
 		"setup": {
-			"google": "Configurer dans Paramètres → Google OAuth",
-			"microsoft": "Voir la documentation de configuration"
+			"google": "Configurer dans Paramètres → Google",
+			"microsoft": "Configurer dans Paramètres → Microsoft 365",
+			"zoom": "Configurer dans Paramètres → Zoom"
 		},
 		"checkedForConflicts": "vérifié pour les conflits",
 		"reconnectNeeded": "Reconnexion nécessaire — déconnectez puis reconnectez.",
@@ -360,7 +362,7 @@
 		},
 		"confirmZoomDisconnect": {
 			"title": "Déconnecter Zoom ?",
-			"description": "Les nouvelles réservations dont le lieu est Zoom et qui vous sont attribuées n'obtiendront plus de lien de réunion généré automatiquement."
+			"description": "Les nouvelles réservations avec un lieu Zoom qui vous sont attribuées n'auront plus de lien de réunion généré automatiquement. Si vous avez aussi connecté Zoom Calendar, il sera également déconnecté."
 		},
 		"demoDisabled": "La connexion de calendrier est désactivée dans la démo.",
 		"connectAnother": "Connecter un autre calendrier",
@@ -372,14 +374,21 @@
 			"provider": "Fournisseur",
 			"icloud": "Apple iCloud",
 			"fastmail": "Fastmail",
-			"custom": "Nextcloud / autre (URL personnalisée)",
+			"yahoo": "Yahoo Calendar",
+			"zoho": "Zoho Calendar",
+			"zohoDomain": "Domaine Zoho",
+			"zohoDomainHint": "Le domaine sur lequel vous vous connectez à Zoho.",
+			"zohoIndiaHint": "Pour zoho.in, Zoho ne propose la synchronisation que sur le port 543, qui n'est pas accessible depuis tous les réseaux. Si la connexion échoue malgré des informations correctes, ce port est probablement en cause.",
+			"custom": "URL personnalisée (Nextcloud et autres)",
 			"serverUrl": "URL du serveur",
 			"serverPlaceholder": "https://cloud.example.com/remote.php/dav",
 			"username": "Nom d'utilisateur / e-mail",
-			"usernamePlaceholder": "vous@icloud.com",
+			"usernamePlaceholder": "vous@example.com",
 			"appPassword": "Mot de passe d'application",
 			"icloudHelp": "Créez un mot de passe d'application sur appleid.apple.com",
 			"fastmailHelp": "Créez un mot de passe d'application dans les paramètres Fastmail",
+			"yahooHelp": "Créez un mot de passe d'application dans votre compte Yahoo",
+			"zohoHelp": "Créez un mot de passe d'application dans votre compte Zoho",
 			"passwordHint": "Utilisez un mot de passe d'application fourni par votre prestataire, pas votre mot de passe de connexion.",
 			"passwordSuffix": "— votre mot de passe habituel ne fonctionnera pas.",
 			"err": {
@@ -1015,7 +1024,8 @@
 			"notifications": "Notifications",
 			"branding": "Image de marque",
 			"email": "E-mail",
-			"google": "Google OAuth",
+			"google": "Google",
+			"microsoft": "Microsoft 365",
 			"zoom": "Zoom",
 			"video": "Vidéo",
 			"storage": "Stockage",
@@ -1343,7 +1353,7 @@
 				"step6": "Collez-les dans le formulaire ci-dessous et enregistrez."
 			},
 			"oauth": {
-				"title": "Google OAuth",
+				"title": "Google",
 				"subtitle": "Permet la connexion Google et l'intégration Google Calendar."
 			},
 			"clientId": "Client ID",
@@ -1361,6 +1371,35 @@
 			"error": {
 				"load": "Impossible de charger les paramètres Google",
 				"save": "Impossible d'enregistrer les paramètres Google"
+			}
+		},
+		"microsoft": {
+			"setup": {
+				"title": "Instructions de configuration",
+				"step1": "Rendez-vous sur {console} et ouvrez App registrations → New registration.",
+				"console": "entra.microsoft.com",
+				"step2": "Sous Supported account types, choisissez les comptes de n'importe quel annuaire d'organisation et les comptes Microsoft personnels. Si seule votre organisation doit pouvoir se connecter, choisissez l'option à locataire unique et saisissez votre Directory (tenant) ID ci-dessous.",
+				"step3": "Sous Redirect URI, choisissez Web et ajoutez les deux URL indiquées ci-dessous. Vous pouvez ajouter la seconde sous Authentication après l'enregistrement.",
+				"step4": "Allez dans API permissions → Add a permission → Microsoft Graph → Delegated permissions et ajoutez openid, profile, email, offline_access, User.Read et Calendars.ReadWrite.",
+				"step5": "Allez dans Certificates & secrets → New client secret. Copiez tout de suite la valeur (Value), pas le Secret ID : Microsoft ne l'affiche qu'une seule fois.",
+				"step6": "Copiez l'Application (client) ID depuis Overview, collez les deux dans le formulaire ci-dessous et enregistrez."
+			},
+			"title": "Microsoft 365",
+			"subtitle": "Permet la connexion Microsoft et l'intégration du calendrier Outlook.",
+			"fromEnv": "Les variables d'environnement MICROSOFT_* sont actuellement utilisées. Les identifiants enregistrés ici sont prioritaires.",
+			"clientId": "Application (client) ID",
+			"clientSecret": "Client secret (Value)",
+			"tenant": "Locataire (tenant)",
+			"tenantHint": "Gardez « common » pour tout compte professionnel, scolaire ou personnel, ou saisissez votre Directory (tenant) ID pour n'autoriser qu'une seule organisation.",
+			"redirectHint": "Elles doivent être enregistrées sur votre application dans Microsoft Entra (Authentication → Web → Redirect URIs).",
+			"expires": "Les client secrets expirent. Créez-en un nouveau dans Microsoft Entra avant cette date et collez-le ici.",
+			"toast": {
+				"saved": "Enregistré. Allez dans Calendrier pour connecter votre compte",
+				"cleared": "Enregistré"
+			},
+			"error": {
+				"load": "Impossible de charger les paramètres Microsoft",
+				"save": "Impossible d'enregistrer les paramètres Microsoft"
 			}
 		},
 		"zoom": {
@@ -1392,7 +1431,8 @@
 			"error": {
 				"load": "Impossible de charger les paramètres Zoom",
 				"save": "Impossible d'enregistrer les paramètres Zoom"
-			}
+			},
+			"calendarScopes": "Pour que les hôtes puissent aussi connecter Zoom Calendar, ajoutez également ces scopes : {scopes}. Les hôtes déjà connectés devront se reconnecter."
 		},
 		"video": {
 			"setup": {

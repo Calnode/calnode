@@ -55,7 +55,7 @@ redirect URI.
 
 Crucially, **Calnode uses per-tenant Google OAuth**: each instance stores its
 *own* `google_client_id` / `google_client_secret` (configured in
-Settings → Google OAuth). There is no shared platform OAuth app. That means
+Settings → Google). There is no shared platform OAuth app. That means
 adding a redirect URI for a new domain is the operator's own one-time,
 self-service action in their own Google console — not a platform-wide
 bottleneck. So you have a free choice:

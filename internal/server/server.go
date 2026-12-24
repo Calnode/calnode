@@ -9,12 +9,8 @@ import (
 	"time"
 
 	"github.com/calnode/calnode/frontend"
-	"github.com/calnode/calnode/internal/caldav"
-	"github.com/calnode/calnode/internal/calendar"
-	"github.com/calnode/calnode/internal/calendar/microsoft"
 	"github.com/calnode/calnode/internal/config"
 	"github.com/calnode/calnode/internal/demo"
-	"github.com/calnode/calnode/internal/gcal"
 	"github.com/calnode/calnode/internal/handler"
 	"github.com/calnode/calnode/internal/livekit"
 	"github.com/calnode/calnode/internal/llm"
@@ -200,82 +196,20 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		logger.Info("webhook worker started")
 	}
 
-	// DB Google settings take priority over env vars.
-	googleClientID := cfg.GoogleClientID
-	googleClientSecret := cfg.GoogleClientSecret
-	if dbGoogle, dbGoogleErr := handler.LoadGoogleSettingsFromDB(db, encKey); dbGoogleErr != nil {
-		logger.Warn("google settings: could not load from database", "error", dbGoogleErr)
-	} else if dbGoogle != nil {
-		googleClientID = dbGoogle.ClientID
-		googleClientSecret = dbGoogle.ClientSecret
-		logger.Info("Google OAuth: credentials loaded from database")
-		// Same silent-override trap as SMTP above (#238).
-		if ignored := shadowedEnv([]envEntry{
-			{"GOOGLE_CLIENT_ID", cfg.GoogleClientID, dbGoogle.ClientID},
-		}); len(ignored) > 0 {
-			logger.Warn("Google OAuth: ignoring environment settings — the database configuration takes precedence; change it in Settings → Google, or clear the stored settings there to fall back to the environment",
-				"ignored", ignored)
-		}
+	// Same silent-override trap as SMTP above (#238), for the two OAuth apps whose stored
+	// settings win over the environment.
+	var stored []envEntry
+	if db, err := handler.LoadGoogleSettingsFromDB(db, encKey); err == nil && db != nil {
+		stored = append(stored, envEntry{"GOOGLE_CLIENT_ID", cfg.GoogleClientID, db.ClientID},
+			envEntry{"GOOGLE_CLIENT_SECRET", cfg.GoogleClientSecret, db.ClientSecret})
 	}
-
-	// Build one calendar Service and register every configured provider into it.
-	calSvc := calendar.NewService(db)
-	calRedirect := cfg.BaseURL + "/v1/calendar/callback"
-
-	if googleClientID != "" {
-		authRedirect := cfg.BaseURL + "/v1/auth/callback"
-		h.SetGoogleAuth(googleClientID, googleClientSecret, authRedirect, cfg.CookieSecure)
-		logger.Info("Google OAuth login configured", "redirect_url", authRedirect)
-
-		gc, err := gcal.New(db, googleClientID, googleClientSecret, calRedirect, cfg.EncryptionKey)
-		if err != nil {
-			logger.Error("gcal: init failed", "error", err)
-		} else {
-			calSvc.Register(gc)
-			logger.Info("Google Calendar configured", "redirect_url", calRedirect)
-		}
-	} else {
-		logger.Info("Google OAuth not configured — add credentials in Settings or set GOOGLE_CLIENT_ID")
+	if db, err := handler.LoadMicrosoftSettingsFromDB(db, encKey); err == nil && db != nil {
+		stored = append(stored, envEntry{"MICROSOFT_CLIENT_ID", cfg.MicrosoftClientID, db.ClientID},
+			envEntry{"MICROSOFT_CLIENT_SECRET", cfg.MicrosoftClientSecret, db.ClientSecret})
 	}
-
-	if cfg.MicrosoftClientID != "" && cfg.MicrosoftClientSecret != "" {
-		msAuthRedirect := cfg.BaseURL + "/v1/auth/microsoft/callback"
-		h.SetMicrosoftAuth(cfg.MicrosoftClientID, cfg.MicrosoftClientSecret, cfg.MicrosoftTenant, msAuthRedirect, cfg.CookieSecure)
-		logger.Info("Microsoft OAuth login configured", "redirect_url", msAuthRedirect)
-
-		mc, err := microsoft.New(db, cfg.MicrosoftClientID, cfg.MicrosoftClientSecret, cfg.MicrosoftTenant, calRedirect, cfg.EncryptionKey)
-		if err != nil {
-			logger.Error("microsoft: init failed", "error", err)
-		} else {
-			calSvc.Register(mc)
-			logger.Info("Microsoft 365 calendar configured", "tenant", cfg.MicrosoftTenant)
-		}
-	}
-
-	// CalDAV (Apple iCloud / Fastmail / Nextcloud / generic): unlike Google/Microsoft it
-	// needs no instance-level OAuth app — each host connects their own server with an
-	// app-specific password — so it's always available. Registered last so it never displaces
-	// Google/Microsoft as the OAuth-callback primary.
-	if cdav, err := caldav.New(db, cfg.EncryptionKey); err != nil {
-		logger.Error("caldav: init failed", "error", err)
-	} else {
-		calSvc.Register(cdav)
-		logger.Info("CalDAV calendar configured")
-	}
-
-	if calSvc.Any() {
-		h.SetCalendar(calSvc)
-		h.StartCalendarReconciler(ctx)
-	}
-
-	// Optional LLM layer (PRD §8.11) — off unless configured + enabled in Settings.
-	if llmCfg, err := handler.LoadLLMSettingsFromDB(db, encKey); err != nil {
-		logger.Warn("llm: could not load settings from database", "error", err)
-	} else if llmCfg != nil && llmCfg.Enabled && llmCfg.Endpoint != "" {
-		h.SetLLM(llm.New(llm.Config{Endpoint: llmCfg.Endpoint, Model: llmCfg.Model, APIKey: llmCfg.APIKey}))
-		logger.Info("LLM layer enabled", "endpoint", llmCfg.Endpoint, "model", llmCfg.Model)
-	} else {
-		logger.Info("LLM layer not enabled — configure it in Settings → AI")
+	if ignored := shadowedEnv(stored); len(ignored) > 0 {
+		logger.Warn("OAuth: ignoring environment settings — the database configuration takes precedence; change it in Settings → Google or Microsoft 365, or clear the stored settings to fall back to the environment",
+			"ignored", ignored)
 	}
 
 	// Optional Zoom integration — each host connects their own Zoom account to
@@ -299,6 +233,26 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		}
 	} else {
 		logger.Info("Zoom not configured — add credentials in Settings → Zoom")
+	}
+
+	// Google, Microsoft, Zoom and CalDAV calendars plus Google/Microsoft sign-in. After Zoom,
+	// whose calendar shares the meeting-link client.
+	h.SetOAuthEnv(handler.OAuthEnv{
+		GoogleClientID: cfg.GoogleClientID, GoogleClientSecret: cfg.GoogleClientSecret,
+		MicrosoftClientID: cfg.MicrosoftClientID, MicrosoftClientSecret: cfg.MicrosoftClientSecret,
+		MicrosoftTenant: cfg.MicrosoftTenant, CookieSecure: cfg.CookieSecure,
+	})
+	h.ReloadCalendarProviders()
+	h.StartCalendarReconciler(ctx)
+
+	// Optional LLM layer (PRD §8.11) — off unless configured + enabled in Settings.
+	if llmCfg, err := handler.LoadLLMSettingsFromDB(db, encKey); err != nil {
+		logger.Warn("llm: could not load settings from database", "error", err)
+	} else if llmCfg != nil && llmCfg.Enabled && llmCfg.Endpoint != "" {
+		h.SetLLM(llm.New(llm.Config{Endpoint: llmCfg.Endpoint, Model: llmCfg.Model, APIKey: llmCfg.APIKey}))
+		logger.Info("LLM layer enabled", "endpoint", llmCfg.Endpoint, "model", llmCfg.Model)
+	} else {
+		logger.Info("LLM layer not enabled — configure it in Settings → AI")
 	}
 
 	// Optional Stripe payments — paid bookings. Off unless configured in Settings → Payments.
@@ -449,6 +403,8 @@ func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logge
 	mux.HandleFunc("POST /v1/settings/email/rsvp-webhook", settingsRL(h.RequireAuth(h.SetupRSVPWebhook)))
 	mux.HandleFunc("GET /v1/settings/google", h.RequireAuth(h.GetGoogleSettings))
 	mux.HandleFunc("PATCH /v1/settings/google", settingsRL(h.RequireAuth(h.PatchGoogleSettings)))
+	mux.HandleFunc("GET /v1/settings/microsoft", h.RequireAuth(h.GetMicrosoftSettings))
+	mux.HandleFunc("PATCH /v1/settings/microsoft", settingsRL(h.RequireAuth(h.PatchMicrosoftSettings)))
 	mux.HandleFunc("GET /v1/settings/zoom", h.RequireAuth(h.GetZoomSettings))
 	mux.HandleFunc("PATCH /v1/settings/zoom", settingsRL(h.RequireAuth(h.PatchZoomSettings)))
 	mux.HandleFunc("GET /v1/settings/livekit", h.RequireAuth(h.GetLiveKitSettings))
