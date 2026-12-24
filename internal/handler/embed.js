@@ -741,7 +741,8 @@
       back.addEventListener('click', function () { self.state.view = 'pick'; self.render(); });
       // Check native constraints on submit, but present errors in the widget locale.
       var form = el('form', { novalidate: 'novalidate' });
-      var hp = el('input', { type: 'text', name: 'hp_extra', tabindex: '-1', autocomplete: 'off' });
+      // readonly: browser autofill skips it, so it cannot reject a real person (#33).
+      var hp = el('input', { type: 'text', name: 'hp_extra', tabindex: '-1', autocomplete: 'off', readonly: 'readonly' });
       form.appendChild(el('div', { 'aria-hidden': 'true', style: 'position:absolute;left:-5000px;height:0;width:0;overflow:hidden;' }, [hp]));
       // Pre-filled and locked when the host page supplied them. `readonly`, not
       // `disabled`: the value still submits and the field stays focusable for screen
