@@ -40,6 +40,15 @@ func LoadMicrosoftSettingsFromDB(db *sql.DB, encKey [32]byte) (*MicrosoftOAuthCo
 	return &c, nil
 }
 
+// envMicrosoftTenant is the tenant until one is saved: moving the credentials from the
+// environment to the settings must not widen who can sign in.
+func (h *Handler) envMicrosoftTenant() string {
+	if h.oauthEnv.MicrosoftTenant != "" {
+		return h.oauthEnv.MicrosoftTenant
+	}
+	return "common"
+}
+
 // GetMicrosoftSettings handles GET /v1/settings/microsoft (admin only).
 func (h *Handler) GetMicrosoftSettings(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.requireAdmin(w, r); !ok {
@@ -55,6 +64,9 @@ func (h *Handler) GetMicrosoftSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	active := h.getMicrosoftAuth() != nil
+	if clientID == "" {
+		tenant = h.envMicrosoftTenant()
+	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
 		"client_id":         clientID,
 		"client_secret_set": secretEnc != "",
@@ -88,15 +100,18 @@ func (h *Handler) PatchMicrosoftSettings(w http.ResponseWriter, r *http.Request)
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	var secretEnc, tenant string
+	var storedID, secretEnc, tenant string
 	if err := h.db.QueryRowContext(r.Context(),
-		`SELECT microsoft_client_secret_enc, microsoft_tenant FROM server_settings WHERE id = 1`).
-		Scan(&secretEnc, &tenant); err != nil && err != sql.ErrNoRows {
+		`SELECT microsoft_client_id, microsoft_client_secret_enc, microsoft_tenant FROM server_settings WHERE id = 1`).
+		Scan(&storedID, &secretEnc, &tenant); err != nil && err != sql.ErrNoRows {
 		h.logger.ErrorContext(r.Context(), "microsoft settings: read", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 	clientID, clientSecret := strings.TrimSpace(req.ClientID), strings.TrimSpace(req.ClientSecret)
+	if storedID == "" {
+		tenant = h.envMicrosoftTenant()
+	}
 	if req.Tenant != nil {
 		tenant = strings.TrimSpace(*req.Tenant)
 	}

@@ -180,8 +180,11 @@ func TestCalendar_exchange(t *testing.T) {
 	if ok, _ := cal.HasDestination(ctx, "u"); !ok {
 		t.Error("the first calendar is not the destination")
 	}
-	status, list = 401, `{"code":4711,"message":"Invalid access token, does not contain scopes"}`
-	if err := cal.Exchange(ctx, "u", "code", ""); !errors.Is(err, ErrNoCalendarAccess) {
-		t.Errorf("Exchange without calendar scopes = %v; want ErrNoCalendarAccess", err)
+	refusal := `{"code":4711,"message":"Invalid access token, does not contain scopes"}`
+	for code, noAccess := range map[int]bool{400: true, 401: true, 403: true, 429: false, 500: false, 503: false} {
+		status, list = code, refusal
+		if err := cal.Exchange(ctx, "u", "code", ""); err == nil || errors.Is(err, ErrNoCalendarAccess) != noAccess {
+			t.Errorf("Exchange on status %d = %v; want ErrNoCalendarAccess: %v", code, err, noAccess)
+		}
 	}
 }

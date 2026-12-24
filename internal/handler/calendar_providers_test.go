@@ -130,6 +130,25 @@ func TestMicrosoftSettings_environmentIsTheFallback(t *testing.T) {
 	}
 }
 
+// Moving from MICROSOFT_* to the settings must not open sign-in to every tenant.
+func TestMicrosoftSettings_keepsTheEnvironmentsTenant(t *testing.T) {
+	h, _, key := providersHandler(t, handler.OAuthEnv{MicrosoftClientID: "env-app", MicrosoftClientSecret: "env-secret", MicrosoftTenant: "contoso.example"})
+	tenant := func(rec *httptest.ResponseRecorder) string {
+		var got struct{ Tenant string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &got)
+		return got.Tenant
+	}
+	if got := tenant(call(h, h.GetMicrosoftSettings, http.MethodGet, "/v1/settings/microsoft", "", key)); got != "contoso.example" {
+		t.Errorf("shown tenant = %q; want the one in use", got)
+	}
+	if got := tenant(call(h, h.PatchMicrosoftSettings, http.MethodPatch, "/v1/settings/microsoft", `{"client_id":"db-app","client_secret":"x"}`, key)); got != "contoso.example" {
+		t.Errorf("tenant after a save that does not mention it = %q", got)
+	}
+	if got := tenant(call(h, h.PatchMicrosoftSettings, http.MethodPatch, "/v1/settings/microsoft", `{"client_id":"db-app","tenant":"common"}`, key)); got != "common" {
+		t.Errorf("tenant = %q; want the one chosen", got)
+	}
+}
+
 func TestMicrosoftSettings_adminOnly(t *testing.T) {
 	h, database, _ := providersHandler(t, handler.OAuthEnv{})
 	const key = "non-admin-microsoft-test-key"

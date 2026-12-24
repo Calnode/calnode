@@ -25,6 +25,23 @@ const CalendarProvider = "zoom"
 // OAuth app lacks the calendar scopes or the account has no Zoom Calendar.
 var ErrNoCalendarAccess = errors.New("zoom: no access to Zoom Calendar")
 
+// statusError is an answer of the Calendar API that is not a success.
+type statusError struct {
+	method, body string
+	status       int
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("zoom: calendar %s status %d: %s", e.method, e.status, e.body)
+}
+
+// noAccess tells a refusal from a Zoom that is busy or down. Any 4xx counts, because Zoom
+// reports a missing scope as 400 as well as 401.
+func (e *statusError) noAccess() bool {
+	return e.status >= 400 && e.status < 500 &&
+		e.status != http.StatusRequestTimeout && e.status != http.StatusTooManyRequests
+}
+
 var _ calendar.Provider = (*Calendar)(nil)
 
 // Calendar implements calendar.Provider for Zoom Calendar.
@@ -49,8 +66,12 @@ func (c *Calendar) Exchange(ctx context.Context, userID, code, _ string) error {
 		return err
 	}
 	cals, err := c.ListCalendars(ctx, userID, "")
-	if err != nil {
+	var refused *statusError
+	if errors.As(err, &refused) && refused.noAccess() {
 		return fmt.Errorf("%w: %w", ErrNoCalendarAccess, err)
+	}
+	if err != nil {
+		return err
 	}
 	for _, cal := range cals {
 		if cal.Primary {
@@ -163,7 +184,7 @@ func (c *Calendar) call(ctx context.Context, userID, method, path string, in, ou
 	}
 	if resp.StatusCode >= 300 {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 600))
-		return fmt.Errorf("zoom: calendar %s status %d: %s", method, resp.StatusCode, bytes.TrimSpace(b))
+		return &statusError{method: method, status: resp.StatusCode, body: string(bytes.TrimSpace(b))}
 	}
 	if out == nil {
 		return nil
