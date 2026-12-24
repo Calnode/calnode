@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import en from './en.json';
 import fr from './fr.json';
 import de from './de.json';
+import nl from './nl.json';
 import {
 	isAdminLocale,
 	loadCatalog,
@@ -14,7 +15,7 @@ import {
 	translatePluralPair
 } from './catalog';
 
-const TRANSLATIONS = { fr, de } as const;
+const TRANSLATIONS = { fr, de, nl } as const;
 
 const LINKED_SENTENCES: Record<string, string[]> = {
 	'calendar.noProvider.body': ['google'],
@@ -171,6 +172,7 @@ describe('locale matching', () => {
 		expect(isAdminLocale('fr')).toBe(true);
 		expect(isAdminLocale('ja')).toBe(false);
 		expect(isAdminLocale('de')).toBe(true);
+		expect(isAdminLocale('nl')).toBe(true);
 		expect(isAdminLocale('fr-CA')).toBe(false);
 	});
 
@@ -179,6 +181,7 @@ describe('locale matching', () => {
 		expect(matchAdminLocale('fr-FR')).toBe('fr');
 		expect(matchAdminLocale('en-GB')).toBe('en');
 		expect(matchAdminLocale('de-DE')).toBe('de');
+		expect(matchAdminLocale('nl-BE')).toBe('nl');
 		expect(matchAdminLocale('ja-JP')).toBe(null);
 	});
 

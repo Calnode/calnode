@@ -95,6 +95,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   now; `fr` and `de` are fetched when selected, so an English admin no longer downloads
   them. The event-type preview's
   end time now uses a 24-hour clock for every non-English admin locale, not only French.
+- **Dutch for the admin interface.** The admin now also ships `nl`
+  (`frontend/src/lib/i18n/nl.json`, informal *je*, like the Dutch booking pages). Pick it
+  in Settings → Profile → Preferences; a Dutch browser gets it by default. It is a
+  translation without a separate native review.
 - **Operator- and host-facing emails follow the configured fallback language.** The host
   notifications (new booking, cancellation, reschedule), the login link, password reset,
   team invitation and the email-settings test message now read their text from the booker

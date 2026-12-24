@@ -135,8 +135,8 @@ client SDK**, not Svelte.
 
 Public surfaces (book.html, manage.html, embed.js, the four emails, calendar invite
 title/description) are translated. The **admin SPA has its own separate catalog**
-(`frontend/src/lib/i18n/`, client-side, `en` + `fr` + `de`, English fallback per key; only
-English is bundled, `fr` and `de` load when selected) — a
+(`frontend/src/lib/i18n/`, client-side, `en` + `fr` + `de` + `nl`, English fallback per key; only
+English is bundled, the others load when selected) — a
 different system from the booker locales here; see ARCHITECTURE §23. **NOT translated:
 the LiveKit room** (`livekit-room.html`/`.js`, ~45 hardcoded strings - it has its own
 asset pipeline and shares no string plumbing with the Go templates), and admin-authored

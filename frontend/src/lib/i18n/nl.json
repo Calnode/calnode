@@ -1,0 +1,2014 @@
+{
+	"common": {
+		"loading": "Laden…",
+		"saving": "Opslaan…",
+		"save": "Opslaan",
+		"cancel": "Annuleren",
+		"close": "Sluiten",
+		"confirm": "Bevestigen",
+		"remove": "Verwijderen",
+		"delete": "Verwijderen",
+		"copy": "Kopiëren",
+		"copied": "Gekopieerd!",
+		"copiedShort": "Gekopieerd",
+		"failed": "Mislukt",
+		"refresh": "Vernieuwen",
+		"previous": "Vorige",
+		"next": "Volgende",
+		"clear": "Wissen",
+		"clearFilters": "Filters wissen",
+		"never": "Nooit",
+		"adminRequired": "Hiervoor heb je beheerdersrechten nodig.",
+		"or": "of",
+		"yes": "Ja",
+		"no": "Nee",
+		"emDash": "—",
+		"attendeeFallback": "deelnemer",
+		"storedSecretPlaceholder": "•••••••• (opgeslagen)",
+		"leaveBlankKeep": "Opgeslagen. Laat leeg om de waarde te behouden.",
+		"notConfigured": "Niet ingesteld",
+		"configured": "Ingesteld",
+		"active": "Actief",
+		"inactive": "Inactief",
+		"select": "Selecteren…",
+		"search": "Zoeken…",
+		"noResults": "Geen resultaten.",
+		"confirmDialog": {
+			"defaultTitle": "Weet je het zeker?",
+			"defaultConfirm": "Bevestigen",
+			"defaultCancel": "Annuleren"
+		},
+		"datePicker": {
+			"pickDate": "Kies een datum",
+			"sameDay": "Zelfde dag"
+		},
+		"combobox": {
+			"searchPlaceholder": "Zoeken…"
+		},
+		"copyClipboardError": "Kopiëren naar het klembord is mislukt",
+		"copyManualHint": "Kopiëren is mislukt. Selecteer de URL en kopieer die handmatig.",
+		"optional": "(optioneel)",
+		"minutesShort": "{n} min",
+		"undo": "Ongedaan maken",
+		"uploading": "Uploaden…",
+		"sending": "Verzenden…",
+		"testing": "Testen…"
+	},
+	"layout": {
+		"loading": "Laden…",
+		"signOut": "Uitloggen",
+		"reportIssue": "Probleem melden",
+		"nav": {
+			"section": {
+				"scheduling": "Planning",
+				"team": "Team",
+				"developer": "Ontwikkelaars"
+			},
+			"home": "Home",
+			"eventTypes": "Eventtypes",
+			"availability": "Beschikbaarheid",
+			"bookings": "Boekingen",
+			"calendar": "Agenda",
+			"recordings": "Opnamen",
+			"members": "Leden",
+			"teams": "Teams",
+			"apiKeys": "API-sleutels",
+			"connectedApps": "Gekoppelde apps",
+			"webhooks": "Webhooks",
+			"settings": "Instellingen"
+		},
+		"reportDialog": {
+			"title": "Probleem melden",
+			"description": "Doorzoek eerst de bestaande meldingen: misschien is het probleem al gemeld of wordt er al aan gewerkt. De tracker is voor reproduceerbare bugs in Calnode. Gebruik Discussions voor hulp bij de installatie of vragen als “hoe doe ik…”.",
+			"searchIssues": "Bestaande meldingen doorzoeken",
+			"reportBug": "Bug melden"
+		},
+		"headTitleSuffix": "Calnode"
+	},
+	"demo": {
+		"banner": {
+			"title": "Openbare demo",
+			"body": "gegevens die je hier invoert, zijn voor iedereen zichtbaar en worden automatisch gewist. Voer hier niets persoonlijks in.",
+			"viewSource": "Broncode bekijken"
+		},
+		"resetButton": "Demo nu resetten",
+		"resetting": "Resetten…",
+		"confirm": {
+			"title": "De demo nu resetten?",
+			"description": "Alle eventtypes, boekingen en instellingen worden gewist en vervangen door nieuwe voorbeeldgegevens. Dit gebeurt ook automatisch op vaste tijden.",
+			"confirm": "Demo resetten"
+		},
+		"toast": {
+			"resetSuccess": "De demo is gereset en wordt opnieuw geladen…",
+			"resetFailed": "Resetten is mislukt"
+		}
+	},
+	"dashboard": {
+		"headTitle": "Dashboard — Calnode",
+		"title": "Dashboard",
+		"subtitleReady": "Je boekingspagina staat online en is klaar om te delen.",
+		"bookingLinkSingular": "Je boekingslink",
+		"bookingLinksPlural": "Je boekingslinks",
+		"profilePage": "Je profielpagina",
+		"gettingStarted": {
+			"title": "Aan de slag",
+			"subtitle": "Doorloop deze stappen en je kunt boekingen ontvangen."
+		},
+		"checklist": {
+			"connectCalendar": "Je agenda koppelen",
+			"connectCalendarHintConfigured": "Calnode controleert je agenda om dubbele boekingen te voorkomen.",
+			"connectCalendarHintUnconfigured": "Google Agenda moet eerst worden ingesteld. Zie de pagina Agenda voor meer informatie.",
+			"availability": "Je beschikbaarheid instellen",
+			"availabilityHint": "Bepaal op welke uren mensen een afspraak met je kunnen boeken.",
+			"eventType": "Je eerste eventtype aanmaken",
+			"eventTypeHint": "Een eventtype bepaalt de duur, locatie en beschikbaarheid van een boeking.",
+			"shareLink": "Je boekingslink delen",
+			"shareLinkHintReady": "Je pagina staat online. Deel de link en ontvang boekingen.",
+			"shareLinkHintWaiting": "Beschikbaar zodra je een eventtype hebt aangemaakt."
+		}
+	},
+	"bookings": {
+		"headTitle": "Boekingen — Calnode",
+		"title": "Boekingen",
+		"subtitle": {
+			"mine": "Meetings waarvan jij de host bent.",
+			"all": "Alle meetings in de werkruimte."
+		},
+		"refresh": "Vernieuwen",
+		"refreshAria": "Boekingen vernieuwen",
+		"scope": {
+			"mine": "Mijn boekingen",
+			"all": "Alle boekingen"
+		},
+		"empty": {
+			"title": "Nog geen boekingen",
+			"description": "Boekingen verschijnen hier zodra deelnemers een afspraak met je plannen.",
+			"noUpcoming": "Geen komende boekingen.",
+			"noPast": "Geen eerdere boekingen."
+		},
+		"filter": {
+			"upcoming": "Komend ({count})",
+			"past": "Eerder ({count})",
+			"allEventTypes": "Alle eventtypes",
+			"allHosts": "Alle hosts",
+			"allTeams": "Alle teams",
+			"anyStatus": "Elke status",
+			"status": {
+				"confirmed": "Bevestigd",
+				"rescheduled": "Verplaatst",
+				"cancelled": "Geannuleerd"
+			},
+			"noMatch": "Geen boekingen gevonden met deze filters.",
+			"noTimeFilter": "Geen boekingen ({when}).",
+			"eventTypeAria": "Filteren op eventtype",
+			"hostAria": "Filteren op host",
+			"teamAria": "Filteren op team",
+			"statusAria": "Filteren op status"
+		},
+		"table": {
+			"attendee": "Deelnemer",
+			"host": "Host",
+			"event": "Eventtype",
+			"startTime": "Begintijd",
+			"status": "Status"
+		},
+		"payment": {
+			"paid": "Betaald",
+			"refunded": "Terugbetaald",
+			"pending": "Betaling in behandeling"
+		},
+		"badge": {
+			"refunded": "terugbetaald",
+			"unpaid": "niet betaald",
+			"guestAccepted": "gast komt",
+			"guestMaybe": "gast komt misschien",
+			"guestDeclined": "gast komt niet"
+		},
+		"tooltip": {
+			"hideResponses": "Antwoorden verbergen",
+			"showResponses": "Antwoorden tonen",
+			"reschedule": "Verplaatsen",
+			"cancel": "Boeking annuleren",
+			"delete": "Boeking verwijderen"
+		},
+		"cancelReschedule": "Niet verplaatsen",
+		"details": {
+			"title": "Details",
+			"bookedOn": "Geboekt op",
+			"payment": "Betaling",
+			"location": "Locatie"
+		},
+		"intake": {
+			"title": "Antwoorden op intakevragen",
+			"empty": "Geen antwoorden op intakevragen voor deze boeking.",
+			"loading": "Laden…"
+		},
+		"reschedule": {
+			"title": "Verplaatsen — {name}",
+			"newDate": "Nieuwe datum",
+			"pickDate": "Kies een datum",
+			"loadingSlots": "Tijdsloten laden…",
+			"noSlots": "Geen tijdsloten beschikbaar op deze datum.",
+			"confirm": "Bevestigen — {time}",
+			"inProgress": "Verplaatsen…"
+		},
+		"pagination": "{start}–{end} van {total}",
+		"confirmCancel": {
+			"title": "Deze boeking annuleren?",
+			"description": "De deelnemer krijgt bericht en het tijdslot komt weer vrij. Dit kan niet ongedaan worden gemaakt.",
+			"confirm": "Boeking annuleren",
+			"cancel": "Boeking behouden"
+		},
+		"status": {
+			"confirmed": "bevestigd",
+			"cancelled": "geannuleerd"
+		},
+		"confirmDelete": {
+			"title": "Deze boeking definitief verwijderen?",
+			"description": "Verwijdert de boeking met de naam, het e-mailadres en de antwoorden van de deelnemer, voor een verzoek tot gegevensverwijdering. Niemand krijgt bericht. Een agenda-item van een eerdere meeting blijft in je agenda staan; verwijder het daar zonder de gasten te informeren. Dit kan niet ongedaan worden gemaakt.",
+			"confirm": "Definitief verwijderen",
+			"cancel": "Boeking behouden"
+		},
+		"delete": {
+			"error": {
+				"cancel_first": "Annuleer de komende boeking eerst en verwijder die daarna.",
+				"paid_booking": "Betaalde boekingen blijven bewaard en kunnen hier niet worden verwijderd.",
+				"recordings_first": "Verwijder eerst de opnamen van deze boeking (Opnamen).",
+				"calendar_pending": "Het agenda-item wordt nog verwijderd. Probeer het over een paar minuten opnieuw."
+			}
+		}
+	},
+	"availability": {
+		"headTitle": "Beschikbaarheid — Calnode",
+		"title": "Beschikbaarheid",
+		"subtitle": "Stel je wekelijkse uren in en blokkeer specifieke datums.",
+		"weeklyHours": "Wekelijkse uren",
+		"days": {
+			"sunday": "Zondag",
+			"monday": "Maandag",
+			"tuesday": "Dinsdag",
+			"wednesday": "Woensdag",
+			"thursday": "Donderdag",
+			"friday": "Vrijdag",
+			"saturday": "Zaterdag"
+		},
+		"noHours": "Geen uren ingesteld",
+		"addHours": "+ Uren toevoegen",
+		"addBlock": "Blok toevoegen",
+		"saving": "opslaan…",
+		"eventTypes": {
+			"appliesTo": "Geldt voor",
+			"allEventTypes": "Alle eventtypes"
+		},
+		"blockError": {
+			"endAfterStart": "Het einde moet na het begin liggen"
+		},
+		"override": {
+			"type": {
+				"dayOff": "Vrije dag",
+				"outOfOffice": "Afwezig",
+				"customHours": "Aangepaste uren"
+			}
+		},
+		"confirmRemoveOverride": {
+			"title": "Datumuitzondering verwijderen?",
+			"description": "Je standaard wekelijkse uren gelden dan weer voor deze datum."
+		},
+		"confirmRemoveSpan": {
+			"title": "Deze afwezigheidsperiode verwijderen?",
+			"description": "Alle dagen in deze periode zijn dan weer te boeken."
+		},
+		"overrides": {
+			"title": "Datumuitzonderingen",
+			"subtitle": "Blokkeer een specifieke datum of stel er aangepaste uren voor in.",
+			"overlapWarning": "Overlappende blokken op {dates} worden samengevoegd tot één periode. Kort ze in als dat niet de bedoeling was.",
+			"table": {
+				"date": "Datum",
+				"type": "Type",
+				"duration": "Duur"
+			},
+			"empty": "Nog geen uitzonderingen.",
+			"form": {
+				"date": "Datum",
+				"toOptional": "Tot en met (optioneel)",
+				"type": "Type",
+				"from": "Van",
+				"to": "Tot"
+			},
+			"adding": "Toevoegen…",
+			"add": "Uitzondering toevoegen",
+			"splitHint": "Dag met een pauze? Voeg een blok toe en daarna nog een op dezelfde datum.",
+			"duration": {
+				"oneDay": "1 dag",
+				"days": "{count} dagen"
+			}
+		},
+		"tooltip": {
+			"remove": "Verwijderen",
+			"delete": "Verwijderen",
+			"deleteSpan": "Periode verwijderen"
+		},
+		"validation": {
+			"dateRequired": "Vul een datum in.",
+			"customHoursTimes": "Vul een begin- en eindtijd in voor aangepaste uren.",
+			"endAfterStart": "De eindtijd moet na de begintijd liggen.",
+			"endDate": "De einddatum mag niet voor de begindatum liggen."
+		}
+	},
+	"calendar": {
+		"headTitle": "Agenda — Calnode",
+		"title": "Agenda",
+		"subtitle": "Koppel een of meer accounts. Kies welke agenda's op conflicten worden gecontroleerd en in welke agenda boekingen worden gezet.",
+		"connectedSuccess": "De agenda is gekoppeld.",
+		"noProvider": {
+			"title": "Geen agendaprovider ingesteld",
+			"body": "Voeg Google OAuth-gegevens toe via {google}, of stel de gegevens voor Microsoft (Outlook) in via omgevingsvariabelen en herstart daarna de server.",
+			"googleLink": "Instellingen → Google OAuth"
+		},
+		"provider": {
+			"google": "Google Agenda",
+			"microsoft": "Microsoft 365 (Outlook)",
+			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)"
+		},
+		"setup": {
+			"google": "Instellen via Instellingen → Google OAuth",
+			"microsoft": "Installatiedocumentatie bekijken"
+		},
+		"checkedForConflicts": "op conflicten gecontroleerd",
+		"reconnectNeeded": "Opnieuw koppelen nodig: ontkoppel het account en koppel het daarna weer.",
+		"addBookingsHere": "Boekingen hier toevoegen",
+		"disconnect": "Ontkoppelen",
+		"manageCalendars": "Agenda's beheren",
+		"hideCalendars": "Agenda's verbergen",
+		"loadingCalendars": "Agenda's laden…",
+		"noCalendars": "Geen agenda's gevonden voor dit account.",
+		"picker": {
+			"instructions": "Vink de agenda's aan die op conflicten moeten worden gecontroleerd en kies in welke agenda boekingen worden gezet (selecteer die nogmaals om de keuze te wissen).",
+			"check": "Controleren",
+			"destination": "Bestemming",
+			"calendar": "Agenda",
+			"primary": "(primair)",
+			"readOnly": "(alleen-lezen)",
+			"checkAria": "{name} op conflicten controleren",
+			"destinationAria": "Boekingen in {name} zetten (selecteer nogmaals om te wissen)"
+		},
+		"saving": "Opslaan…",
+		"confirmDisconnect": {
+			"title": "Deze agenda ontkoppelen?",
+			"description": "Calnode controleert deze agenda dan niet meer op conflicten. Als dit je boekingsagenda was, neemt een andere gekoppelde agenda die rol automatisch over.",
+			"confirm": "Ontkoppelen"
+		},
+		"confirmZoomDisconnect": {
+			"title": "Zoom ontkoppelen?",
+			"description": "Nieuwe boekingen met Zoom als locatie die aan jou zijn toegewezen, krijgen dan geen automatisch aangemaakte meetinglink."
+		},
+		"demoDisabled": "Een agenda koppelen is uitgeschakeld in de demo.",
+		"connectAnother": "Nog een agenda koppelen",
+		"connect": "Een agenda koppelen",
+		"connectButton": "Koppelen",
+		"connecting": "Koppelen…",
+		"connectCalendar": "Agenda koppelen",
+		"caldav": {
+			"provider": "Provider",
+			"icloud": "Apple iCloud",
+			"fastmail": "Fastmail",
+			"custom": "Nextcloud / anders (eigen URL)",
+			"serverUrl": "Server-URL",
+			"serverPlaceholder": "https://cloud.voorbeeld.nl/remote.php/dav",
+			"username": "Gebruikersnaam / e-mailadres",
+			"usernamePlaceholder": "jij@icloud.com",
+			"appPassword": "App-specifiek wachtwoord",
+			"icloudHelp": "Maak een app-specifiek wachtwoord aan op appleid.apple.com",
+			"fastmailHelp": "Maak een app-wachtwoord aan in de instellingen van Fastmail",
+			"passwordHint": "Gebruik een app-wachtwoord van je provider, niet je inlogwachtwoord.",
+			"passwordSuffix": "— je gewone wachtwoord werkt niet.",
+			"err": {
+				"server": "Vul de URL van je CalDAV-server in.",
+				"credentials": "Vul een gebruikersnaam en een app-wachtwoord in.",
+				"connect": "Koppelen is mislukt. Controleer de server, de gebruikersnaam en het app-wachtwoord."
+			}
+		},
+		"unconfigured": "Niet ingesteld op deze installatie",
+		"hint": {
+			"multiCalendar": "Koppel je privé- en werkagenda (of beide providers) om dubbele boekingen te voorkomen."
+		},
+		"footer": {
+			"manageHint": "Gebruik Agenda's beheren bij elk account om te kiezen welke agenda's op conflicten worden gecontroleerd. Bevestigde boekingen (en automatisch aangemaakte meetinglinks) komen in het account met “Boekingen hier toevoegen”."
+		},
+		"zoom": {
+			"title": "Zoom",
+			"subtitle": "Koppel je Zoom-account, zodat boekingen met Zoom als locatie een echte meetinglink uit jouw account krijgen.",
+			"connectedSuccess": "Zoom is gekoppeld.",
+			"connected": "Gekoppeld",
+			"disconnecting": "Ontkoppelen…"
+		}
+	},
+	"members": {
+		"headTitle": "Leden — Calnode",
+		"title": "Leden",
+		"subtitle": "Beheer de leden, rollen en uitnodigingen van de werkruimte.",
+		"invite": {
+			"toggleCancel": "Annuleren",
+			"toggleOpen": "Lid uitnodigen",
+			"formTitle": "Een lid uitnodigen",
+			"linkGenerated": "Uitnodigingslink aangemaakt",
+			"emailSent": "Er is een uitnodiging gemaild naar {email}.",
+			"smtpManual": "SMTP is niet ingesteld. Deel deze link rechtstreeks met {email}.",
+			"emailLabel": "E-mailadres",
+			"emailPlaceholder": "collega@voorbeeld.nl",
+			"generating": "Aanmaken…",
+			"generate": "Uitnodigingslink aanmaken",
+			"noteManual": "E-mail is niet ingesteld. Kopieer deze link en verstuur die zelf.",
+			"validation": {
+				"email": "Vul een e-mailadres in."
+			}
+		},
+		"section": {
+			"members": "Leden",
+			"pendingInvites": "Openstaande uitnodigingen"
+		},
+		"showArchived": "Gearchiveerde leden tonen",
+		"hideArchived": "Gearchiveerde leden verbergen",
+		"empty": "Nog geen leden.",
+		"table": {
+			"name": "Naam",
+			"role": "Rol",
+			"teams": "Teams",
+			"page": "Pagina",
+			"auth": "Inlogmethode",
+			"joined": "Lid sinds",
+			"email": "E-mail",
+			"expires": "Verloopt"
+		},
+		"role": {
+			"owner": "Eigenaar",
+			"admin": "Beheerder",
+			"member": "Lid"
+		},
+		"badge": {
+			"archived": "Gearchiveerd",
+			"google": "Google",
+			"microsoft": "Microsoft",
+			"email": "E-mail"
+		},
+		"you": "(jij)",
+		"noPublicPageTitle": "Geen openbare pagina: stel een boekingsnaam in bij het profiel",
+		"archivedBy": "Gearchiveerd door {name}",
+		"restore": "Herstellen",
+		"passwordUpdated": "Wachtwoord bijgewerkt",
+		"passwordPlaceholder": "Nieuw wachtwoord",
+		"setPassword": "Instellen",
+		"makeMember": "Lid maken",
+		"makeAdmin": "Beheerder maken",
+		"transferOwnership": "Eigendom overdragen",
+		"resetPassword": "Wachtwoord opnieuw instellen",
+		"archive": "Archiveren",
+		"resend": "Opnieuw versturen",
+		"revoke": "Intrekken",
+		"resendHint": "Opnieuw versturen maakt een nieuwe link aan die weer 7 dagen geldig is en mailt die. De vorige link werkt dan niet meer.",
+		"expiresDaysLeft": "(nog {days} d)",
+		"resolve": {
+			"title": "Komende meetings van {name} afhandelen",
+			"description": {
+				"one": "Nog {count} komende meeting. Wijs die toe aan een ander lid of annuleer die. Zodra alles is afgehandeld, wordt het lid automatisch gearchiveerd.",
+				"other": "Nog {count} komende meetings. Wijs ze toe aan een ander lid of annuleer ze. Zodra alles is afgehandeld, wordt het lid automatisch gearchiveerd."
+			},
+			"reassignTo": "Toewijzen aan…",
+			"reassign": "Toewijzen",
+			"cancelMeeting": "Meeting annuleren",
+			"noTargets": "Er zijn geen andere actieve leden om aan toe te wijzen. Meetings kunnen alleen worden geannuleerd.",
+			"cancelAll": "Alle resterende annuleren",
+			"doneLater": "Later afronden"
+		},
+		"confirm": {
+			"revoke": {
+				"title": "Uitnodiging intrekken?",
+				"description": "De link werkt dan direct niet meer.",
+				"confirm": "Intrekken"
+			},
+			"archive": {
+				"title": "{name} archiveren?",
+				"description": "Dit lid verliest direct de toegang en de bijbehorende eventtypes worden gedeactiveerd. De gegevens en geschiedenis blijven bewaard; je kunt het lid later herstellen.",
+				"confirm": "Archiveren"
+			},
+			"transfer": {
+				"title": "Eigendom overdragen aan {name}?",
+				"description": "Jij wordt beheerder en dit lid wordt eigenaar van de werkruimte. Alleen de eigenaar kan dit doen.",
+				"confirm": "Eigendom overdragen"
+			}
+		},
+		"toast": {
+			"inviteResent": "Uitnodiging opnieuw verstuurd naar {email}",
+			"newLink": "Nieuwe link aangemaakt voor {email}",
+			"roleAdmin": "{name} is nu beheerder",
+			"roleMember": "{name} is nu lid",
+			"newOwner": "{name} is nu de eigenaar",
+			"archived": "Lid gearchiveerd",
+			"restored": "{name} is hersteld",
+			"errors": {
+				"resend": "De uitnodiging kon niet opnieuw worden verstuurd",
+				"role": "De rol kon niet worden gewijzigd",
+				"transfer": "Het eigendom kon niet worden overgedragen",
+				"archive": "Het lid kon niet worden gearchiveerd",
+				"restore": "Het lid kon niet worden hersteld"
+			}
+		},
+		"validation": {
+			"password": "Vul een wachtwoord in."
+		}
+	},
+	"teams": {
+		"headTitle": "Teams — Calnode",
+		"title": "Teams",
+		"subtitle": "Groepeer leden voor eventtypes met round robin of groepen.",
+		"newTeam": "Nieuw team",
+		"newTeamForm": {
+			"title": "Nieuw team"
+		},
+		"nameLabel": "Teamnaam",
+		"namePlaceholder": "bijv. Verkoop",
+		"creating": "Aanmaken…",
+		"create": "Team aanmaken",
+		"empty": {
+			"title": "Nog geen teams",
+			"description": "Maak een team aan om leden te groeperen voor round robin of groepsafspraken."
+		},
+		"manage": "Beheren",
+		"close": "Sluiten",
+		"rename": "Naam wijzigen",
+		"members": {
+			"title": "Leden",
+			"empty": "Dit team heeft nog geen leden.",
+			"column": "Lid",
+			"routingPriority": "Routeringsprioriteit",
+			"remove": "Verwijderen"
+		},
+		"addMember": "Een lid toevoegen…",
+		"add": "Toevoegen",
+		"allMembersInTeam": "Alle actieve leden zitten al in dit team.",
+		"routingHint": "Een lager getal betekent eerder aan de beurt (gebruikt bij routering op prioriteit; bij een gelijke stand beslist bij round robin het aantal boekingen).",
+		"memberCount": {
+			"one": "{count} lid",
+			"other": "{count} leden"
+		},
+		"confirm": {
+			"delete": {
+				"title": "“{name}” verwijderen?",
+				"description": "Het team wordt verwijderd en de leden worden losgekoppeld. De leden zelf en hun boekingen blijven ongewijzigd. Eventtypes die dit team voor routering gebruiken, hebben daarna geen team meer.",
+				"confirm": "Verwijderen"
+			}
+		},
+		"toast": {
+			"nameRequired": "Vul een teamnaam in",
+			"nameEmpty": "De naam mag niet leeg zijn"
+		}
+	},
+	"eventTypes": {
+		"headTitle": "Eventtypes — Calnode",
+		"title": "Eventtypes",
+		"subtitle": {
+			"mine": "Beheer de soorten meetings die mensen met je kunnen boeken.",
+			"all": "Alle eventtypes in de werkruimte. Als beheerder kun je ze allemaal bewerken."
+		},
+		"scope": {
+			"mine": "Mijn eventtypes",
+			"all": "Alle eventtypes"
+		},
+		"new": {
+			"toggleCancel": "Annuleren",
+			"toggleOpen": "Nieuw eventtype",
+			"title": "Nieuw eventtype",
+			"name": "Naam",
+			"namePlaceholder": "Gesprek van 30 minuten",
+			"slug": "Slug (URL)",
+			"slugPlaceholder": "gesprek-30-min",
+			"duration": "Duur (minuten)",
+			"description": "Omschrijving (optioneel)",
+			"descriptionPlaceholder": "Korte omschrijving…",
+			"creating": "Aanmaken…",
+			"create": "Eventtype aanmaken"
+		},
+		"empty": {
+			"title": "Nog geen eventtypes",
+			"description": "Maak je eerste eventtype aan om boekingen te ontvangen."
+		},
+		"filter": {
+			"active": "Actief ({count})",
+			"archived": "Gearchiveerd ({count})",
+			"none": "Geen eventtypes met de status “{filter}”."
+		},
+		"table": {
+			"name": "Naam",
+			"owner": "Eigenaar",
+			"duration": "Duur",
+			"bookingLink": "Boekingslink",
+			"active": "Actief"
+		},
+		"badge": {
+			"youHost": "Jij bent host"
+		},
+		"owner": {
+			"you": "Jij"
+		},
+		"tooltip": {
+			"settings": "Instellingen",
+			"duplicate": "Dupliceren",
+			"restore": "Herstellen",
+			"archive": "Archiveren",
+			"delete": "Verwijderen"
+		},
+		"confirm": {
+			"delete": {
+				"title": "Eventtype verwijderen?",
+				"description": "Het eventtype en de bijbehorende boekingslink worden definitief verwijderd. Bestaande boekingen blijven ongewijzigd."
+			}
+		},
+		"toast": {
+			"validation": "Vul een slug, naam en duur in.",
+			"duplicated": "Gedupliceerd als “{slug}”. Inactief totdat je het inschakelt.",
+			"archived": "Eventtype gearchiveerd",
+			"restored": "Eventtype hersteld",
+			"errors": {
+				"load": "De eventtypes konden niet worden geladen",
+				"create": "Het eventtype kon niet worden aangemaakt",
+				"status": "De status kon niet worden bijgewerkt",
+				"update": "Het eventtype kon niet worden bijgewerkt",
+				"duplicate": "Het eventtype kon niet worden gedupliceerd",
+				"delete": "Het eventtype kon niet worden verwijderd"
+			}
+		}
+	},
+	"recordings": {
+		"headTitle": "Opnamen — Calnode",
+		"title": "Opnamen",
+		"subtitle": "Opnamen van meetings via Calnode-videogesprekken. De bestanden staan in je opslagbucket; de links hieronder zijn kort geldig. De namen van downloads gebruiken de datum van de meeting in UTC.",
+		"deleteAll": "Alles verwijderen",
+		"deleting": "Verwijderen…",
+		"empty": {
+			"title": "Nog geen opnamen",
+			"description": "Als een host een videomeeting opneemt, verschijnt de opname hier."
+		},
+		"searchPlaceholder": "Zoeken op boeker, ruimte of datum…",
+		"noMatch": "Geen opnamen gevonden voor “{query}”.",
+		"notes": {
+			"aiSummary": "Notities (AI-samenvatting)",
+			"regenerate": "Opnieuw genereren",
+			"checking": "Controleren…",
+			"refresh": "Vernieuwen",
+			"loading": "Notities laden…",
+			"emptyAi": "De AI-samenvatting is leeg (het model gaf geen bruikbare notities terug). Probeer Opnieuw genereren of open het transcript voor de ruwe tekst.",
+			"blocked": {
+				"notetakerOff": "De notulist is uitgeschakeld.",
+				"noDeepgram": "Er is geen Deepgram-API-sleutel ingesteld.",
+				"noLlm": "Er is geen LLM ingesteld. Dat is nodig om het transcript samen te vatten tot notities."
+			},
+			"pending": "Nog geen notities. Ze verschijnen een paar minuten na een opgenomen meeting. Gebruik Vernieuwen om opnieuw te controleren.",
+			"label": "Notities"
+		},
+		"hideNotes": "Notities verbergen",
+		"transcript": {
+			"deepgram": "Transcript (Deepgram)",
+			"loading": "Transcript laden…",
+			"empty": "Nog geen transcript. Het wordt direct na een opgenomen meeting gemaakt (de notulist moet zijn ingeschakeld en er is een Deepgram-sleutel nodig via Instellingen → Video).",
+			"label": "Transcript"
+		},
+		"hideTranscript": "Transcript verbergen",
+		"consent": {
+			"title": "Opnamemelding: wie heeft gereageerd",
+			"loading": "Toestemmingslogboek laden…",
+			"empty": "Geen reacties op de opnamemelding vastgelegd voor deze meeting. Reacties worden alleen vastgelegd zolang de opname loopt.",
+			"guest": "Gast",
+			"left": "Vertrokken",
+			"continued": "Doorgegaan",
+			"label": "Toestemming"
+		},
+		"hideConsent": "Toestemming verbergen",
+		"download": "Downloaden",
+		"notReady": "Niet gereed",
+		"confirm": {
+			"deleteOne": {
+				"title": "Opname verwijderen?",
+				"description": "Het videobestand, het transcript en de notities van de boeking worden definitief verwijderd. Dit kan niet ongedaan worden gemaakt."
+			},
+			"deleteAll": {
+				"title": "Alle opnamen verwijderen?",
+				"description": {
+					"one": "Hiermee verwijder je {count} opname definitief, inclusief bestanden, transcripten en notities. Lopende opnamen blijven behouden. Dit kan niet ongedaan worden gemaakt.",
+					"other": "Hiermee verwijder je {count} opnamen definitief, inclusief bestanden, transcripten en notities. Lopende opnamen blijven behouden. Dit kan niet ongedaan worden gemaakt."
+				},
+				"confirm": "Alles verwijderen"
+			}
+		},
+		"toast": {
+			"copied": "{label} gekopieerd",
+			"deleted": "Opname verwijderd",
+			"notesRegenerated": "Notities opnieuw gegenereerd",
+			"notesEmpty": "De samenvatting is leeg. Bekijk het transcript.",
+			"nothingToDelete": "Niets te verwijderen (lopende opnamen blijven behouden).",
+			"deletePartial": {
+				"one": {
+					"one": "{deleted} verwijderd; {failed} kon niet worden verwijderd.",
+					"other": "{deleted} verwijderd; {failed} konden niet worden verwijderd."
+				},
+				"other": {
+					"one": "{deleted} verwijderd; {failed} kon niet worden verwijderd.",
+					"other": "{deleted} verwijderd; {failed} konden niet worden verwijderd."
+				}
+			},
+			"deleteAll": {
+				"one": "{count} opname verwijderd.",
+				"other": "{count} opnamen verwijderd."
+			}
+		},
+		"error": {
+			"load": "De opnamen konden niet worden geladen",
+			"loadNotes": "De notities konden niet worden geladen",
+			"regen": "De notities konden niet opnieuw worden gegenereerd",
+			"loadTranscript": "Het transcript kon niet worden geladen",
+			"loadConsent": "Het toestemmingslogboek kon niet worden geladen",
+			"deleteOne": "De opname kon niet worden verwijderd",
+			"deleteAll": "De opnamen konden niet worden verwijderd"
+		},
+		"link": {
+			"settingsVideo": "Instellingen → Video",
+			"settingsAi": "Instellingen → AI"
+		}
+	},
+	"webhooks": {
+		"headTitle": "Webhooks — Calnode",
+		"title": "Webhooks",
+		"subtitle": "Ontvang realtime meldingen over boekingen.",
+		"new": {
+			"toggleCancel": "Annuleren",
+			"toggleOpen": "Nieuwe webhook",
+			"title": "Nieuwe webhook",
+			"urlLabel": "Endpoint-URL",
+			"urlPlaceholder": "https://jouw-server.nl/hooks/calnode",
+			"eventsTitle": "Te versturen gebeurtenissen",
+			"fieldsTitle": "Te versturen gegevens: vink uit wat je niet wilt meesturen",
+			"fieldsPii": "· persoonsgegevens",
+			"piiBadge": "PII",
+			"creating": "Aanmaken…",
+			"create": "Webhook aanmaken"
+		},
+		"empty": {
+			"title": "Geen webhooks",
+			"description": "Voeg een webhook toe om realtime meldingen over boekingen te ontvangen."
+		},
+		"table": {
+			"url": "URL",
+			"events": "Gebeurtenissen",
+			"fields": "Velden",
+			"status": "Status",
+			"created": "Aangemaakt"
+		},
+		"fieldsCount": "{count} velden",
+		"tooltip": {
+			"deliveries": "Recente leveringen",
+			"hideDeliveries": "Leveringen verbergen",
+			"delete": "Webhook verwijderen"
+		},
+		"deliveries": {
+			"loading": "Leveringen laden…",
+			"empty": "Nog geen leveringen voor deze webhook.",
+			"event": "Gebeurtenis",
+			"http": "HTTP",
+			"attempts": "Pogingen",
+			"lastAttempt": "Laatste poging",
+			"status": "Status"
+		},
+		"confirm": {
+			"delete": {
+				"title": "Webhook verwijderen?",
+				"description": "Het endpoint ontvangt dan direct geen gebeurtenissen meer."
+			}
+		},
+		"validation": {
+			"url": "Vul een URL in.",
+			"https": "De URL moet beginnen met https://",
+			"events": "Selecteer minstens één gebeurtenis."
+		},
+		"fieldGroup": {
+			"booking": "Boeking",
+			"payment": "Betaling",
+			"eventType": "Eventtype",
+			"host": "Host",
+			"attendee": "Deelnemer",
+			"intake": "Intake"
+		},
+		"fields": {
+			"booking": {
+				"id": "Boekingsreferentie",
+				"status": "Status",
+				"start_at": "Begintijd",
+				"end_at": "Eindtijd",
+				"created_at": "Aangemaakt op",
+				"location_value": "Locatie",
+				"cancellation_reason": "Reden van annulering",
+				"previous_start_at": "Vorige begintijd (bij verplaatsen)",
+				"previous_end_at": "Vorige eindtijd (bij verplaatsen)",
+				"rsvp_status": "RSVP-antwoord (booking.rsvp)",
+				"invite_delivery": "Uitnodiging verstuurd door (calendar, calnode, none)",
+				"metadata": "Metadata van de boeking (ingesteld via de embed of API)"
+			},
+			"payment": {
+				"payment_status": "Betaalstatus",
+				"amount_paid_cents": "Betaald bedrag (centen)",
+				"amount_paid_currency": "Valuta"
+			},
+			"eventType": {
+				"event_type_slug": "Slug van eventtype",
+				"event_type_name": "Naam van eventtype"
+			},
+			"host": {
+				"host_id": "Host-ID",
+				"host_name": "Naam van host",
+				"host_email": "E-mailadres van host"
+			},
+			"attendee": {
+				"attendee_name": "Naam van deelnemer",
+				"attendee_email": "E-mailadres van deelnemer",
+				"attendee_timezone": "Tijdzone van deelnemer"
+			},
+			"intake": {
+				"answers": "Antwoorden op intakevragen"
+			}
+		},
+		"badge": {
+			"personalData": "· persoonsgegevens"
+		}
+	},
+	"connections": {
+		"headTitle": "Gekoppelde apps — Calnode",
+		"title": "Gekoppelde apps",
+		"subtitle": "AI-agents en andere apps die je via inloggen aan je planningstools (MCP) hebt gekoppeld.",
+		"connect": {
+			"title": "Een app koppelen",
+			"description": "Voeg deze URL toe als aangepaste connector in een app die MCP ondersteunt en log in als daarom wordt gevraagd. De app verschijnt hieronder zodra je die goedkeurt."
+		},
+		"mcpUrlAria": "URL van MCP-connector",
+		"claudeHint": "In Claude: ga naar Settings → Connectors → Add custom connector, plak de URL en log in met je Calnode-account om toegang te geven. De toegang is beperkt tot je eigen rol en je kunt die hier altijd intrekken.",
+		"empty": {
+			"title": "Geen gekoppelde apps",
+			"description": "Gebruik de bovenstaande URL om Calnode toe te voegen aan een app die MCP ondersteunt. Zodra je de app goedkeurt, verschijnt die hier."
+		},
+		"table": {
+			"app": "App",
+			"connected": "Gekoppeld",
+			"lastUsed": "Laatst gebruikt"
+		},
+		"tooltip": {
+			"disconnect": "Ontkoppelen"
+		},
+		"confirm": {
+			"title": "App ontkoppelen?",
+			"description": "“{name}” ontkoppelen? De app verliest direct de toegang tot je planningstools en moet opnieuw worden gekoppeld om die terug te krijgen."
+		}
+	},
+	"apiKeys": {
+		"headTitle": "API-sleutels — Calnode",
+		"title": "API-sleutels",
+		"subtitle": "Geef CLI-tools en integraties toegang.",
+		"new": {
+			"toggleCancel": "Annuleren",
+			"toggleOpen": "Nieuwe sleutel",
+			"title": "Nieuwe API-sleutel",
+			"nameLabel": "Naam van sleutel",
+			"namePlaceholder": "bijv. CI/CD-pipeline",
+			"creating": "Aanmaken…",
+			"create": "Sleutel aanmaken"
+		},
+		"created": {
+			"banner": "De sleutel is aangemaakt. Kopieer die nu, want je krijgt hem niet nog een keer te zien."
+		},
+		"copyToClipboard": "Kopiëren naar klembord",
+		"empty": {
+			"title": "Geen API-sleutels",
+			"description": "Maak een sleutel aan om CLI-tools en integraties toegang te geven."
+		},
+		"table": {
+			"name": "Naam",
+			"created": "Aangemaakt",
+			"lastUsed": "Laatst gebruikt"
+		},
+		"tooltip": {
+			"revoke": "Sleutel intrekken"
+		},
+		"confirm": {
+			"title": "API-sleutel intrekken?",
+			"description": "“{name}” intrekken? Integraties die deze sleutel gebruiken, werken dan direct niet meer.",
+			"confirm": "Intrekken"
+		},
+		"validation": {
+			"name": "Vul een naam in."
+		}
+	},
+	"auth": {
+		"totp": {
+			"title": "Tweestapsverificatie",
+			"hint": "Vul de 6-cijferige code uit je authenticator-app in, of een van je herstelcodes.",
+			"code": "Code",
+			"back": "Terug naar inloggen",
+			"wrongCode": "Die code werkte niet. Wacht op de volgende code en probeer het opnieuw.",
+			"expired": "De inlogpoging is verlopen. Begin opnieuw.",
+			"tooMany": "Te veel pogingen. Wacht even en probeer het opnieuw, of gebruik een herstelcode."
+		},
+		"login": {
+			"headTitle": "Inloggen — Calnode",
+			"title": "Inloggen bij Calnode",
+			"google": "Inloggen met Google",
+			"microsoft": "Inloggen met Microsoft",
+			"email": "E-mail",
+			"password": "Wachtwoord",
+			"forgotPassword": "Wachtwoord vergeten?",
+			"submit": "Inloggen",
+			"submitting": "Inloggen…",
+			"magicEmail": "E-mail",
+			"magicPlaceholder": "jij@voorbeeld.nl",
+			"magicSubmit": "Mail me een inloglink",
+			"magicSending": "Verzenden…",
+			"magicHint": "Een eenmalige inloglink, zonder wachtwoord.",
+			"magicDefaultMessage": "Als er een account met dat e-mailadres bestaat, is er een inloglink onderweg.",
+			"magicInvalidEmail": "Vul eerst een geldig e-mailadres in.",
+			"loading": "Laden…",
+			"enteringDemo": "Demo openen…",
+			"noMethods": "Er zijn geen inlogmethoden ingesteld. Neem contact op met je beheerder.",
+			"error": {
+				"generic": "Er is een fout opgetreden. Probeer het opnieuw.",
+				"loginFailed": "Inloggen is mislukt. Probeer het opnieuw."
+			},
+			"oauth": {
+				"state": "Inloggen is mislukt: ongeldige sessiestatus. Probeer het opnieuw.",
+				"denied": "Je hebt de toegang geweigerd. Je moet inloggen om de beheeromgeving te gebruiken.",
+				"oauth": "OAuth-fout. Probeer het opnieuw.",
+				"userinfo": "Je profiel kon niet worden opgehaald. Probeer het opnieuw.",
+				"noAccount": "Geen Calnode-account gevonden voor je e-mailadres. Neem contact op met je beheerder.",
+				"archived": "Je account is gearchiveerd. Denk je dat dit niet klopt? Neem dan contact op met de beheerder van je werkruimte.",
+				"session": "Er kon geen sessie worden gestart. Probeer het opnieuw.",
+				"link": "Deze inloglink is ongeldig of verlopen. Vraag hieronder een nieuwe aan."
+			}
+		},
+		"claim": {
+			"headTitle": "Calnode instellen",
+			"title": "Welkom bij Calnode",
+			"subtitle": "Je bent hier als eerste. Maak je eigenaarsaccount aan.",
+			"name": "Volledige naam",
+			"email": "E-mail",
+			"password": "Wachtwoord",
+			"passwordHint": "Minimaal 8 tekens",
+			"submit": "Eigenaarsaccount aanmaken",
+			"submitting": "Account aanmaken…",
+			"error": "Het instellen is mislukt. Probeer het opnieuw."
+		},
+		"invite": {
+			"headTitle": "Uitnodiging accepteren — Calnode",
+			"title": "Je bent uitgenodigd",
+			"checking": "Je uitnodiging controleren…",
+			"invalid": "Deze uitnodigingslink is verlopen of al gebruikt. Vraag je beheerder om een nieuwe.",
+			"forEmail": "Deze uitnodiging is voor {email}. Niemand anders kan die gebruiken.",
+			"name": "Volledige naam",
+			"email": "E-mail",
+			"password": "Wachtwoord",
+			"passwordHint": "Minimaal 8 tekens",
+			"submit": "Account aanmaken",
+			"submitting": "Account aanmaken…",
+			"error": "Het instellen kon niet worden voltooid. Probeer het opnieuw."
+		},
+		"forgot": {
+			"headTitle": "Wachtwoord vergeten — Calnode",
+			"title": "Wachtwoord vergeten?",
+			"subtitle": "Vul het e-mailadres van je account in, dan sturen we je een link om een nieuw wachtwoord in te stellen.",
+			"email": "E-mail",
+			"placeholder": "jij@voorbeeld.nl",
+			"submit": "Herstellink versturen",
+			"submitting": "Verzenden…",
+			"back": "Terug naar inloggen",
+			"defaultMessage": "Als er een account met dat e-mailadres bestaat, is er een herstellink onderweg.",
+			"invalidEmail": "Vul eerst een geldig e-mailadres in."
+		},
+		"reset": {
+			"headTitle": "Nieuw wachtwoord instellen — Calnode",
+			"title": "Nieuw wachtwoord instellen",
+			"subtitle": "Kies een wachtwoord van minimaal 8 tekens.",
+			"password": "Nieuw wachtwoord",
+			"confirm": "Nieuw wachtwoord bevestigen",
+			"submit": "Nieuw wachtwoord instellen",
+			"submitting": "Instellen…",
+			"missingToken": "In deze herstellink ontbreekt het token. Vraag hieronder een nieuwe aan.",
+			"requestNew": "Nieuwe herstellink aanvragen",
+			"tooShort": "Het wachtwoord moet minimaal 8 tekens lang zijn.",
+			"mismatch": "De twee wachtwoorden komen niet overeen.",
+			"failed": "Je wachtwoord kon niet opnieuw worden ingesteld. Misschien is de link verlopen.",
+			"retry": "Je wachtwoord kon niet opnieuw worden ingesteld. Probeer het opnieuw."
+		}
+	},
+	"settings": {
+		"headTitle": "Instellingen — Calnode",
+		"title": "Instellingen",
+		"subtitle": "Beheer je profiel, voorkeuren en integraties.",
+		"nav": {
+			"section": {
+				"account": "Je account",
+				"workspace": "Werkruimte"
+			},
+			"profile": "Profiel",
+			"notifications": "Meldingen",
+			"branding": "Huisstijl",
+			"email": "E-mail",
+			"google": "Google OAuth",
+			"zoom": "Zoom",
+			"video": "Video",
+			"storage": "Opslag",
+			"payments": "Betalingen",
+			"ai": "AI",
+			"tracking": "Tracking"
+		},
+		"profile": {
+			"loading": "Laden…",
+			"totp": {
+				"title": "Tweestapsverificatie",
+				"description": "Vraag om een code uit een authenticator-app als je inlogt met je wachtwoord of een gemailde link. Bij inloggen met Google of Microsoft geldt de beveiliging van dat account.",
+				"on": "Aan",
+				"off": "Uit",
+				"setUp": "Tweestapsverificatie instellen",
+				"turnOff": "Tweestapsverificatie uitschakelen",
+				"codesLeft": {
+					"one": "Nog {count} herstelcode over.",
+					"other": "Nog {count} herstelcodes over."
+				},
+				"confirmDescription": "Je hebt een authenticator-app nodig op je telefoon of in je wachtwoordbeheerder.",
+				"password": "Huidig wachtwoord",
+				"continue": "Doorgaan",
+				"scanTitle": "Scan de QR-code",
+				"scanDescription": "Scan de code met je authenticator-app en vul daarna de code in die de app toont.",
+				"qrAlt": "QR-code voor je authenticator-app",
+				"manual": "Of vul deze sleutel handmatig in:",
+				"code": "6-cijferige code",
+				"codeOrRecovery": "Code of herstelcode",
+				"activate": "Inschakelen",
+				"codesTitle": "Bewaar je herstelcodes",
+				"codesDescription": "Met elke code kun je één keer inloggen als je je authenticator kwijt bent. Ze worden alleen nu getoond.",
+				"saved": "Ik heb ze bewaard",
+				"disableDescription": "Bevestig met een code uit je authenticator-app of een herstelcode. Wil je overstappen op een ander apparaat? Schakel de verificatie dan uit en stel die opnieuw in.",
+				"toast": {
+					"disabled": "Tweestapsverificatie is uitgeschakeld."
+				},
+				"error": {
+					"load": "De status van de tweestapsverificatie kon niet worden geladen.",
+					"password": "Het huidige wachtwoord is onjuist.",
+					"code": "Die code werkte niet. Wacht op de volgende code en probeer het opnieuw.",
+					"signInAgain": "Log uit, log weer in en probeer het opnieuw.",
+					"tooMany": "Te veel pogingen. Wacht even en probeer het opnieuw.",
+					"generic": "Er is iets misgegaan. Probeer het opnieuw."
+				}
+			},
+			"section": {
+				"profile": "Profiel",
+				"preferences": "Voorkeuren"
+			},
+			"photo": {
+				"title": "Profielfoto",
+				"hint": "Klik op je profielfoto om {action} · weergegeven op 400×400, dus een vierkante foto werkt het best · JPEG, PNG, GIF of WebP, max. 5 MB · opgeslagen als JPEG",
+				"actionUpload": "een foto te uploaden",
+				"actionReplace": "die te vervangen",
+				"replaceTitle": "Foto vervangen",
+				"uploadTitle": "Foto uploaden",
+				"remove": "Foto verwijderen"
+			},
+			"accent": {
+				"label": "Accentkleur voor boekingen",
+				"hint": "Wordt gebruikt op je boekingspagina's."
+			},
+			"name": {
+				"label": "Naam",
+				"placeholder": "Je naam",
+				"hint": "Je persoonlijke naam, zichtbaar als host van de meeting. Je bedrijfsmerk (logo, bedrijfsnaam) stel je apart in via Instellingen → Huisstijl."
+			},
+			"handle": {
+				"label": "Boekingsnaam",
+				"placeholder": "bijv. wynne",
+				"publicPage": "Je openbare boekingspagina:",
+				"noPage": "Laat leeg als je geen pagina wilt."
+			},
+			"email": {
+				"label": "E-mail"
+			},
+			"timezone": {
+				"label": "Tijdzone",
+				"placeholder": "Tijdzone selecteren…",
+				"searchPlaceholder": "Tijdzones zoeken…",
+				"hint": "Wordt gebruikt om de beschikbare tijdsloten voor je boekingspagina's te berekenen."
+			},
+			"timeFormat": {
+				"label": "Tijdnotatie",
+				"12h": "12 uur",
+				"12hHint": "1:30 PM",
+				"24h": "24 uur",
+				"24hHint": "13:30"
+			},
+			"weekStart": {
+				"label": "Eerste dag van de week"
+			},
+			"dateFormat": {
+				"label": "Datumnotatie",
+				"dmy": "DD/MM/JJJJ",
+				"mdy": "MM/DD/JJJJ",
+				"ymd": "JJJJ-MM-DD"
+			},
+			"crop": {
+				"replaceTitle": "Foto vervangen",
+				"uploadTitle": "Foto uploaden",
+				"description": "Sleep of knijp om aan te passen. Het bijgesneden deel wordt opgeslagen.",
+				"previewAlt": "Voorbeeld van uitsnede",
+				"uploading": "Uploaden…",
+				"save": "Foto opslaan"
+			},
+			"toast": {
+				"avatarUpdated": "Profielfoto bijgewerkt",
+				"settingsSaved": "Instellingen opgeslagen"
+			},
+			"error": {
+				"load": "Het profiel kon niet worden geladen",
+				"upload": "De profielfoto kon niet worden geüpload",
+				"removeAvatar": "De profielfoto kon niet worden verwijderd",
+				"save": "De instellingen konden niet worden opgeslagen"
+			},
+			"language": {
+				"label": "Taal",
+				"hint": "De taal van de beheeromgeving. Openbare boekingspagina's volgen nog steeds de browser van elke bezoeker.",
+				"en": "English",
+				"fr": "Français"
+			}
+		},
+		"notifications": {
+			"loading": "Laden…",
+			"title": "Meldingen",
+			"subtitle": "Bepaal welke e-mails jij en je deelnemers ontvangen.",
+			"section": {
+				"attendees": "E-mails aan je deelnemers",
+				"host": "E-mails aan jou"
+			},
+			"attendee": {
+				"confirmation": "Boekingsbevestiging",
+				"cancellation": "Annuleringsbericht",
+				"reschedule": "Bericht over verplaatsing",
+				"reminder": "Herinneringsmails"
+			},
+			"host": {
+				"newBooking": "Nieuwe boeking ontvangen",
+				"cancelled": "Boeking geannuleerd",
+				"rescheduled": "Boeking verplaatst"
+			},
+			"toast": {
+				"saved": "Voorkeuren opgeslagen"
+			},
+			"error": {
+				"load": "De voorkeuren konden niet worden geladen",
+				"save": "De voorkeuren konden niet worden opgeslagen"
+			}
+		},
+		"branding": {
+			"title": "Huisstijl",
+			"intro": "Je logo staat bovenaan in bevestigingsmails en op je openbare boekings- en beheerpagina's. Zonder logo wordt de bedrijfsnaam getoond.",
+			"businessName": {
+				"label": "Bedrijfsnaam",
+				"placeholder": "Orchestratr",
+				"hint": "Wordt gebruikt als er geen logo is. Als je dit leeg laat, staat er “Calnode”."
+			},
+			"logo": {
+				"label": "Logo",
+				"replaceTitle": "Logo vervangen",
+				"uploadTitle": "Logo uploaden",
+				"clickUpload": "Klik om een logo te uploaden",
+				"alt": "Logo",
+				"size": "Grootte",
+				"opacity": "Dekking",
+				"remove": "Logo verwijderen",
+				"hint": "Klik op het vak om te uploaden. Weergegeven op maximaal 600×160, dus een liggend logo werkt het best. Een PNG met transparante achtergrond is het mooist op een lichte achtergrond. Elke vorm mag; je kunt het logo hierna bijsnijden. JPEG, PNG, GIF of WebP, max. 5 MB; het wordt omgezet naar PNG. Pas de grootte en dekking aan (het voorbeeld verandert direct mee) en klik daarna op Opslaan."
+			},
+			"banner": {
+				"label": "Banner",
+				"replaceTitle": "Banner vervangen",
+				"uploadTitle": "Banner uploaden",
+				"clickUpload": "Klik om een banner te uploaden",
+				"alt": "Banner",
+				"remove": "Banner verwijderen",
+				"hint": "Over de volle breedte onder je logo in boekingsmails en op je openbare boekings- en beheerpagina's. Zonder banner wordt er niets getoond. Weergegeven op maximaal 1600×800, dus brede afbeeldingen werken het best. JPEG, PNG, GIF of WebP, max. 5 MB; de afbeelding wordt omgezet naar PNG."
+			},
+			"legal": {
+				"title": "Juridische links",
+				"intro": "Links naar je eigen privacybeleid en voorwaarden. Ze staan in de voettekst van je openbare boekingspagina, en de cookiebanner linkt naar je privacybeleid. Jij bent de verwerkingsverantwoordelijke voor boekingen via jouw Calnode; deze links verwijzen bezoekers alleen naar jouw beleid.",
+				"privacy": {
+					"label": "URL van privacybeleid",
+					"placeholder": "https://voorbeeld.nl/privacy"
+				},
+				"terms": {
+					"label": "URL van voorwaarden",
+					"placeholder": "https://voorbeeld.nl/voorwaarden"
+				},
+				"blankHint": "Laat een veld leeg om die link te verbergen. Vul een volledige http(s)://-URL in."
+			},
+			"language": {
+				"title": "Taal",
+				"intro": "Je openbare boekingspagina's en e-mails worden per bezoeker vertaald; de meeste mensen zien automatisch de taal van hun browser. Hier stel je in wat een bezoeker ziet als de browser om een taal vraagt die niet wordt ondersteund. Heb je bijvoorbeeld vooral Spaanstalige klanten, dan kun je hier Spaans kiezen in plaats van Engels.",
+				"fallback": {
+					"label": "Terugvaltaal"
+				}
+			},
+			"crop": {
+				"logoTitle": "Logo bijsnijden",
+				"bannerTitle": "Banner bijsnijden",
+				"description": "Sleep om aan te passen, of sla direct op om de hele afbeelding te gebruiken.",
+				"previewAlt": "Voorbeeld van uitsnede",
+				"saveLogo": "Logo opslaan",
+				"saveBanner": "Banner opslaan"
+			},
+			"toast": {
+				"logoUploaded": "Logo geüpload",
+				"bannerUploaded": "Banner geüpload",
+				"logoRemoved": "Logo verwijderd",
+				"bannerRemoved": "Banner verwijderd",
+				"saved": "Huisstijl opgeslagen"
+			},
+			"error": {
+				"load": "De huisstijlinstellingen konden niet worden geladen",
+				"save": "De huisstijlinstellingen konden niet worden opgeslagen",
+				"upload": "Uploaden is mislukt: {target}",
+				"removeLogo": "Het logo kon niet worden verwijderd",
+				"removeBanner": "De banner kon niet worden verwijderd"
+			},
+			"poweredBy": {
+				"label": "“Mogelijk gemaakt door Calnode” tonen",
+				"hint": "De vermelding op je boekingspagina's en in de ingesloten widget."
+			}
+		},
+		"email": {
+			"title": "E-mail",
+			"subtitle": "Hoe Calnode boekingsmails verstuurt.",
+			"transport": {
+				"resend": "Verzending via Resend-API",
+				"smtp": "Verzending via SMTP",
+				"none": "Niet ingesteld"
+			},
+			"resend": {
+				"title": "Resend-API-sleutel",
+				"hint": "Verstuurt via HTTPS in plaats van SMTP. Gebruik dit als je hostingprovider SMTP blokkeert.",
+				"removeKey": "Sleutel verwijderen",
+				"willRemove": "Wordt bij het opslaan verwijderd; daarna wordt SMTP gebruikt.",
+				"railwayHint": "Veel hostingproviders (waaronder Railway onder Pro) blokkeren uitgaande SMTP volledig. Dat ziet er precies zo uit als een verkeerd wachtwoord. Met een API-sleutel omzeil je dat."
+			},
+			"smtp": {
+				"dimmedHint": "E-mail wordt via de Resend-API verstuurd, dus deze SMTP-instellingen worden niet gebruikt. Ze blijven bewaard, zodat je kunt terugschakelen door de bovenstaande sleutel te verwijderen.",
+				"host": "SMTP-host",
+				"hostPlaceholder": "smtp.gmail.com",
+				"port": "Poort",
+				"portPlaceholder": "587",
+				"username": "Gebruikersnaam",
+				"usernamePlaceholder": "jij@voorbeeld.nl",
+				"password": "Wachtwoord",
+				"passwordPlaceholder": "Vul het wachtwoord in",
+				"fromAddress": "Afzenderadres",
+				"fromAddressPlaceholder": "boekingen@voorbeeld.nl",
+				"fromName": "Afzendernaam",
+				"fromNamePlaceholder": "Calnode",
+				"tlsSection": "TLS / versleuteling",
+				"starttls": "STARTTLS",
+				"starttlsHint": "Aanbevolen voor poort 587",
+				"implicitTls": "Impliciete TLS",
+				"implicitTlsHint": "Voor poort 465 (SSL)"
+			},
+			"sendTest": "Testmail versturen",
+			"rsvp": {
+				"title": "RSVP bijhouden",
+				"subtitle": "Voor eventtypes waarvan Calnode de uitnodigingen verstuurt. Het antwoord van boekers (ja, nee of misschien) komt terug via Resend en wordt bij de boeking getoond.",
+				"on": "Aan",
+				"off": "Uit",
+				"fullAccessKey": "Hiervoor is hierboven een Resend-API-sleutel met Full access nodig: Calnode gebruikt die om de webhook in te stellen en antwoorden te lezen. Met een sleutel die alleen mag verzenden, kan dat niet.",
+				"address": {
+					"label": "RSVP-adres",
+					"placeholder": "rsvp@reply.voorbeeld.nl",
+					"hint": "Een adres op een subdomein waarop je e-mail ontvangt in Resend (Resend → Domains → schakel ontvangen in en voeg het MX-record toe). Elke uitnodiging krijgt een eigen privévariant van dit adres, zodat antwoorden bij de juiste boeking terechtkomen."
+				},
+				"webhook": {
+					"title": "Resend-webhook",
+					"connected": "Verbonden: Resend levert antwoorden af op {url}.",
+					"rerun": "Opnieuw instellen",
+					"removeSecret": "Secret verwijderen",
+					"clearOnSave": "Het opgeslagen secret wordt bij het opslaan verwijderd; RSVP bijhouden wordt dan uitgeschakeld.",
+					"autoSetupHint": "Calnode kan de webhook in je Resend-account aanmaken en het bijbehorende signing secret opslaan.",
+					"setupButton": "Webhook instellen in Resend",
+					"checking": "Controleren…",
+					"settingUp": "Instellen…",
+					"hideManual": "Handmatige stappen verbergen",
+					"showManual": "Handmatig instellen",
+					"manual": {
+						"step1": "Open Webhooks in Resend en kies Add webhook.",
+						"endpointLabel": "Endpoint-URL:",
+						"step3": "Gebeurtenis: email.received.",
+						"step4": "Kopieer het signing secret van de webhook, plak het hier en sla op:"
+					},
+					"secretPlaceholder": "whsec_..."
+				}
+			},
+			"toast": {
+				"saved": "E-mailinstellingen opgeslagen",
+				"webhookCreated": "Webhook aangemaakt in Resend",
+				"webhookExisting": "Verbonden met je bestaande Resend-webhook",
+				"testSent": "Testmail verstuurd naar {email}"
+			},
+			"error": {
+				"load": "De e-mailinstellingen konden niet worden geladen",
+				"save": "De e-mailinstellingen konden niet worden opgeslagen",
+				"webhook": "De webhook kon niet worden ingesteld in Resend.",
+				"testSaveFirst": "Sla eerst je instellingen op en probeer het daarna opnieuw.",
+				"test": "De testmail kon niet worden verstuurd"
+			}
+		},
+		"google": {
+			"originMismatch": {
+				"title": "Je bekijkt deze pagina op een ander domein dan waarvoor Calnode is ingesteld",
+				"body": "Je bezoekt {browserOrigin}, maar de BASE_URL van deze server is ingesteld op {baseUrl}. De onderstaande redirect-URI's zijn gebaseerd op BASE_URL. Is {browserOrigin} je echte domein (bijvoorbeeld omdat je een eigen domein naar deze installatie hebt verwezen)? Pas dan de omgevingsvariabele of het secret BASE_URL aan bij je hostingprovider, deploy opnieuw en laad deze pagina opnieuw."
+			},
+			"setup": {
+				"title": "Installatie-instructies",
+				"step1": "Ga naar {console}. Heb je nog geen project, maak er dan een aan; de naam maakt niet uit.",
+				"console": "console.cloud.google.com",
+				"step2": "Ga naar APIs & Services → Library, zoek naar Google Calendar API en schakel die in.",
+				"step3": "Ga naar APIs & Services → OAuth consent screen. Kies External (of Internal als je Google Workspace hebt). Vul de naam van de app en je e-mailadres in en sla op.",
+				"step3Testing": "Zolang de app op Testing staat, kunnen alleen Google-accounts die als testgebruiker zijn toegevoegd koppelen, en Google staat er maximaal 100 toe. Zijn je teamleden klaar om hun agenda te koppelen, klik dan op Publish app om de limiet op te heffen (voor Internal- en Workspace-apps geldt geen limiet). Zie {guide}.",
+				"guide": "de handleiding van Google",
+				"step4": "Ga naar Credentials → Create Credentials → OAuth client ID. Stel het applicatietype in op Web application.",
+				"step5": "Voeg onder Authorised redirect URIs de twee onderstaande redirect-URL's toe. Klik op Create. Kopieer de Client ID en het Client Secret die je te zien krijgt.",
+				"step5Localhost": "Draai je Calnode ook lokaal, voeg dan ook de http://localhost:3000/…-varianten van beide URI's toe.",
+				"step6": "Plak ze in het onderstaande formulier en sla op."
+			},
+			"oauth": {
+				"title": "Google OAuth",
+				"subtitle": "Maakt inloggen met Google en de koppeling met Google Agenda mogelijk."
+			},
+			"clientId": "Client ID",
+			"clientIdPlaceholder": "123456789-abc.apps.googleusercontent.com",
+			"clientSecret": "Client Secret",
+			"clientSecretPlaceholder": "Vul het client secret in",
+			"redirectUris": {
+				"title": "Toegestane redirect-URI's",
+				"hint": "Deze moeten bij je OAuth-client in Google Cloud zijn geregistreerd (Credentials → je client → Authorised redirect URIs).",
+				"localhostHint": "Draai je Calnode ook lokaal, voeg dan ook de http://localhost:3000/…-varianten toe."
+			},
+			"toast": {
+				"saved": "Opgeslagen. Ga naar Agenda om je account te koppelen."
+			},
+			"error": {
+				"load": "De Google-instellingen konden niet worden geladen",
+				"save": "De Google-instellingen konden niet worden opgeslagen"
+			}
+		},
+		"zoom": {
+			"setup": {
+				"title": "Installatie-instructies",
+				"step1": "Ga naar de {marketplace} en log in met je Zoom-account. Klik op Develop → Build App.",
+				"marketplace": "Zoom App Marketplace",
+				"step2": "Kies een General App (User-managed OAuth). Zolang die niet is gepubliceerd, laat Zoom alleen gebruikers koppelen binnen het Zoom-account waar de app bij hoort. Hosts met een eigen, apart Zoom-account hebben een gepubliceerde app nodig (zie DEPLOY.md, “Zoom meeting links”). Valt Zoom daardoor af, dan heb je voor de ingebouwde video helemaal geen Zoom-app nodig; zie {videoDocs}.",
+				"videoDocs": "docs/VIDEO.md",
+				"step3": "Stel onder OAuth de Redirect URL for OAuth in op de onderstaande URL (en voeg die toe aan de allow list).",
+				"step4": "Voeg onder Scopes meeting:write toe (meetings aanmaken, bijwerken en verwijderen namens de gebruiker).",
+				"step5": "Kopieer de Client ID en het Client Secret uit Basic Information van de app, plak ze hieronder en sla op."
+			},
+			"title": "Zoom",
+			"subtitle": "Laat elke host een eigen Zoom-account koppelen, zodat boekingen met Zoom als locatie automatisch een echte meetinglink krijgen.",
+			"clientId": "Client ID",
+			"clientIdPlaceholder": "abcdEFGhij-KLmnOPqrS",
+			"clientSecret": "Client Secret",
+			"clientSecretPlaceholder": "Vul het client secret in",
+			"redirect": {
+				"title": "Redirect-URL",
+				"hint": "Deze moet bij je Zoom-app zijn geregistreerd (OAuth → Redirect URL + OAuth allow list)."
+			},
+			"multiMemberWarning": "Beperking bij meerdere leden: alleen Zoom-gebruikers binnen hetzelfde Zoom-account als de eigenaar van deze app kunnen een niet-gepubliceerde app koppelen. Andere leden worden door Zoom geweigerd voordat Calnode eraan te pas komt. Mogelijkheden: {zoomDocs} (voor de ingebouwde video is helemaal geen Zoom-app nodig).",
+			"zoomDocs": "docs/ZOOM.md",
+			"toast": {
+				"saved": "Opgeslagen. Elke host kan Zoom nu koppelen via de pagina Agenda."
+			},
+			"error": {
+				"load": "De Zoom-instellingen konden niet worden geladen",
+				"save": "De Zoom-instellingen konden niet worden opgeslagen"
+			}
+		},
+		"video": {
+			"setup": {
+				"title": "Installatie-instructies",
+				"step1": "Maak een gratis project aan op {cloud} (of gebruik je eigen {selfHosted}; de velden zijn hetzelfde).",
+				"cloud": "cloud.livekit.io",
+				"selfHosted": "zelfgehoste server",
+				"step2": "Kopieer de WebSocket-URL van het project (ziet eruit als wss://yourproject.livekit.cloud) en een API-sleutel met bijbehorend secret.",
+				"step3": "Plak ze hieronder en sla op. Boekingen met “Calnode Video (LiveKit)” krijgen dan een ingebouwde ruimte; hosts hoeven zelf niets te koppelen."
+			},
+			"livekit": {
+				"title": "Calnode Video (LiveKit)",
+				"subtitle": "Ingebouwde videomeetings op je eigen LiveKit-server. Elke boeking krijgt een link naar een ruimte; gasten nemen deel in de browser, zonder account of app."
+			},
+			"serverUrl": "Server-URL",
+			"serverUrlPlaceholder": "wss://yourproject.livekit.cloud",
+			"apiKey": "API-sleutel",
+			"apiKeyPlaceholder": "APIxxxxxxxx",
+			"apiSecret": "API-secret",
+			"apiSecretPlaceholder": "Vul het API-secret in",
+			"disconnect": "Ontkoppelen",
+			"recording": {
+				"needStorage": "Voor opnamen van meetings moet je eerst objectopslag instellen.",
+				"enableHint": "De objectopslag is klaar. Schakel opnamen in om hosts meetings te laten opnemen.",
+				"goStorage": "Naar Instellingen → Opslag"
+			},
+			"webhook": {
+				"title": "Webhook (aanbevolen)",
+				"subtitle": "Registreer deze URL in LiveKit, zodat opnamen met de juiste duur worden afgerond en netjes stoppen als een meeting eindigt. Opnemen werkt ook zonder, maar dan minder betrouwbaar.",
+				"step1": "1. Open in LiveKit Cloud Project → Settings → Webhooks ({docs}).",
+				"docs": "documentatie",
+				"step2": "2. Voeg een webhook toe met de bovenstaande URL en koppel dezelfde API-sleutel die je hier hebt ingevuld. Die ondertekent de gebeurtenissen, zodat Calnode ze kan verifiëren.",
+				"step3": "3. Sla op. LiveKit stuurt alle gebeurtenissen van het project naar deze ene URL; Calnode verifieert elke handtekening en gebruikt de gebeurtenissen die met opnamen te maken hebben."
+			},
+			"notetaker": {
+				"title": "AI-notities van meetings (notulist)",
+				"subtitle": "Zet een opgenomen meeting om in een transcript en vat dat samen tot notities bij de boeking (met de LLM die je hebt ingesteld). Hiervoor moeten opnamen zijn ingeschakeld en zijn een LLM en een Deepgram-sleutel nodig.",
+				"deepgram": {
+					"label": "Deepgram-API-sleutel",
+					"placeholder": "Vul de Deepgram-API-sleutel in",
+					"hint": "Maak er een aan op {deepgram}.",
+					"console": "console.deepgram.com"
+				}
+			},
+			"toast": {
+				"saved": "Opgeslagen. “Calnode Video (LiveKit)” is nu te kiezen als locatie van een eventtype.",
+				"webhookCopied": "Webhook-URL gekopieerd",
+				"copyFailed": "Kopiëren is mislukt. Selecteer en kopieer de tekst handmatig.",
+				"disconnected": "LiveKit ontkoppeld",
+				"notetakerSaved": "Instellingen van de notulist opgeslagen"
+			},
+			"error": {
+				"load": "De video-instellingen konden niet worden geladen",
+				"save": "De video-instellingen konden niet worden opgeslagen",
+				"notetakerSave": "De instellingen van de notulist konden niet worden opgeslagen",
+				"disconnect": "Ontkoppelen is mislukt"
+			}
+		},
+		"storage": {
+			"intro": "Objectopslag wordt voor twee dingen gebruikt: databaseback-ups en opnamen van meetings. Ze delen één bucket.",
+			"setup": {
+				"title": "Installatie-instructies",
+				"step1": "Maak een bucket aan bij een S3-compatibele opslagprovider, bijvoorbeeld {r2}, {b2} of {s3}. Zowel databaseback-ups als opnamen van meetings komen in deze bucket.",
+				"r2": "Cloudflare R2",
+				"b2": "Backblaze B2",
+				"s3": "AWS S3",
+				"step2": "Genereer een access key ID en een secret access key voor die bucket.",
+				"step3": "Hiervoor is geen formulier: stel de omgevingsvariabelen of secrets voor Litestream in bij je hostingprovider en deploy daarna opnieuw.",
+				"step3EndpointHint": "Stel bij elke andere provider dan AWS S3 (R2, B2, MinIO enz.) ook LITESTREAM_ENDPOINT in op de S3-compatibele endpoint-URL van die provider. LITESTREAM_REGION is optioneel; alleen sommige providers hebben die nodig.",
+				"step4": "Laad deze pagina opnieuw. Zodra hieronder Ingesteld staat, kun je daaronder opnamen van meetings inschakelen."
+			},
+			"backups": {
+				"title": "Databaseback-ups (Litestream)",
+				"subtitle": "Doorlopende SQLite-replicatie naar je bucket. Wordt bij het deployen ingesteld via de omgeving.",
+				"bucket": "Bucket",
+				"endpoint": "Endpoint",
+				"notConfiguredHint": "Stel LITESTREAM_REPLICA_URL en de toegangsgegevens in om back-ups in te schakelen. Zie de bovenstaande installatie-instructies."
+			},
+			"recordings": {
+				"title": "Opnamen van meetings",
+				"subtitle": "LiveKit-video-opnamen worden geüpload naar de back-upbucket met het voorvoegsel {prefix}.",
+				"badge": {
+					"ready": "Opslag gereed",
+					"noBucket": "Geen bucket"
+				},
+				"allow": "Hosts toestaan meetings op te nemen",
+				"allowHint": "De host krijgt een opnameknop in het gesprek; iedereen ziet een opnamebanner.",
+				"needBucket": "Stel eerst back-ups in (zie de bovenstaande installatie-instructies). Voor opnamen is een bucket nodig."
+			},
+			"toast": {
+				"saved": "Opgeslagen"
+			},
+			"error": {
+				"load": "De opslaginstellingen konden niet worden geladen",
+				"save": "Opslaan is mislukt"
+			}
+		},
+		"payments": {
+			"setup": {
+				"title": "Installatie-instructies",
+				"step1": "Kopieer in je {dashboard} de Secret key en de Publishable key.",
+				"dashboard": "Stripe Dashboard → Developers → API keys",
+				"step2": "Ga naar Developers → Webhooks → Add endpoint en stel de URL in op het onderstaande endpoint. Abonneer je op checkout.session.completed en checkout.session.expired.",
+				"step3": "Kopieer het Signing secret van het endpoint (whsec_…), plak de drie waarden hieronder en sla op."
+			},
+			"stripe": {
+				"title": "Stripe",
+				"subtitle": "Hiermee kun je geld vragen voor boekingen. Bij een eventtype met een prijs gaat de boeker eerst naar Stripe Checkout voordat het tijdslot wordt bevestigd."
+			},
+			"secretKey": "Secret key",
+			"secretKeyPlaceholder": "sk_live_… of sk_test_…",
+			"publishableKey": "Publishable key",
+			"publishableKeyPlaceholder": "pk_live_… of pk_test_…",
+			"webhookSecret": "Signing secret van webhook",
+			"webhookSecretPlaceholder": "whsec_…",
+			"webhookEndpoint": {
+				"title": "Webhook-endpoint",
+				"hint": "Registreer dit in Stripe → Developers → Webhooks."
+			},
+			"disconnect": "Ontkoppelen",
+			"confirmDisconnect": {
+				"title": "Stripe-gegevens verwijderen?",
+				"description": "Betaalde eventtypes kunnen dan niet meer worden geboekt.",
+				"confirm": "Verwijderen"
+			},
+			"toast": {
+				"saved": "Opgeslagen. Stel een prijs in bij een eventtype om betalingen te ontvangen.",
+				"disconnected": "Stripe ontkoppeld"
+			},
+			"error": {
+				"load": "De betaalinstellingen konden niet worden geladen",
+				"save": "De betaalinstellingen konden niet worden opgeslagen",
+				"disconnect": "Ontkoppelen is mislukt"
+			}
+		},
+		"ai": {
+			"assistant": {
+				"title": "AI-assistent",
+				"subtitle": "Laat bezoekers via een gesprek boeken op je boekingspagina's. Gebruik je eigen model via elk OpenAI-compatibel endpoint (gehost of zelf gedraaid). Standaard uitgeschakeld; als de assistent niet beschikbaar is, gebruiken boekers gewoon de agenda."
+			},
+			"status": {
+				"active": "Actief",
+				"configuredOff": "Ingesteld (uit)"
+			},
+			"endpoint": {
+				"label": "API-endpoint",
+				"placeholder": "https://api.openai.com/v1",
+				"hint": "OpenAI-compatibele basis-URL; de client voegt /chat/completions toe."
+			},
+			"model": {
+				"label": "Model",
+				"placeholder": "gpt-4o-mini / claude-haiku-4-5 / gemini-flash …"
+			},
+			"apiKey": {
+				"label": "API-sleutel",
+				"placeholder": "Vul de API-sleutel in (optioneel voor lokale endpoints)"
+			},
+			"enable": {
+				"label": "AI-functies inschakelen",
+				"hint": "Schakel boeken via chat in op je boekingspagina's."
+			},
+			"testConnection": "Verbinding testen",
+			"instructions": {
+				"title": "Instructies voor de assistent",
+				"subtitle": "Extra aanwijzingen: toon, informatie over je bedrijf, wat wel en niet mag. Ze worden toegevoegd aan de ingebouwde instructies (die het boeken en de veiligheid regelen en niet te bewerken zijn).",
+				"label": "Extra instructies",
+				"placeholder": "bijv. Gebruik een warme, professionele toon. We zijn een advocatenkantoor; vermeld dat gesprekken vertrouwelijk zijn.",
+				"languageHint": "De assistent antwoordt automatisch in de taal van elke bezoeker. Je kunt deze instructies in een andere taal schrijven dan die van je bezoekers, maar dat werkt iets minder betrouwbaar. Schrijf ze voor het beste resultaat in de taal die de meeste bezoekers gebruiken."
+			},
+			"basePrompt": {
+				"summary": "Ingebouwde basisinstructies bekijken (alleen-lezen)"
+			},
+			"privacy": "Privacy: de assistent krijgt alleen berekende beschikbaarheid en openbare gegevens van eventtypes, en nooit de titels van je agenda-items, deelnemers of andere privégegevens. Gelden er strenge eisen voor de locatie van gegevens, gebruik dan een endpoint dat je zelf beheert.",
+			"toast": {
+				"savedOn": "Opgeslagen. AI is ingeschakeld.",
+				"saved": "Opgeslagen",
+				"testOk": "Verbinding werkt ({ms} ms)",
+				"testFailed": "Test mislukt: {error}",
+				"needEndpointModel": "Vul eerst een endpoint en een model in"
+			},
+			"error": {
+				"load": "De AI-instellingen konden niet worden geladen",
+				"save": "De AI-instellingen konden niet worden opgeslagen",
+				"test": "Het testverzoek is mislukt"
+			}
+		},
+		"tracking": {
+			"ga": {
+				"title": "Google Analytics en Tag Manager",
+				"subtitle": "Vul een ID in en Calnode laadt de officiële tag automatisch op je boekingspagina. Je hoeft geen code te plakken en de CSP van de pagina wordt voor je geregeld. Laat een veld leeg om die tag uit te schakelen."
+			},
+			"gtm": {
+				"label": "GTM-container-ID",
+				"placeholder": "GTM-XXXXXXX",
+				"hint": "Aanbevolen: beheert tags voor GA4 en Ads. Activeer ze met het onderstaande dataLayer-event calnode_booking_confirmed."
+			},
+			"ga4": {
+				"label": "GA4-metings-ID",
+				"placeholder": "G-XXXXXXXXXX",
+				"hint": "Laadt GA4 rechtstreeks. Boekingen versturen een purchase- of generate_lead-event met de omzet."
+			},
+			"inject": {
+				"title": "Code-injectie (head)",
+				"subtitle": "Ruwe HTML/JS die in de <head> van je openbare boekings- en beheerpagina's wordt geplaatst, voor tags die hierboven niet staan (Meta Pixel, Plausible, eigen code). De code draait in de browser van bezoekers; alleen beheerders kunnen die instellen.",
+				"headHtml": "<head>-HTML",
+				"headPlaceholder": "<!-- Plak hier je code voor GTM / GA4 / Meta Pixel -->"
+			},
+			"csp": {
+				"label": "Toegestane origins",
+				"optional": "(optioneel)",
+				"placeholder": "https://www.googletagmanager.com https://*.google-analytics.com",
+				"hint": "Laat leeg om elke https:-origin toe te staan zolang code-injectie actief is. Dat is het eenvoudigst, en tags via GTM werken dan meteen. Vul origins in (gescheiden door spaties) om de CSP van de pagina daartoe te beperken; tags van andere domeinen worden dan geblokkeerd."
+			},
+			"datalayer": {
+				"title": "dataLayer-events",
+				"subtitle": "Zet calnode_booking_confirmed / _cancelled / _rescheduled in window.dataLayer, zodat GTM erop kan reageren.",
+				"fieldsHint": "Mee te sturen velden: vink uit wat je niet zichtbaar wilt maken voor de browser of GTM."
+			},
+			"fields": {
+				"booking_id": "Boekingsreferentie",
+				"event_type_slug": "Slug van eventtype",
+				"event_type_name": "Naam van eventtype",
+				"start_at": "Begintijd",
+				"end_at": "Eindtijd",
+				"status": "Status",
+				"location": "Locatie",
+				"host_name": "Naam van host",
+				"attendee_name": "Naam van deelnemer",
+				"attendee_email": "E-mailadres van deelnemer",
+				"attendee_timezone": "Tijdzone van deelnemer",
+				"answers": "Antwoorden op intakevragen",
+				"value": "Omzet / bedrag",
+				"currency": "Valuta",
+				"is_paid": "Betaald (ja/nee)",
+				"transaction_id": "Transactie-ID"
+			},
+			"piiBadge": "PII",
+			"toast": {
+				"saved": "Trackinginstellingen opgeslagen"
+			},
+			"error": {
+				"load": "De trackinginstellingen konden niet worden geladen",
+				"save": "De trackinginstellingen konden niet worden opgeslagen"
+			}
+		}
+	},
+	"eventTypeEditor": {
+		"headTitle": "{name} — Eventtype — Calnode",
+		"back": "Eventtypes",
+		"previewTooltip": "Voorbeeld van boekingspagina bekijken",
+		"tabs": {
+			"general": "Algemeen",
+			"hosts": "Hosts",
+			"notifications": "Meldingen",
+			"questions": "Vragen",
+			"embed": "Insluiten"
+		},
+		"readOnly": {
+			"banner": "heeft dit eventtype aangemaakt.",
+			"messageThem": "Stuur een bericht",
+			"messageRequest": "om wijzigingen aan te vragen.",
+			"managedByOwner": "Dit eventtype wordt beheerd door de eigenaar. Neem contact op met de eigenaar om wijzigingen aan te vragen.",
+			"labels": {
+				"name": "Naam",
+				"description": "Omschrijving",
+				"duration": "Duur",
+				"slotInterval": "Interval tussen tijdsloten",
+				"location": "Locatie",
+				"routing": "Routering",
+				"status": "Status",
+				"bookingPage": "Boekingspagina"
+			},
+			"status": {
+				"active": "Actief",
+				"inactive": "Inactief",
+				"listed": "Vermeld",
+				"unlisted": "Niet vermeld (alleen via link)",
+				"private": "Privé",
+				"internal": "Intern"
+			},
+			"durationSuffix": " min"
+		},
+		"adminEditing": {
+			"banner": "Je bewerkt het eventtype van {owner} als beheerder. Het blijft van de eigenaar; je eigen agenda- en Zoom-koppelingen spelen hierbij geen rol."
+		},
+		"general": {
+			"section": "Algemeen",
+			"name": "Naam",
+			"directoryOrder": "Volgorde in overzicht",
+			"directoryOrderHint": "Bepaalt alleen de volgorde op de openbare persoons- en teampagina's, niet in de beheerlijst of op de boekingspagina. Lagere getallen staan eerst; bij gelijke getallen wordt op naam gesorteerd.",
+			"bookingLink": "Boekingslink",
+			"bookingLinkPrefix": "/book/",
+			"slugHint": "Te bewerken tot de eerste boeking; daarna is de link al in omloop. Vooral handig direct na het dupliceren, omdat de kopie dan eindigt op -copy.",
+			"duration": "Duur (minuten)",
+			"durationHint": "Hoelang de meeting duurt.",
+			"slotInterval": "Interval tussen tijdsloten (minuten)",
+			"slotIntervalHint": "Hoe vaak een boeking kan beginnen. Meestal gelijk aan de duur. Kies een lagere waarde voor meer begintijden, of een hogere om tijdsloten op het hele uur te houden.",
+			"description": "Omschrijving",
+			"descriptionPlaceholder": "Optioneel. Ondersteunt markdown: **vet** en *cursief*",
+			"status": "Status",
+			"active": "Actief (boekingen mogelijk)",
+			"visibility": "Zichtbaarheid",
+			"public": "Openbaar (zichtbaar op boekingspagina)",
+			"showTaken": "Geboekte tijden als niet beschikbaar tonen",
+			"showTakenHint": "Geboekte tijden staan doorgestreept op de boekingspagina in plaats van verborgen te zijn, zodat bezoekers zien dat de agenda volloopt. Alleen tijden binnen je werkuren worden getoond, nooit de rest van je dag.",
+			"showTakenWarning": "Iedereen met de boekingslink kan zien welke uren bezet zijn.",
+			"redirectUrl": "Doorsturen na boeking (optioneel)",
+			"redirectUrlHint": "Na een bevestigde boeking stuurt de boekingspagina de boeker hiernaartoe, bijvoorbeeld naar je eigen bedankpagina. Moet beginnen met https://. De ingesloten widget verlaat je site nooit: die toont een knop Doorgaan die deze pagina in een nieuw tabblad opent.",
+			"redirectWithBookingId": "Boekings-ID aan het adres toevoegen (?booking_id=…)",
+			"showNextAvailable": "Eerstvolgende beschikbare tijd tonen",
+			"showNextAvailableHint": "Voegt boven de lijst met tijden een knop toe, zoals “Eerstvolgende beschikbare tijd: wo 18 nov, 10:00”, die die dag opent. De knop gebruikt dezelfde tijden die een bezoeker al kan zien.",
+			"allowPhoneCall": "Genodigden laten kiezen voor een telefoongesprek door hun nummer in te vullen",
+			"visibilityPublic": "Openbaar (vermeld en te boeken)",
+			"visibilityUnlisted": "Niet vermeld (alleen via link)",
+			"visibilityPrivate": "Privé (niet te boeken)",
+			"visibilityInternal": "Intern (nog niet beschikbaar)"
+		},
+		"location": {
+			"section": "Locatie",
+			"type": "Type",
+			"types": {
+				"zoom": "Zoom",
+				"teams": "Microsoft Teams",
+				"googleMeet": "Google Meet",
+				"livekit": "Calnode Video (LiveKit)",
+				"phone": "Telefoongesprek",
+				"phoneOutbound": "Wij bellen de deelnemer",
+				"link": "Videolink",
+				"inPerson": "Op locatie"
+			},
+			"labels": {
+				"meetingUrl": "Meeting-URL",
+				"zoomLink": "Zoom-link",
+				"meetLink": "Meet-link",
+				"teamsLink": "Teams-link",
+				"phone": "Telefoonnummer",
+				"attendeePhone": "Telefoonnummer van deelnemer",
+				"address": "Adres",
+				"details": "Details",
+				"videoRoom": "Videoruimte"
+			},
+			"placeholder": {
+				"optional": "Optioneel",
+				"zoomRequired": "https://…zoom.us/j/… (verplicht)",
+				"linkRequired": "https://… (verplicht)",
+				"phoneRequired": "+31 20 123 4567 (verplicht)",
+				"addressOptional": "Adres (optioneel)",
+				"optionalFallback": "Optionele reservelink",
+				"pasteMeet": "Plak een {platform}-link",
+				"pasteZoom": "https://…zoom.us/j/…"
+			},
+			"hint": {
+				"meet": {
+					"ownerEditing": "Voor elke boeking wordt een {platform}-link aangemaakt als de gekoppelde agenda van {owner} dat kan. Plak anders hieronder een link; bij het opslaan wordt dit gecontroleerd voor dat account.",
+					"autoGen": "Voor elke boeking wordt automatisch een {platform}-link aangemaakt via je gekoppelde agenda.",
+					"autoGenTeamsFallback": " Persoonlijke Microsoft-accounts kunnen geen Teams-links aanmaken; voeg er hieronder een toe als reserve.",
+					"manualGoogle": "Je gekoppelde agenda is van Google, dus er wordt niet automatisch een {platform}-link aangemaakt.",
+					"manualMicrosoft": "Je gekoppelde agenda is van Microsoft, dus er wordt niet automatisch een {platform}-link aangemaakt.",
+					"noCalendar": "Er is geen agenda gekoppeld, dus er kan niet automatisch een {platform}-link worden aangemaakt.",
+					"pasteFallback": "Plak hieronder een link; die wordt dan voor elke boeking gebruikt."
+				},
+				"zoom": {
+					"ownerEditing": "Voor elke boeking wordt een Zoom-meeting aangemaakt als de host Zoom heeft gekoppeld. Staat er hieronder geen link, dan wordt bij het opslaan gecontroleerd of {owner} dat heeft gedaan.",
+					"autoGen": "Voor elke boeking wordt automatisch een Zoom-meeting aangemaakt via het gekoppelde Zoom-account van de toegewezen host.",
+					"connectCalendar": "Koppel je Zoom-account op de pagina Agenda om automatisch meetinglinks aan te maken,",
+					"notConfigured": "Zoom is niet ingesteld voor deze werkruimte (een beheerder kan dat doen via Instellingen → Zoom),",
+					"pasteFallback": "of plak hieronder een Zoom-link die voor elke boeking wordt gebruikt."
+				},
+				"livekit": "Voor elke boeking wordt automatisch een beveiligde videoruimte aangemaakt; je hebt geen link nodig. Gasten nemen deel in de browser. (Stel de server in via Instellingen → Video.)",
+				"phoneOutbound": "Het boekingsformulier vraagt de deelnemer om een telefoonnummer (verplicht). Jij belt op het geboekte tijdstip. Het nummer is de locatie van de boeking en staat dus als aanklikbare bellink in het agenda-item en de e-mails.",
+				"roomPlaceholder": "Voeg [random] toe aan het pad van de URL om voor elke boeking een aparte, niet te raden ruimte te krijgen, bijvoorbeeld https://meet.jit.si/consult-[random]. Zonder [random] gebruikt elke boeking dezelfde link.",
+				"roomPlaceholderPreview": "Voorbeeld voor een boeking: {url}"
+			}
+		},
+		"invite": {
+			"section": "Agenda-uitnodiging",
+			"sentBy": "Verstuurd door",
+			"delivery": {
+				"calendar": "De agenda van de host",
+				"calnode": "Calnode, vanuit je werkruimte",
+				"none": "Je eigen systeem"
+			},
+			"hint": {
+				"calnode": "Genodigden krijgen de uitnodiging van de e-mailafzender van je werkruimte ({email}), nooit van het eigen adres van een host. Hosts zien de meeting nog steeds in hun eigen agenda, met de meetinglink.",
+				"none": "De agenda van de host en Calnode sturen de boeker geen uitnodiging, voor als je eigen systeem dat doet. Hosts zien de meeting nog steeds in hun eigen agenda, met de meetinglink.",
+				"calendar": "De gekoppelde agenda van de host nodigt de boeker uit, dus de uitnodiging toont het eigen e-mailadres van de host. Kies Calnode om adressen van hosts privé te houden of om als team te boeken."
+			},
+			"appliesNewOnly": "Geldt alleen voor nieuwe boekingen. Bestaande boekingen houden de methode waarmee ze zijn verstuurd.",
+			"emailNotSetup": "E-mail is niet ingesteld, dus boekers krijgen geen uitnodiging. Voeg een afzender toe via {email}.",
+			"onlineNoneWarning": "Dit eventtype is voor online meetings, dus elke boeking heeft een deelnamelink, en Calnode stuurt die niet naar de boeker. Neem de location_value uit de webhook booking.created op in je eigen bevestiging.",
+			"settingsEmailLink": "Instellingen → E-mail"
+		},
+		"confirmNone": {
+			"title": "De boeker helemaal geen uitnodiging sturen?",
+			"description": "E-mail is niet ingesteld in deze werkruimte. Calnode mailt de boeker dus niets voor dit eventtype, en de agenda van de host verstuurt ook geen uitnodiging. De boeker hoort alleen iets als je eigen systeem de bevestiging verstuurt.",
+			"confirm": "Mijn eigen systeem gebruiken"
+		},
+		"price": {
+			"section": "Prijs",
+			"amount": "Bedrag",
+			"currency": "Valuta",
+			"currencyPlaceholder": "eur",
+			"hint": "Laat op 0 staan voor een gratis eventtype. Met een prijs gaan boekers eerst naar Stripe Checkout voordat het tijdslot wordt bevestigd. Hiervoor moet {stripe} zijn gekoppeld.",
+			"stripeLink": "Stripe"
+		},
+		"scheduling": {
+			"section": "Planning",
+			"bufferBefore": "Buffer vooraf (min)",
+			"bufferBeforeHint": "Geblokkeerde tijd vóór elke meeting",
+			"bufferAfter": "Buffer achteraf (min)",
+			"bufferAfterHint": "Geblokkeerde tijd na elke meeting",
+			"minNotice": "Minimale boekingstermijn vooraf (min)",
+			"minNoticeHint": "bijv. 60 = minstens 1 uur van tevoren boeken",
+			"bookingWindow": "Boekingsperiode (dagen)",
+			"bookingWindowHint": "Hoe ver vooruit mensen kunnen boeken. 0 = onbeperkt",
+			"maxActive": "Max. actieve boekingen per persoon",
+			"maxActiveHint": "Aantal komende boekingen dat één deelnemer (per e-mailadres) mag hebben. 0 = onbeperkt"
+		},
+		"hosts": {
+			"intro": "Wie dit eventtype kan hosten en hoe meetings worden bemand.",
+			"who": "Wie kan dit eventtype hosten?",
+			"justMe": "Alleen ik",
+			"justOwner": "Alleen {owner}",
+			"specificPeople": "Specifieke personen",
+			"staffing": "Hoe moet de meeting worden bemand?",
+			"rotate": "Bij toerbeurt",
+			"together": "Iedereen neemt deel",
+			"rrStrategy": "Wie wordt gekozen",
+			"rr": {
+				"even": "Gelijkmatig: minste komende boekingen",
+				"priority": "Prioriteit: bovenaan de lijst eerst",
+				"soonest": "Eerst beschikbaar"
+			},
+			"rotationPeople": "Personen in de toerbeurt",
+			"whoAttends": "Wie neemt deel",
+			"required": "Verplicht",
+			"optional": "Optioneel",
+			"addMember": "Lid toevoegen",
+			"addTeam": "Team toevoegen",
+			"selectMember": "Selecteer een lid…",
+			"selectTeam": "Selecteer een team…",
+			"noMembers": "Geen leden beschikbaar",
+			"noTeams": "Geen teams",
+			"moveUp": "Omhoog",
+			"moveDown": "Omlaag",
+			"justMeHint": "Elke boeking gaat naar jou.",
+			"justOwnerHint": "Elke boeking gaat naar {owner}.",
+			"peopleHint": "Kies wie deze boekingen kan aannemen. Voeg leden afzonderlijk toe of voeg een heel team toe.",
+			"rotateHint": "Per tijdslot wordt één beschikbare persoon geboekt, zodat de boekingen over de groep worden verdeeld.",
+			"togetherHint": "Iedereen neemt deel aan dezelfde meeting. Een tijdslot wordt alleen aangeboden als alle verplichte personen vrij zijn.",
+			"rrHint": {
+				"even": "Verdeelt boekingen gelijkmatig: wie de minste komende meetings heeft, wordt geboekt.",
+				"priority": "De hoogste persoon in de lijst die vrij is, wordt geboekt. Is die bezet, dan is de volgende aan de beurt.",
+				"soonest": "Biedt het vroegste tijdslot aan waarop iemand uit de groep vrij is."
+			},
+			"rotationEmpty": "Voeg personen of een team toe aan de toerbeurt.",
+			"togetherEmpty": "Voeg de personen toe die aan deze meeting deelnemen.",
+			"requiredExplain": "Verplichte hosts nemen altijd deel. Een tijdslot is alleen beschikbaar als zij vrij zijn.",
+			"optionalExplain": "Optionele hosts nemen alleen deel als ze vrij zijn. Ze blokkeren nooit een tijdslot."
+		},
+		"notifications": {
+			"reminders": "Herinneringen",
+			"remindersHint": "Stuur deelnemers voor de meeting een herinneringsmail. Als je niets instelt, is dat 24 uur van tevoren.",
+			"answersInHostEmail": "Antwoorden op intakevragen in de boekingsmail aan de host zetten",
+			"answersInHostEmailHint": "De mail over een nieuwe boeking aan elke host bevat dan de antwoorden van de deelnemer op de intakevragen, zodat die voor de meeting bij de hand zijn. Alleen hosts krijgen ze: ze staan nooit in de e-mails aan de deelnemer of in het agenda-item. Standaard uitgeschakeld, omdat antwoorden persoonsgegevens kunnen bevatten.",
+			"addReminder": "+ Herinnering toevoegen",
+			"customMessages": "Eigen berichten",
+			"customMessagesHint": "Voeg een optionele notitie toe onder elk type e-mail.",
+			"msg": {
+				"confirmation": "Boekingsbevestiging",
+				"cancellation": "Annuleringsbericht",
+				"reschedule": "Bericht over verplaatsing",
+				"reminder": "Herinneringsmail"
+			},
+			"subjectOptional": "Onderwerpregel (optioneel; leeg = standaard)",
+			"notePlaceholder": "Voeg een eigen notitie toe voor deelnemers…",
+			"hidePreview": "Voorbeeld verbergen",
+			"showPreview": "Voorbeeld van e-mail tonen",
+			"sendTest": "Testmail versturen",
+			"sendingTest": "Verzenden…",
+			"testSent": "De testmail is naar je inbox verstuurd.",
+			"smtpNotConfigured": "SMTP is niet ingesteld: {smtp}.",
+			"assistantGreeting": "Begroeting van de assistent",
+			"assistantGreetingHint": "De openingszin van de chatassistent op de boekingspagina van dit eventtype. Laat leeg om de ingebouwde begroeting te gebruiken, die automatisch wordt vertaald naar de taal van de bezoeker. Een eigen begroeting wordt in elke taal precies zo getoond als je die schrijft.",
+			"greetingPlaceholder": "Hallo! Vertel me ongeveer wanneer je wilt afspreken…",
+			"subjectPlaceholder": {
+				"confirmation": "Boeking bevestigd: {name}",
+				"cancellation": "Boeking geannuleerd: {name}",
+				"reschedule": "Boeking verplaatst: {name}",
+				"reminder": "Herinnering: {name} komt eraan"
+			},
+			"smtpNotConfiguredLink": "stel het in via Instellingen"
+		},
+		"transfer": {
+			"title": "Eigendom overdragen",
+			"hint": "Kies een opgeslagen verplichte host. De boekings-URL blijft hetzelfde. Overdragen kan alleen als er geen komende boekingen zijn. Agendakoppelingen en de algemene beschikbaarheid blijven bij elk account.",
+			"select": "Nieuwe eigenaar selecteren",
+			"button": "Eigendom overdragen",
+			"inProgress": "Overdragen…"
+		},
+		"save": "Wijzigingen opslaan",
+		"saveInProgress": "Opslaan…",
+		"toast": {
+			"saved": "Wijzigingen opgeslagen",
+			"transferred": "Eventtype overgedragen",
+			"saveFailed": "De wijzigingen konden niet worden opgeslagen"
+		},
+		"validation": {
+			"directoryOrder": "De volgorde in het overzicht moet een geheel getal zijn.",
+			"name": "Vul een naam in.",
+			"duration": "De duur moet minstens 5 minuten zijn.",
+			"slotInterval": "Het interval tussen tijdsloten moet minstens 1 minuut zijn.",
+			"maxActive": "Het maximale aantal actieve boekingen mag niet negatief zijn (0 = onbeperkt).",
+			"rotation": "Voeg minstens één persoon toe aan de toerbeurt",
+			"collective": "Voeg minstens één verplichte host toe (iemand die altijd deelneemt)"
+		},
+		"questions": {
+			"title": "Intakevragen",
+			"subtitle": "Verzamel informatie van deelnemers wanneer ze boeken.",
+			"empty": "Nog geen vragen.",
+			"table": {
+				"number": "#",
+				"question": "Vraag",
+				"type": "Type",
+				"required": "Verplicht"
+			},
+			"types": {
+				"text": "Tekst",
+				"checkbox": "Selectievakje (ja/nee)",
+				"select": "Keuzelijst",
+				"phone": "Telefoonnummer"
+			},
+			"label": "Label",
+			"options": "Opties (één per regel)",
+			"optionsPlaceholder": "Optie A\nOptie B\nOptie C",
+			"countryCode": "Standaardlandcode (optioneel)",
+			"countryCodeHint": "Wordt toegevoegd aan nummers zonder landcode: 600 100 200 wordt bijvoorbeeld +48600100200. Een nummer dat met + of 00 begint, behoudt de eigen landcode. Zonder standaard moeten deelnemers de landcode zelf invullen. Antwoorden worden in internationale notatie (E.164) opgeslagen.",
+			"labelPlaceholder": "bijv. Waar gaat de meeting over?",
+			"add": "Vraag toevoegen",
+			"adding": "Toevoegen…",
+			"tooltip": {
+				"edit": "Bewerken",
+				"remove": "Verwijderen"
+			},
+			"confirm": {
+				"title": "Vraag verwijderen?",
+				"description": "“{label}” wordt verwijderd uit het boekingsformulier van dit eventtype."
+			},
+			"validation": {
+				"label": "Vul een label in.",
+				"options": "Voor vragen met een keuzelijst is minstens één optie nodig.",
+				"optionsShort": "Vul minstens één optie in."
+			},
+			"error": {
+				"load": "De vragen konden niet worden geladen",
+				"add": "De vraag kon niet worden toegevoegd",
+				"save": "De vraag kon niet worden opgeslagen",
+				"delete": "De vraag kon niet worden verwijderd"
+			}
+		},
+		"embed": {
+			"title": "Insluiten",
+			"subtitle": "Plaats deze boekingswidget op je website. De widget wordt direct in de pagina weergegeven, zonder iframe. Plak de code vóór </body>.",
+			"inline": {
+				"label": "In de pagina",
+				"hint": "Toont de boekingsagenda direct in de pagina."
+			},
+			"popup": {
+				"label": "Pop-upknop",
+				"hint": "Een knop die de boekingswidget in een pop-upvenster opent."
+			},
+			"footer": "De widget gebruikt de openbare boekings-API van deze installatie. Stel EMBED_ALLOWED_ORIGINS in om te beperken welke sites de widget mogen insluiten.",
+			"buttonText": "Afspraak boeken"
+		},
+		"reminders": {
+			"option": {
+				"1h": "1 uur van tevoren",
+				"2h": "2 uur van tevoren",
+				"4h": "4 uur van tevoren",
+				"8h": "8 uur van tevoren",
+				"12h": "12 uur van tevoren",
+				"24h": "24 uur van tevoren",
+				"48h": "2 dagen van tevoren",
+				"72h": "3 dagen van tevoren",
+				"168h": "1 week van tevoren"
+			}
+		},
+		"preview": {
+			"sampleAttendee": "Alex Jansen",
+			"sampleHost": "Host",
+			"sampleEventFallback": "Mijn afspraak",
+			"locationLine": "Locatie:  {value}",
+			"confirmation": {
+				"body": "Hallo {attendee},\n\nJe boeking is bevestigd.\n\nAfspraak: {event}\nMet:      {host}\nBegin:    {start}\nEinde:    {end}{location}\n\nBoekingsreferentie: preview-test\n\nAnnuleren doe je hier:\n[boekingspagina]{note}\n— Calnode"
+			},
+			"cancellation": {
+				"body": "Hallo {attendee},\n\nJe boeking is geannuleerd.\n\nAfspraak: {event}\nMet:      {host}\nBegin:    {start}\nEinde:    {end}\n\nOpnieuw boeken doe je hier:\n[boekingspagina]{note}\n— Calnode"
+			},
+			"reschedule": {
+				"body": "Hallo {attendee},\n\nJe boeking is verplaatst.\n\nAfspraak: {event}\nMet:      {host}\nWas:      {prev}\nNu:       {start}\nEinde:    {end}{location}\n\nBoekingsreferentie: preview-test{note}\n— Calnode"
+			},
+			"reminder": {
+				"body": "Hallo {attendee},\n\nDit is een herinnering: je afspraak komt eraan.\n\nAfspraak: {event}\nMet:      {host}\nBegin:    {start}\nEinde:    {end}{location}\n\nBoekingsreferentie: preview-test{note}\n— Calnode"
+			},
+			"sampleStart": "Morgen, 14:00 UTC",
+			"samplePrev": "Vandaag, 14:00 UTC",
+			"sampleEnd": "Morgen, {time} UTC",
+			"signature": "— Calnode"
+		},
+		"ownerFallback": "de eigenaar",
+		"error": {
+			"transfer": "Het eventtype kon niet worden overgedragen",
+			"loadHosts": "De hosts konden niet worden geladen",
+			"loadMembers": "De leden konden niet worden geladen",
+			"loadTeams": "De teams konden niet worden geladen",
+			"loadTeamMembers": "De teamleden konden niet worden geladen"
+		}
+	}
+}
