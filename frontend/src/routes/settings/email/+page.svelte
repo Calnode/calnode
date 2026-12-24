@@ -78,8 +78,16 @@
 	const imapHostHint = $derived(
 		(ownMailServer ? URL.parse(apiUrl)?.hostname : smtpHost.replace(/^smtp\./i, 'imap.')) || 'imap.example.com',
 	);
+	// The server checks the mailbox with what is stored, so not while something else is on screen.
+	const mailboxSaved = $derived(
+		!!emailSettings && !imapPass && !smtpPass && apiProvider === savedService(emailSettings) &&
+			imapHost.trim() === emailSettings.rsvp_imap_host && imapUser.trim() === emailSettings.rsvp_imap_user &&
+			smtpHost === emailSettings.smtp_host && smtpUser === emailSettings.smtp_user &&
+			apiUrl === emailSettings.email_api_url && smtpFallback === emailSettings.email_smtp_fallback &&
+			rsvpAddress.trim() === emailSettings.rsvp_address,
+	);
 	const rsvpParts = $derived((rsvpAddress.trim() || 'rsvp@example.com').split('@'));
-	const inboundUrl = $derived((emailSettings?.rsvp_inbound_url ?? '').replace('{service}', apiProvider));
+	const inboundUrl = $derived(emailSettings?.rsvp_inbound_urls[apiProvider] ?? '');
 	const inboundSteps: Record<string, Parameters<typeof tr>[0]> = {
 		ses: 'settings.email.rsvp.inbound.steps.ses',
 		lettermint: 'settings.email.rsvp.inbound.steps.lettermint',
@@ -161,6 +169,7 @@
 			else if (clearWebhookSecret) body.resend_webhook_secret = '';
 			emailSettings = await api.patch<EmailSettings>('/v1/settings/email', body);
 			chooseService(savedService(emailSettings));
+			smtpFallback = emailSettings.email_smtp_fallback;
 			smtpPass = '';
 			imapPass = '';
 			saved = true;
@@ -510,7 +519,7 @@
 						<div class="space-y-1.5">
 							<Label for="imap-pass">{$t('settings.email.rsvp.mailbox.pass')}</Label>
 							<Input id="imap-pass" type="password" autocomplete="new-password" disabled={!imapUser}
-								placeholder={imapUser && emailSettings?.rsvp_imap_pass_set ? $t('common.storedSecretPlaceholder') : ''}
+								placeholder={imapUser && imapUser.trim() === emailSettings?.rsvp_imap_user && emailSettings.rsvp_imap_pass_set ? $t('common.storedSecretPlaceholder') : ''}
 								bind:value={imapPass} />
 						</div>
 					</div>
@@ -519,9 +528,12 @@
 						{$t('settings.email.rsvp.mailbox.tls')}
 					</p>
 					{#if emailSettings?.rsvp_address}
-						<Button variant="outline" size="sm" class="h-7 text-xs" onclick={checkMailbox} disabled={mailboxFlag.active || savingFlag.active}>
+						<Button variant="outline" size="sm" class="h-7 text-xs" onclick={checkMailbox} disabled={!mailboxSaved || mailboxFlag.active || savingFlag.active}>
 							{mailboxFlag.active ? $t('settings.email.rsvp.webhook.checking') : $t('settings.email.rsvp.mailbox.check')}
 						</Button>
+						{#if !mailboxSaved}
+							<p class="text-xs text-muted-foreground">{$t('settings.email.rsvp.mailbox.saveFirst')}</p>
+						{/if}
 					{/if}
 				</div>
 				{:else}

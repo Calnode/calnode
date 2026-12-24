@@ -152,11 +152,24 @@ func TestPatchEmailSettings_rsvpMailbox(t *testing.T) {
 	if resp["rsvp_imap_user"] != "rsvp" || resp["rsvp_imap_pass_set"] != true {
 		t.Errorf("a save without the mailbox fields changed them: %v", resp)
 	}
+	resp = patchEmail(t, h, key, `{"smtp_host":"smtp.example.com","rsvp_imap_user":"rsvp"}`)
+	if resp["rsvp_imap_pass_set"] != true {
+		t.Error("the same username dropped its password")
+	}
+	resp = patchEmail(t, h, key, `{"smtp_host":"smtp.example.com","rsvp_imap_user":"other"}`)
+	if resp["rsvp_imap_user"] != "other" || resp["rsvp_imap_pass_set"] != false {
+		t.Errorf("another username kept the password of the first: %v", resp)
+	}
+	patchEmail(t, h, key, `{"smtp_host":"smtp.example.com","rsvp_imap_user":"rsvp","rsvp_imap_pass":"s3cr3t"}`)
 	resp = patchEmail(t, h, key, `{"smtp_host":"smtp.example.com","rsvp_imap_user":""}`)
 	if resp["rsvp_imap_pass_set"] != false {
 		t.Error("the password outlived its username")
 	}
-	if url, _ := resp["rsvp_inbound_url"].(string); !strings.Contains(url, "/v1/email/inbound/{service}?key=") || !strings.HasSuffix(url, "mime") {
-		t.Errorf("rsvp_inbound_url = %q", url)
+	urls, _ := resp["rsvp_inbound_urls"].(map[string]any)
+	if url, _ := urls["mailgun"].(string); !strings.Contains(url, "/v1/email/inbound/mailgun?key=") || !strings.HasSuffix(url, "mime") {
+		t.Errorf("rsvp_inbound_urls = %v", urls)
+	}
+	if _, ok := urls["brevo"]; ok {
+		t.Error("a service that cannot receive has an inbound URL")
 	}
 }

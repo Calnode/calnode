@@ -1352,7 +1352,8 @@
 					"pass": "Password",
 					"sameLogin": "Leave the username and password empty to use the SMTP ones.",
 					"tls": "Connects over TLS (port 993) every 2 minutes. Calnode only opens answers to its invites and changes nothing in the mailbox.",
-					"check": "Check mailbox"
+					"check": "Check mailbox",
+					"saveFirst": "You have unsaved changes. Saving checks the mailbox too."
 				}
 			},
 			"toast": {

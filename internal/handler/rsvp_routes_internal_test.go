@@ -76,7 +76,7 @@ func TestRSVP_throughAnEmailServicesWebhook(t *testing.T) {
 		f.h.InboundEmailService(rec, req)
 		return rec
 	}
-	key := f.h.rsvpInboundKey()
+	key := f.h.rsvpInboundKey("ses")
 
 	for _, c := range []struct {
 		service, key, dmarc, from string
@@ -84,9 +84,10 @@ func TestRSVP_throughAnEmailServicesWebhook(t *testing.T) {
 	}{
 		{"ses", "wrong", "PASS", inviteBookerEmail, http.StatusUnauthorized},
 		{"ses", "", "PASS", inviteBookerEmail, http.StatusUnauthorized},
-		{"brevo", key, "PASS", inviteBookerEmail, http.StatusUnauthorized}, // cannot receive
-		{"ses", key, "FAIL", inviteBookerEmail, http.StatusOK},             // spoofed From
-		{"ses", key, "PASS", "colleague@elsewhere.example", http.StatusOK}, // not the booker
+		{"ses", f.h.rsvpInboundKey("postmark"), "PASS", inviteBookerEmail, http.StatusUnauthorized},
+		{"brevo", f.h.rsvpInboundKey("brevo"), "PASS", inviteBookerEmail, http.StatusUnauthorized}, // cannot receive
+		{"ses", key, "FAIL", inviteBookerEmail, http.StatusOK},                                     // spoofed From
+		{"ses", key, "PASS", "colleague@elsewhere.example", http.StatusOK},                         // not the booker
 	} {
 		if rec := post(c.service, c.key, c.dmarc, c.from); rec.Code != c.want {
 			t.Errorf("%+v: %d — %s", c, rec.Code, rec.Body.String())

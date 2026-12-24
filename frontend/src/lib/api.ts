@@ -246,8 +246,8 @@ export type EmailSettings = {
 	rsvp_tracking: boolean;
 	/** Where Resend must deliver email.received: this instance's BASE_URL + the inbound path. */
 	rsvp_webhook_url: string;
-	/** Where the other services must deliver received email; {service} stands for its id. */
-	rsvp_inbound_url: string;
+	/** Where the services that receive by webhook must deliver email, by service id. */
+	rsvp_inbound_urls: Record<string, string>;
 	/** The mailbox answers are read from when email goes out over SMTP. Without a user of its
 	 *  own it is opened with the SMTP username and password. */
 	rsvp_imap_host: string;

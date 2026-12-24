@@ -239,7 +239,7 @@ func (h *Handler) GetEmailSettings(w http.ResponseWriter, r *http.Request) {
 		"resend_webhook_secret_set": webhookSecretEnc != "",
 		"rsvp_tracking":             rsvp.ready,
 		"rsvp_webhook_url":          h.rsvpWebhookURL(),
-		"rsvp_inbound_url":          h.rsvpInboundURL("{service}"),
+		"rsvp_inbound_urls":         h.rsvpInboundURLs(),
 		"rsvp_imap_host":            rsvp.imapHost,
 		"rsvp_imap_user":            rsvp.imapUser,
 		"rsvp_imap_pass_set":        rsvp.imapPassEnc != "",
@@ -575,14 +575,21 @@ func (h *Handler) PatchEmailSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.RSVPIMAPUser != nil {
 		user := strings.TrimSpace(*req.RSVPIMAPUser)
+		var storedUser string
+		if err := tx.QueryRowContext(r.Context(),
+			`SELECT rsvp_imap_user FROM server_settings WHERE id = 1`).Scan(&storedUser); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			h.logger.ErrorContext(r.Context(), "email settings: rsvp mailbox", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
 		if _, err := tx.ExecContext(r.Context(),
 			`UPDATE server_settings SET rsvp_imap_user = ? WHERE id = 1`, user); err != nil {
 			h.logger.ErrorContext(r.Context(), "email settings: rsvp mailbox", "error", err)
 			h.writeError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
-		if user == "" {
-			req.RSVPIMAPPass = new(string) // a password without its user is of no use
+		if user == "" || (user != storedUser && req.RSVPIMAPPass == nil) {
+			req.RSVPIMAPPass = new(string) // the stored password belongs to the stored user
 		}
 	}
 	if req.RSVPIMAPPass != nil {

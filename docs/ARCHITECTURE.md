@@ -704,8 +704,8 @@ the "Send email with" choice; nothing about the route is stored:
 
 - **Resend**: its webhook, below. Needs the signing secret and a **full-access** API key.
 - **Webhook** (`APIProvider.Receives`): `POST /v1/email/inbound/{service}?key=…`, parsed per
-  service in `mailer/inbound.go`. The key is an HMAC of the vault key, because not every
-  service signs its calls. Counts as set up only on an `https://` base URL.
+  service in `mailer/inbound.go`. The key is an HMAC of the vault key and the service's id,
+  because not every service signs its calls. Counts as set up only on an `https://` base URL.
 - **Mailbox** (SMTP, the SMTP fallback, Stalwart): `mailer.Mailbox.Poll` reads `INBOX` over
   IMAP every 2 minutes, read-only, from a stored UID cursor (`rsvp_imap_cursor`). It starts at
   the end of the mailbox and downloads only messages addressed to an RSVP variant.

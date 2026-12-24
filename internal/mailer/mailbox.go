@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/textproto"
 	"sort"
@@ -101,6 +102,9 @@ func (m Mailbox) Poll(ctx context.Context, cursor string, wanted func(recipients
 				err := handle(ReceivedEmail{Raw: body(f), Recipients: to})
 				if err != nil && time.Since(n.InternalDate) < mailboxRetry {
 					return at(last), err
+				}
+				if err != nil {
+					slog.WarnContext(ctx, "rsvp mailbox: giving up on a message", "uid", n.Uid, "received", n.InternalDate, "error", err)
 				}
 			}
 		}

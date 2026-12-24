@@ -1352,7 +1352,8 @@
 					"pass": "Passwort",
 					"sameLogin": "Lassen Sie Benutzername und Passwort leer, um die SMTP-Zugangsdaten zu verwenden.",
 					"tls": "Verbindet sich alle 2 Minuten über TLS (Port 993). Calnode öffnet nur Antworten auf seine Einladungen und ändert nichts im Postfach.",
-					"check": "Postfach prüfen"
+					"check": "Postfach prüfen",
+					"saveFirst": "Es gibt nicht gespeicherte Änderungen. Beim Speichern wird das Postfach ebenfalls geprüft."
 				}
 			},
 			"toast": {

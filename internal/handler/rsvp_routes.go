@@ -113,29 +113,39 @@ func imapHostFor(smtpHost string) string {
 	return smtpHost
 }
 
-// rsvpInboundKey authenticates the webhooks of services without a signature Calnode checks.
-// Derived rather than stored, so it is there before the admin saves anything.
-func (h *Handler) rsvpInboundKey() string {
+// rsvpInboundKey authenticates the webhooks of a service without a signature Calnode checks.
+// Each service has its own: some payloads carry the DMARC verdict, so a key that leaked from
+// one service must not open another's. Derived rather than stored, so it is there before the
+// admin saves anything.
+func (h *Handler) rsvpInboundKey(service string) string {
 	mac := hmac.New(sha256.New, h.encKey[:])
-	mac.Write([]byte("rsvp-inbound-webhook"))
+	mac.Write([]byte("rsvp-inbound-webhook:" + service))
 	return hex.EncodeToString(mac.Sum(nil)[:20])
 }
 
-// rsvpInboundURL is where an email service has to post received email. It ends in "mime"
+// rsvpInboundURLs is where each email service has to post received email. They end in "mime"
 // because that is how Mailgun knows to send the original message. The key is in the query,
 // which the request log leaves out.
-func (h *Handler) rsvpInboundURL(service string) string {
-	return strings.TrimRight(h.baseURL, "/") + "/v1/email/inbound/" + service + "?key=" + h.rsvpInboundKey() + "&format=mime"
+func (h *Handler) rsvpInboundURLs() map[string]string {
+	urls := map[string]string{}
+	for _, p := range mailer.APIProviders {
+		if p.Receives == mailer.ReceivesWebhook {
+			urls[p.ID] = strings.TrimRight(h.baseURL, "/") + "/v1/email/inbound/" + p.ID + "?key=" + h.rsvpInboundKey(p.ID) + "&format=mime"
+		}
+	}
+	return urls
 }
 
 // InboundEmailService handles POST /v1/email/inbound/{service}, the inbound webhook of the
 // email services in mailer.APIProviders. Public, authenticated by the key in its URL. Like
-// InboundEmailResend it answers 5xx only when a retry could succeed.
+// InboundEmailResend it answers 5xx only when a retry could succeed. That includes Postal: its
+// documentation says a 5xx is final, but its code (app/senders/http_sender.rb) retries exactly
+// those and bounces on any other error.
 func (h *Handler) InboundEmailService(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	service := mailer.FindAPIProvider(r.PathValue("service"))
 	if service == nil || service.Receives != mailer.ReceivesWebhook ||
-		!hmac.Equal([]byte(r.URL.Query().Get("key")), []byte(h.rsvpInboundKey())) {
+		!hmac.Equal([]byte(r.URL.Query().Get("key")), []byte(h.rsvpInboundKey(service.ID))) {
 		h.writeError(w, http.StatusUnauthorized, "invalid key")
 		return
 	}

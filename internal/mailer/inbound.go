@@ -219,7 +219,8 @@ func formValues(contentType string, body []byte) (url.Values, error) {
 	return form.Value, nil
 }
 
-// getURL fetches a URL a webhook pointed at.
+// getURL fetches a URL a webhook pointed at. The URL comes from outside, so it may not lead
+// into the private network, nor redirect.
 func getURL(ctx context.Context, target string) ([]byte, error) {
 	if !strings.HasPrefix(target, "https://") {
 		return nil, errors.New("refusing a link that is not https")
@@ -228,7 +229,10 @@ func getURL(ctx context.Context, target string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &http.Client{Timeout: apiTimeout, Transport: inboundTransport}
+	c := &http.Client{
+		Timeout: apiTimeout, Transport: inboundTransport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, err
@@ -242,7 +246,7 @@ func getURL(ctx context.Context, target string) ([]byte, error) {
 
 // Vars so tests can stand in for the network.
 var (
-	inboundTransport http.RoundTripper = netutil.MetadataSafeTransport(slog.Default(), "mailer: SSRF block")
+	inboundTransport http.RoundTripper = netutil.SafeTransport(slog.Default(), "mailer: SSRF block")
 	lookupTXT                          = net.DefaultResolver.LookupTXT
 )
 

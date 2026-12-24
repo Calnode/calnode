@@ -1352,7 +1352,8 @@
 					"pass": "Mot de passe",
 					"sameLogin": "Laissez le nom d'utilisateur et le mot de passe vides pour utiliser ceux de SMTP.",
 					"tls": "Se connecte en TLS (port 993) toutes les 2 minutes. Calnode n'ouvre que les réponses à ses invitations et ne modifie rien dans la boîte.",
-					"check": "Vérifier la boîte"
+					"check": "Vérifier la boîte",
+					"saveFirst": "Des modifications ne sont pas enregistrées. L'enregistrement vérifie aussi la boîte."
 				}
 			},
 			"toast": {

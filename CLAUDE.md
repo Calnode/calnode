@@ -212,16 +212,18 @@ SMTP host selects SMTP. Nothing usable is `Noop`.
   explicitly; if invites ever arrive as plain attachments, look there first
   (`TestICSAttachmentKeepsItsMethodParameter`).
 - **Adding an email service = one entry in `APIProviders`** plus a case in `TestAPI_requests`,
-  which fails for a provider without one. The settings page reads the list from the API, so it
-  needs no change. Three things to look up in the service's docs: does it report failures
-  inside a 2xx (then set `refused`), does its attachment type field keep `method=REQUEST` (if
+  which fails for a provider without one. The settings page reads the list from the API, so
+  sending needs no change there. Three things to look up in the service's docs: does it report
+  failures inside a 2xx (then set `refused`), does its attachment type field keep `method=REQUEST` (if
   not, set `PlainInvites`; prefer an endpoint that takes raw MIME), and does it echo the key
   in errors (`detail` redacts it).
 - **RSVP tracking follows the sending choice** (`rsvpRoute`): Resend's webhook, a service's
   inbound webhook, or a mailbox over IMAP (SMTP, the fallback, Stalwart). A service that can
   hand over the original message gets `Receives` + `receive` in `APIProviders` and a case in
-  `TestReceive_everyWebhookService`; one that cannot stays empty and uses the fallback. Never
-  trust an `Authentication-Results` header in a message: the sender can write it.
+  `TestReceive_everyWebhookService`; one that cannot stays empty and uses the fallback. A
+  webhook service also needs its setup steps on the settings page: an entry in `inboundSteps`
+  and the matching `rsvp.inbound.steps.*` string. Never trust an `Authentication-Results`
+  header in a message: the sender can write it.
 - Adding a secret to email settings: use `storeEmailSecret`, and make the JSON field a
   **pointer** so "omitted" (keep) stays distinguishable from `""` (clear).
 

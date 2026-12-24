@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net"
 	"net/http"
@@ -109,6 +110,22 @@ func TestReceive_everyWebhookService(t *testing.T) {
 	}
 }
 
+func TestGetURL_staysOutsideAndDoesNotFollow(t *testing.T) {
+	if _, err := getURL(context.Background(), "https://127.0.0.1:1/x.eml"); err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Errorf("private address: %v; want it blocked", err)
+	}
+	prev := inboundTransport
+	t.Cleanup(func() { inboundTransport = prev })
+	calls := 0
+	inboundTransport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": {"http://files.example.com/x"}}, Body: http.NoBody, Request: r}, nil
+	})
+	if _, err := getURL(context.Background(), "https://files.example.com/x.eml"); err == nil || calls != 1 {
+		t.Errorf("redirect: %v after %d requests; want an error after one", err, calls)
+	}
+}
+
 func TestReceiveSES_subscription(t *testing.T) {
 	visited := ""
 	prev := inboundTransport
@@ -175,9 +192,10 @@ func TestMailboxPoll(t *testing.T) {
 		t.Fatal(err)
 	}
 	inbox, _ := user.GetMailbox("INBOX")
+	received := time.Now()
 	deliver := func(to, body string) {
 		t.Helper()
-		if err := inbox.CreateMessage(nil, time.Now(), strings.NewReader("From: a@example.org\r\nTo: Someone <"+to+">\r\n\r\n"+body)); err != nil {
+		if err := inbox.CreateMessage(nil, received, strings.NewReader("From: a@example.org\r\nTo: Someone <"+to+">\r\n\r\n"+body)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -236,6 +254,20 @@ func TestMailboxPoll(t *testing.T) {
 	}
 	if err := poll(); err != nil || len(got) != 0 {
 		t.Fatalf("nothing new: %q, %v", got, err)
+	}
+	// Too old to keep trying: skipped, but not without a trace.
+	var log bytes.Buffer
+	prevLog := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(prevLog)
+	received = time.Now().Add(-2 * mailboxRetry)
+	deliver(replyTo, "old")
+	fail = errors.New("still not")
+	if err := poll(); err != nil || len(got) != 1 || !strings.Contains(log.String(), "still not") {
+		t.Fatalf("old message: %q, %v, log %q; want it skipped and logged", got, err, log.String())
+	}
+	if err := poll(); err != nil || len(got) != 0 {
+		t.Fatalf("after skipping: %q, %v", got, err)
 	}
 	if other := (Mailbox{Host: box.Host, User: "else"}); other.Opened(cursor) {
 		t.Error("another mailbox counts as opened")
