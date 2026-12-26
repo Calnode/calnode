@@ -97,18 +97,15 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Capture the old host + calendar event + summary fields before the move.
-	var oldHostID, extEventID, extCalendarID, extProvider, etName, orgName, orgEmail, orgLocale string
+	// Capture the old host + summary fields before the move.
+	var oldHostID, etName, orgName, orgEmail, orgLocale string
 	err = h.db.QueryRowContext(r.Context(), `
-		SELECT b.host_id, COALESCE(b.external_event_id,''), COALESCE(bh.external_calendar_id,''),
-		       COALESCE(bh.external_provider,''),
-		       et.name, COALESCE(a.name,''), COALESCE(a.email,''), COALESCE(a.locale,'')
+		SELECT b.host_id, et.name, COALESCE(a.name,''), COALESCE(a.email,''), COALESCE(a.locale,'')
 		FROM bookings b
 		JOIN event_types et ON et.id = b.event_type_id
 		LEFT JOIN booking_attendees a ON a.booking_id = b.id AND a.is_organizer = 1
-		LEFT JOIN booking_hosts bh ON bh.booking_id = b.id AND bh.user_id = b.host_id
 		WHERE b.id = ?`, id).
-		Scan(&oldHostID, &extEventID, &extCalendarID, &extProvider, &etName, &orgName, &orgEmail, &orgLocale)
+		Scan(&oldHostID, &etName, &orgName, &orgEmail, &orgLocale)
 	if errors.Is(err, sql.ErrNoRows) {
 		h.writeError(w, http.StatusNotFound, "booking not found")
 		return
@@ -143,26 +140,27 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.writeJSON(w, http.StatusOK, toBookingJSON(updated))
+	if oldHostID == req.HostID {
+		return // already this host's booking; nothing moved
+	}
 
 	// Side effects: move the calendar event and notify attendee + new host.
 	bCopy := *updated
 	newHostID := req.HostID
 	go func() { // #nosec G118 -- deliberately its own context.Background(); the request context is cancelled the moment this handler returns
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), dispatchCalendarBudget)
 		defer cancel()
 
-		// Move the Google Calendar event: remove from the old host, recreate on
-		// the new host, and persist the new event ID (clearing it if recreation
-		// produced nothing, e.g. the new host has no destination calendar).
+		// As for a reschedule: nobody was told of a booking that is not paid yet, and the payment
+		// confirms it with the new host.
+		if bCopy.PaymentStatus == "pending" {
+			return
+		}
+
+		// Recreate the calendar event on the new host and persist its ID. The worker deletes
+		// the old host's: ReassignHost queued that with the move (JobDeleteCalendarEvent).
 		inviteMode := bCopy.InviteDelivery
 		if gc := h.getCal(); gc != nil {
-			if extEventID != "" {
-				// Reassignment cancels on the OLD host's calendar. Their stamped provider
-				// routes it ("" falls back to id recognition, then their destination).
-				if err := gc.CancelEvent(ctx, oldHostID, extCalendarID, extEventID, extProvider); err != nil {
-					h.logger.Error("reassign: delete old calendar event", "error", err, "booking_id", bCopy.ID)
-				}
-			}
 			loc := i18n.Get(orgLocale) // nil (→ English) if empty/unrecognized; i18n.Locale.T handles nil safely
 			newEventID, _, newCalID, newProvider, err := gc.CreateEvent(ctx, newHostID, calendar.CreateEventParams{
 				Summary:        loc.Tf("calendar_event_summary", etName, orgName),
@@ -175,20 +173,15 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 			})
 			if err != nil {
 				h.logger.Error("reassign: create new calendar event", "error", err, "booking_id", bCopy.ID)
-			} else {
-				if _, err := h.db.ExecContext(ctx,
-					`UPDATE bookings SET external_event_id = ? WHERE id = ?`, newEventID, bCopy.ID); err != nil {
-					h.logger.Error("reassign: persist new event id", "error", err, "booking_id", bCopy.ID)
-				}
-				if _, err := h.db.ExecContext(ctx,
-					`UPDATE booking_hosts SET external_event_id = ?, external_calendar_id = ?,
-					 external_provider = ?
-					 WHERE booking_id = ? AND is_primary = 1`,
-					newEventID, newCalID, newProvider, bCopy.ID); err != nil {
-					h.logger.Error("reassign: persist host event id", "error", err, "booking_id", bCopy.ID)
-				}
+			} else if newEventID != "" {
+				h.keepHostEvent(ctx, gc, hostEvent{bookingID: bCopy.ID, hostID: newHostID, isPrimary: true,
+					eventID: newEventID, calendarID: newCalID, provider: newProvider, start: bCopy.StartAt, end: bCopy.EndAt})
 			}
 		}
+
+		// The emails have time of their own, whatever the calendar left, and come last.
+		ctx, cancelMail := context.WithTimeout(context.Background(), dispatchMailBudget)
+		defer cancelMail()
 
 		// Notify the attendee (their host changed) and the new host, reusing the
 		// confirmation templates. Host details are overridden to the new host.
@@ -202,6 +195,21 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 		if err := h.loadHostIntoData(ctx, newHostID, &d); err != nil {
 			h.logger.Error("reassign: load new host", "error", err, "booking_id", bCopy.ID)
 		}
+		if h.webhookSvc != nil {
+			if err := h.webhookSvc.Enqueue(ctx, "booking.rescheduled", webhook.BookingPayload{
+				ID:            bCopy.ID,
+				EventTypeSlug: d.EventTypeSlug,
+				HostID:        newHostID,
+				StartAt:       bCopy.StartAt.UTC().Format(time.RFC3339),
+				EndAt:         bCopy.EndAt.UTC().Format(time.RFC3339),
+				Status:        bCopy.Status,
+				LocationValue: bCopy.LocationValue,
+				CreatedAt:     bCopy.CreatedAt.UTC().Format(time.RFC3339),
+			}); err != nil {
+				h.logger.Error("reassign: enqueue webhook", "error", err, "booking_id", bCopy.ID)
+			}
+		}
+
 		// A Calnode-sent invite is re-issued (same UID, newer SEQUENCE) so the booker's
 		// calendar entry follows the change. A calendar-sent one needs nothing here: the
 		// new host's calendar invited the booker when the event was recreated above, and a
@@ -228,21 +236,6 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 			hd.HostAnswers = h.hostEmailAnswers(ctx, bCopy.EventTypeID, bCopy.ID)
 			if err := mailer.SendConfirmationToHost(ctx, h.mailer, hd); err != nil {
 				h.logger.Error("reassign: email new host", "error", err, "booking_id", bCopy.ID)
-			}
-		}
-
-		if h.webhookSvc != nil {
-			if err := h.webhookSvc.Enqueue(ctx, "booking.rescheduled", webhook.BookingPayload{
-				ID:            bCopy.ID,
-				EventTypeSlug: d.EventTypeSlug,
-				HostID:        newHostID,
-				StartAt:       bCopy.StartAt.UTC().Format(time.RFC3339),
-				EndAt:         bCopy.EndAt.UTC().Format(time.RFC3339),
-				Status:        bCopy.Status,
-				LocationValue: bCopy.LocationValue,
-				CreatedAt:     bCopy.CreatedAt.UTC().Format(time.RFC3339),
-			}); err != nil {
-				h.logger.Error("reassign: enqueue webhook", "error", err, "booking_id", bCopy.ID)
 			}
 		}
 	}()

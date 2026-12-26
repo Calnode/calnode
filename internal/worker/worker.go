@@ -320,21 +320,21 @@ func (w *Worker) sendReminder(ctx context.Context, payload string) error {
 
 	// One query: join bookings → event_types → users (assigned host).
 	// Also load notify_reminder pref and msg_reminder custom note.
-	// Skip if booking is deleted or no longer confirmed.
+	// Skip if booking is deleted, no longer confirmed or not paid yet.
 	var d mailer.BookingData
 	d.BookingID = p.BookingID
-	var startAt, endAt, status, hostID, createdAt string
+	var startAt, endAt, status, paymentStatus, hostID, createdAt string
 	var locVal, msgReminder, subjReminder sql.NullString
 	var notifyReminder int
 	err := w.db.QueryRowContext(ctx, `
-		SELECT b.status, b.start_at, b.end_at, b.location_value, b.host_id, b.created_at,
+		SELECT b.status, b.payment_status, b.start_at, b.end_at, b.location_value, b.host_id, b.created_at,
 		       et.name, et.slug, et.msg_reminder, et.subj_reminder,
 		       u.name, u.email, COALESCE(u.notify_reminder, 1)
 		FROM bookings b
 		JOIN event_types et ON et.id = b.event_type_id
 		JOIN users u ON u.id = b.host_id
 		WHERE b.id = ?`, p.BookingID).
-		Scan(&status, &startAt, &endAt, &locVal, &hostID, &createdAt,
+		Scan(&status, &paymentStatus, &startAt, &endAt, &locVal, &hostID, &createdAt,
 			&d.EventTypeName, &d.EventTypeSlug, &msgReminder, &subjReminder,
 			&d.HostName, &d.HostEmail, &notifyReminder)
 	if err == sql.ErrNoRows {
@@ -346,6 +346,9 @@ func (w *Worker) sendReminder(ctx context.Context, payload string) error {
 	if status != "confirmed" {
 		return nil // cancelled or otherwise; skip silently
 	}
+	if paymentStatus == "pending" {
+		return nil // nobody has been told of it yet; the payment queues its reminders
+	}
 	if notifyReminder == 0 {
 		return nil // host has disabled reminder emails
 	}
@@ -356,6 +359,10 @@ func (w *Worker) sendReminder(ctx context.Context, payload string) error {
 	}
 	if d.EndAt, parseErr = time.Parse(time.RFC3339Nano, endAt); parseErr != nil {
 		return fmt.Errorf("worker: reminder: parse end_at %q: %w", endAt, parseErr)
+	}
+	// The job can run late, after an outage or after retries of a mail server that was down.
+	if !d.StartAt.After(time.Now()) {
+		return nil // the meeting has started; there is nothing left to remind of
 	}
 	if locVal.Valid {
 		d.LocationValue = locVal.String

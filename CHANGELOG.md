@@ -271,6 +271,46 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   a "Book another time" link starts over from a fresh page. The widget does the same without
   ever navigating the host page, and the manage page's rescheduled and cancelled screens no
   longer lead back to actions on a booking that has changed.
+- **No reminder once the meeting has started.** A reminder job that ran late, after the server
+  or the mail server had been down, still reminded the booker of a meeting that was under way or
+  over. It now ends without an email and without the `booking.reminder` webhook, and so does one
+  for a booking that is not paid yet.
+- **Deleting a booking no longer reads three tables to the end.** Attendees, answers and webhook
+  deliveries had no index on their booking, so each delete, and each look at a booking's
+  attendees or answers, read the whole table. Migration `00086` adds the three indexes.
+- **No calendar event for a booking that is not paid yet.** The calendar sweep created the event of
+  a paid event type's booking five minutes after it was made, whether it was paid or not. The
+  booker got an invite for a booking they had not paid for, and the payment then created a second
+  event while the first stayed on the calendar. The sweep now waits for the payment. It also keeps
+  away from a booking for five minutes after any change, not only after it was made, so it does not
+  create a second event while a reassignment is creating one.
+- **Moving a booking that is not paid yet tells nobody.** Rescheduling or reassigning one while the
+  booker was still paying emailed them about a booking nothing had confirmed, queued reminders and
+  sent `booking.rescheduled`. It is silent now; the payment sends the confirmation, for the time
+  and the host the booking has by then.
+- **A reassigned booking no longer stays on the old host's calendar.** The old host's event was
+  deleted with a single call, and nothing remembered the event if that call failed or the server
+  stopped first. Its deletion is now a job, saved together with the reassignment and retried up to
+  ten times. Reassigning a booking to the host it already has changes nothing, so it no longer
+  recreates the event and emails the booker again.
+- **A calendar event is saved completely or not at all.** The id of a new event was written in two
+  separate steps, and with the time limit of the calendar call, which a slow calendar could have
+  used up. When a step was lost, the next sweep created the event a second time and nobody could
+  remove the first. Both steps are one now, and an event that cannot be saved is deleted again.
+- **The calendar follows a booking that moves at the wrong moment.** A booking rescheduled while its
+  calendar event was still being created, or while an earlier move was still under way, could
+  leave the event at the old time for good. The event's time is now compared with the booking's
+  after each of these calls, and corrected.
+- **A mail server or calendar that does not answer no longer takes the rest down.** Rescheduling,
+  cancelling and reassigning gave all their work 30 seconds together, with the webhook and a
+  reschedule's reminders at the end. A stalled mail server meant no webhook, no new reminders and,
+  on a cancellation, calendar events that stayed until the next sweep. As for a new booking, the
+  emails now come last, and the calendar and the emails have a time limit each.
+- **A failed call no longer leaves the Zoom meeting of a cancelled booking behind.** The meeting was
+  deleted with a single call, so after a failed one or a restart it stayed on the host's account
+  and its join link kept working. The deletion is now a job, saved together with the cancellation and retried
+  up to ten times. A meeting that was still being created when its booking was cancelled, or
+  deleted after that, is deleted too.
 - **The timezone picker offers the full IANA list.** Settings → Profile built its list from
   a short hardcoded set, so a timezone outside it could not be chosen. It now uses
   `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes

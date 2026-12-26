@@ -294,8 +294,21 @@ func (h *Handler) RescheduleByToken(w http.ResponseWriter, r *http.Request) {
 // logged, never fatal. Shared by the manage-link RescheduleByToken handler and the
 // MCP reschedule_booking tool.
 func (h *Handler) rescheduleSideEffects(bCopy booking.Booking, capturedEtID string, previousStart, previousEnd time.Time) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), dispatchCalendarBudget)
 	defer cancel()
+
+	// A booking that waits for its payment has not been confirmed to anybody, so there is
+	// nothing to correct: the payment sends the confirmation and queues the reminders, for the
+	// time the booking has by then. Only an earlier version gave it a calendar event already.
+	if bCopy.PaymentStatus == "pending" {
+		h.moveCalendarEvents(ctx, bCopy.ID, bCopy.StartAt, bCopy.EndAt)
+		return
+	}
+
+	// The reminders and the webhook are local writes; they come before anything that can stall.
+	if err := h.replaceReminderJobs(ctx, bCopy.ID, capturedEtID, bCopy.StartAt); err != nil {
+		h.logger.Error("reschedule: replace reminder jobs", "error", err, "booking_id", bCopy.ID)
+	}
 
 	// LiveKit join URLs expire with the original meeting: re-mint them first so the
 	// email data loaded below, the manage page, and the stored record all carry
@@ -312,10 +325,31 @@ func (h *Handler) rescheduleSideEffects(bCopy booking.Booking, capturedEtID stri
 	d.PreviousEndAt = previousEnd
 	h.applyBranding(ctx, &d)
 
+	if h.webhookSvc != nil {
+		if err := h.webhookSvc.Enqueue(ctx, "booking.rescheduled", webhook.BookingPayload{
+			ID:              bCopy.ID,
+			EventTypeSlug:   d.EventTypeSlug,
+			HostID:          bCopy.HostID,
+			StartAt:         bCopy.StartAt.UTC().Format(time.RFC3339),
+			EndAt:           bCopy.EndAt.UTC().Format(time.RFC3339),
+			Status:          bCopy.Status,
+			LocationValue:   bCopy.LocationValue,
+			CreatedAt:       bCopy.CreatedAt.UTC().Format(time.RFC3339),
+			PreviousStartAt: previousStart.UTC().Format(time.RFC3339),
+			PreviousEndAt:   previousEnd.UTC().Format(time.RFC3339),
+		}); err != nil {
+			h.logger.Error("enqueue booking.rescheduled webhook", "error", err, "booking_id", bCopy.ID)
+		}
+	}
+
 	// Move the calendar event(s) to the new time (all hosts, for Group bookings).
 	h.moveCalendarEvents(ctx, bCopy.ID, bCopy.StartAt, bCopy.EndAt)
 	// Update the Zoom meeting time too (the join URL is unchanged).
 	h.rescheduleZoomMeeting(ctx, &bCopy)
+
+	// The emails have time of their own, whatever the calendar left (see dispatchMailBudget).
+	ctx, cancelMail := context.WithTimeout(context.Background(), dispatchMailBudget)
+	defer cancelMail()
 
 	// Rotate the token so the original confirmation-email link is invalidated.
 	if tok, err := h.bookingSvc.RotateManageToken(ctx, bCopy.ID); err == nil {
@@ -345,27 +379,6 @@ func (h *Handler) rescheduleSideEffects(bCopy booking.Booking, capturedEtID stri
 		if err := mailer.SendRescheduleToHost(ctx, h.mailer, hd); err != nil {
 			h.logger.Error("reschedule email (host)", "error", err, "booking_id", bCopy.ID)
 		}
-	}
-
-	if h.webhookSvc != nil {
-		if err := h.webhookSvc.Enqueue(ctx, "booking.rescheduled", webhook.BookingPayload{
-			ID:              bCopy.ID,
-			EventTypeSlug:   d.EventTypeSlug,
-			HostID:          bCopy.HostID,
-			StartAt:         bCopy.StartAt.UTC().Format(time.RFC3339),
-			EndAt:           bCopy.EndAt.UTC().Format(time.RFC3339),
-			Status:          bCopy.Status,
-			LocationValue:   bCopy.LocationValue,
-			CreatedAt:       bCopy.CreatedAt.UTC().Format(time.RFC3339),
-			PreviousStartAt: previousStart.UTC().Format(time.RFC3339),
-			PreviousEndAt:   previousEnd.UTC().Format(time.RFC3339),
-		}); err != nil {
-			h.logger.Error("enqueue booking.rescheduled webhook", "error", err, "booking_id", bCopy.ID)
-		}
-	}
-
-	if err := h.replaceReminderJobs(ctx, bCopy.ID, capturedEtID, bCopy.StartAt); err != nil {
-		h.logger.Error("reschedule: replace reminder jobs", "error", err, "booking_id", bCopy.ID)
 	}
 }
 

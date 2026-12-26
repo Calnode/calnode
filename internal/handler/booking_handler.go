@@ -1422,10 +1422,10 @@ func (h *Handler) mintMeetingLink(ctx context.Context, b *booking.Booking, in bo
 					meetURL = join
 					b.LocationValue = join
 					bData.LocationValue = join
-					if _, err := h.db.ExecContext(ctx,
-						`UPDATE bookings SET location_value = ?, zoom_meeting_id = ? WHERE id = ?`,
-						join, mid, b.ID); err != nil {
-						h.logger.Error("zoom: save meeting", "error", err, "booking_id", b.ID)
+					if err := h.saveZoomMeeting(ctx, b.ID, primaryHostID, join, mid); err != nil {
+						// The meeting stays: the confirmation carries its link, and nothing would
+						// make another. The id is logged because this is the only copy.
+						h.logger.Error("zoom: save meeting", "error", err, "booking_id", b.ID, "meeting_id", mid)
 					}
 				}
 			}
@@ -1513,6 +1513,9 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 		return
 	}
 	create := func(host assignedHost, location string) (link string) {
+		if host.ExternalEventID != "" {
+			return "" // has it already, from before the booking was paid
+		}
 		eventID, link, calID, provider, err := gc.CreateEvent(ctx, host.UserID, calendar.CreateEventParams{
 			// The attendee is added as a calendar invitee below, so this text reaches
 			// them via the provider's own native invite (Google/Outlook/CalDAV) —
@@ -1534,21 +1537,9 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 		if eventID == "" {
 			return ""
 		}
-		// Record WHICH calendar too. Reschedule and cancel use it instead of
-		// re-resolving the host's destination, so changing that later cannot orphan
-		// this event (see migration 00055).
-		if _, err := h.db.ExecContext(ctx,
-			`UPDATE booking_hosts SET external_event_id = ?, external_calendar_id = ?,
-			 external_provider = ?
-			 WHERE booking_id = ? AND user_id = ?`,
-			eventID, calID, provider, b.ID, host.UserID); err != nil {
-			h.logger.Error("save host gcal event id", "error", err, "booking_id", b.ID)
-		}
-		if host.IsPrimary {
-			if _, err := h.db.ExecContext(ctx,
-				`UPDATE bookings SET external_event_id = ? WHERE id = ?`, eventID, b.ID); err != nil {
-				h.logger.Error("save gcal event id", "error", err, "booking_id", b.ID)
-			}
+		if !h.keepHostEvent(ctx, gc, hostEvent{bookingID: b.ID, hostID: host.UserID, isPrimary: host.IsPrimary,
+			eventID: eventID, calendarID: calID, provider: provider, link: link, start: b.StartAt, end: b.EndAt}) {
+			return "" // the host is without an event again, which a later sweep heals
 		}
 		return link
 	}
@@ -1559,15 +1550,11 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 		}
 		// meetURL is empty until the primary's event auto-generates it.
 		if link := create(host, hostEventLocation(meetURL, livekitHostURL, bData.LocationValue)); link != "" {
-			// Persist the generated Meet link so the confirmation emails (sent after
-			// this), the booking record, and the manage page show it. bData feeds the
-			// emails; updating it here reaches every send that follows.
+			// The generated Meet link is on the booking now, for the manage page. bData feeds
+			// the confirmation emails (sent after this); updating it here reaches every send
+			// that follows.
 			meetURL = link
 			bData.LocationValue = link
-			if _, err := h.db.ExecContext(ctx,
-				`UPDATE bookings SET location_value = ? WHERE id = ?`, link, b.ID); err != nil {
-				h.logger.Error("save meet link", "error", err, "booking_id", b.ID)
-			}
 		}
 		break
 	}
@@ -1695,7 +1682,8 @@ func sendWithRetry(ctx context.Context, logger *slog.Logger, bookingID, who stri
 // minting plus every host's event); dispatchMailBudget bounds the email phase. They are
 // separate so that a stalled SMTP server (its dial alone may take defaultSMTPTimeout,
 // 30s, per attempt) can no longer starve the hosts' calendar events, the webhook or the
-// reminders, which all used to share one 30s deadline and ran after the emails.
+// reminders, which all used to share one 30s deadline and ran after the emails. A
+// reschedule, a cancellation and a reassignment have the same two phases.
 var (
 	dispatchCalendarBudget = 30 * time.Second
 	dispatchMailBudget     = 2 * time.Minute
@@ -2229,7 +2217,7 @@ func (h *Handler) DeleteBooking(w http.ResponseWriter, r *http.Request) {
 // written. Shared by the admin (CancelBooking) and manage-link (CancelByToken)
 // cancel paths so both fan out across all hosts (Group bookings).
 func (h *Handler) cancelSideEffects(b booking.Booking) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), dispatchCalendarBudget)
 	defer cancel()
 	d, err := h.loadCancellationData(ctx, &b)
 	if err != nil {
@@ -2248,16 +2236,19 @@ func (h *Handler) cancelSideEffects(b booking.Booking) {
 		d.SubjectOverride = subjNote.String
 	}
 
-	// Cancel each assigned host's calendar event and notify each host. Group
-	// bookings put the meeting on several calendars; remove them all. Read the
-	// host list fully first — the inner CancelEvent/loadHostPrefs queries can't run
-	// while a cursor holds the single DB connection (would deadlock).
-	gc := h.getCal()
-	// Delete the Zoom meeting this booking minted (if any) — independent of the calendar.
-	h.cancelZoomMeeting(ctx, &b)
 	// Refund the Stripe payment if this was a paid booking.
 	h.refundBookingPayment(ctx, b.ID)
-	var primaryPrefs = allOnPrefs
+
+	// Each kind of call from here on has time of its own (see dispatchCalendarBudget), and the
+	// emails come last, so that a server that stalls costs only its own part.
+	ctx, cancelCal := context.WithTimeout(context.Background(), dispatchCalendarBudget)
+	defer cancelCal()
+
+	// Cancel each assigned host's calendar event. Group bookings put the meeting on
+	// several calendars; remove them all. Read the host list fully first — the inner
+	// CancelEvent/loadHostPrefs queries can't run while a cursor holds the single DB
+	// connection (would deadlock).
+	gc := h.getCal()
 	hosts, hErr := h.assignedHosts(ctx, b.ID)
 	if hErr != nil {
 		h.logger.Error("booking cancellation: load hosts", "error", hErr, "booking_id", b.ID)
@@ -2271,19 +2262,50 @@ func (h *Handler) cancelSideEffects(b booking.Booking) {
 				// Event removed — clear the id (matching the reconciler) so it isn't
 				// re-processed and so own-event exclusion, which keys on a non-empty
 				// external_event_id, stops treating this slot as ours.
-				if _, err := h.db.ExecContext(ctx,
+				if _, err := h.db.ExecContext(context.WithoutCancel(ctx),
 					`UPDATE booking_hosts SET external_event_id = NULL WHERE booking_id = ? AND user_id = ?`,
 					b.ID, host.UserID); err != nil {
 					h.logger.Error("clear cancelled event id", "error", err, "booking_id", b.ID, "host", host.UserID)
 				}
 				if host.IsPrimary {
-					if _, err := h.db.ExecContext(ctx,
+					if _, err := h.db.ExecContext(context.WithoutCancel(ctx),
 						`UPDATE bookings SET external_event_id = NULL WHERE id = ?`, b.ID); err != nil {
 						h.logger.Error("clear cancelled booking event id", "error", err, "booking_id", b.ID)
 					}
 				}
 			}
 		}
+	}
+
+	// Re-read payment state — refundBookingPayment above may have flipped it to 'refunded'.
+	var payStatus, payCur string
+	var payAmt int
+	_ = h.db.QueryRowContext(context.WithoutCancel(ctx),
+		`SELECT payment_status, amount_paid_cents, amount_paid_currency FROM bookings WHERE id = ?`, b.ID).
+		Scan(&payStatus, &payAmt, &payCur)
+	if h.webhookSvc != nil {
+		if err := h.webhookSvc.Enqueue(context.WithoutCancel(ctx), "booking.cancelled", webhook.BookingPayload{
+			ID:                 b.ID,
+			EventTypeSlug:      d.EventTypeSlug,
+			HostID:             b.HostID,
+			StartAt:            b.StartAt.UTC().Format(time.RFC3339),
+			EndAt:              b.EndAt.UTC().Format(time.RFC3339),
+			Status:             b.Status,
+			CancellationReason: b.CancellationReason,
+			LocationValue:      b.LocationValue,
+			CreatedAt:          b.CreatedAt.UTC().Format(time.RFC3339),
+			PaymentStatus:      paymentStatusForWebhook(payStatus),
+			AmountPaidCents:    payAmt,
+			AmountPaidCurrency: payCur,
+		}); err != nil {
+			h.logger.Error("enqueue booking.cancelled webhook", "error", err, "booking_id", b.ID)
+		}
+	}
+
+	ctx, cancelMail := context.WithTimeout(context.Background(), dispatchMailBudget)
+	defer cancelMail()
+	primaryPrefs := allOnPrefs
+	for _, host := range hosts {
 		prefs := h.hostPrefsOrDefault(ctx, b.ID, host.UserID)
 		if host.IsPrimary {
 			primaryPrefs = prefs
@@ -2301,30 +2323,6 @@ func (h *Handler) cancelSideEffects(b booking.Booking) {
 	if primaryPrefs.NotifyCancellation {
 		if err := mailer.SendCancellationToAttendee(ctx, h.mailer, d); err != nil {
 			h.logger.Error("booking cancellation email (attendee)", "error", err, "booking_id", b.ID)
-		}
-	}
-	// Re-read payment state — refundBookingPayment above may have flipped it to 'refunded'.
-	var payStatus, payCur string
-	var payAmt int
-	_ = h.db.QueryRowContext(ctx,
-		`SELECT payment_status, amount_paid_cents, amount_paid_currency FROM bookings WHERE id = ?`, b.ID).
-		Scan(&payStatus, &payAmt, &payCur)
-	if h.webhookSvc != nil {
-		if err := h.webhookSvc.Enqueue(ctx, "booking.cancelled", webhook.BookingPayload{
-			ID:                 b.ID,
-			EventTypeSlug:      d.EventTypeSlug,
-			HostID:             b.HostID,
-			StartAt:            b.StartAt.UTC().Format(time.RFC3339),
-			EndAt:              b.EndAt.UTC().Format(time.RFC3339),
-			Status:             b.Status,
-			CancellationReason: b.CancellationReason,
-			LocationValue:      b.LocationValue,
-			CreatedAt:          b.CreatedAt.UTC().Format(time.RFC3339),
-			PaymentStatus:      paymentStatusForWebhook(payStatus),
-			AmountPaidCents:    payAmt,
-			AmountPaidCurrency: payCur,
-		}); err != nil {
-			h.logger.Error("enqueue booking.cancelled webhook", "error", err, "booking_id", b.ID)
 		}
 	}
 }
@@ -2346,23 +2344,6 @@ func (h *Handler) rescheduleZoomMeeting(ctx context.Context, b *booking.Booking)
 	// timezone is cosmetic for Zoom (start_time is sent as unambiguous UTC); leave blank.
 	if err := zc.UpdateMeeting(ctx, b.HostID, meetingID, b.StartAt, dur, ""); err != nil {
 		h.logger.Error("zoom: update meeting on reschedule", "error", err, "booking_id", b.ID)
-	}
-}
-
-// cancelZoomMeeting deletes the booking's Zoom meeting (if it minted one). No-op when Zoom
-// isn't configured or no meeting was created.
-func (h *Handler) cancelZoomMeeting(ctx context.Context, b *booking.Booking) {
-	zc := h.getZoom()
-	if zc == nil {
-		return
-	}
-	var meetingID string
-	if err := h.db.QueryRowContext(ctx,
-		`SELECT COALESCE(zoom_meeting_id,'') FROM bookings WHERE id = ?`, b.ID).Scan(&meetingID); err != nil || meetingID == "" {
-		return
-	}
-	if err := zc.DeleteMeeting(ctx, b.HostID, meetingID); err != nil {
-		h.logger.Error("zoom: delete meeting on cancel", "error", err, "booking_id", b.ID)
 	}
 }
 
@@ -2389,9 +2370,8 @@ func (h *Handler) moveCalendarEvents(ctx context.Context, bookingID string, star
 			h.logger.Error("reschedule: move gcal event", "error", err, "booking_id", bookingID, "host", host.UserID)
 			h.setNeedsSync(ctx, bookingID, host.UserID, true)
 			h.nudgeCalendarReconcile()
-		} else {
-			// Succeeded — clear any flag a previous failed move may have left.
-			h.setNeedsSync(ctx, bookingID, host.UserID, false)
+		} else if h.eventMoved(ctx, bookingID, host.UserID, start, end) {
+			h.nudgeCalendarReconcile()
 		}
 	}
 }
@@ -2403,7 +2383,8 @@ func (h *Handler) setNeedsSync(ctx context.Context, bookingID, userID string, di
 	if dirty {
 		v = 1
 	}
-	if _, err := h.db.ExecContext(ctx,
+	// Not ctx's time: the call that failed may have used it up.
+	if _, err := h.db.ExecContext(context.WithoutCancel(ctx),
 		`UPDATE booking_hosts SET needs_sync = ? WHERE booking_id = ? AND user_id = ?`,
 		v, bookingID, userID); err != nil {
 		h.logger.Error("set needs_sync", "error", err, "booking_id", bookingID, "host", userID)

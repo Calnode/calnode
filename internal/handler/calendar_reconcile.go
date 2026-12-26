@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"errors"
-	"net/url"
 	"time"
 
 	"github.com/calnode/calnode/internal/calendar"
@@ -119,11 +118,7 @@ func (h *Handler) reconcileReschedules(ctx context.Context, gc *calendar.Service
 			h.logger.Warn("reconcile: not retrying an event no single account holds; it keeps its old time",
 				"error", err, "booking_id", d.bookingID, "host", d.userID)
 		}
-		if _, err := h.db.ExecContext(ctx,
-			`UPDATE booking_hosts SET needs_sync = 0 WHERE booking_id = ? AND user_id = ?`,
-			d.bookingID, d.userID); err != nil {
-			h.logger.Error("reconcile: clear needs_sync", "error", err, "booking_id", d.bookingID)
-		}
+		h.eventMoved(ctx, d.bookingID, d.userID, start, end) // clears the flag, unless the booking moved again
 	}
 }
 
@@ -159,14 +154,9 @@ func (h *Handler) reconcileCancellations(ctx context.Context, gc *calendar.Servi
 			}
 			// As for reschedules: no retry can succeed, and this query has no date bound, so
 			// leaving the id would repeat the refusal every sweep forever. The event stays on
-			// its calendar; its id is logged because clearing it drops the only copy. A CalDAV
-			// id is a URL and could carry userinfo, so it is logged redacted, or not at all.
-			eventForLog := ""
-			if u, perr := url.Parse(o.eventID); perr == nil {
-				eventForLog = u.Redacted()
-			}
+			// its calendar; its id is logged because clearing it drops the only copy.
 			h.logger.Warn("reconcile: not retrying the delete of an event no single account holds; it stays on its calendar",
-				"error", err, "booking_id", o.bookingID, "host", o.userID, "event_id", eventForLog)
+				"error", err, "booking_id", o.bookingID, "host", o.userID, "event_id", eventIDForLog(o.eventID))
 		}
 		if _, err := h.db.ExecContext(ctx,
 			`UPDATE booking_hosts SET external_event_id = NULL WHERE booking_id = ? AND user_id = ?`,
@@ -179,11 +169,15 @@ func (h *Handler) reconcileCancellations(ctx context.Context, gc *calendar.Servi
 // reconcileCreations creates calendar events missing from upcoming confirmed
 // bookings — hosts who should have an event but don't (the inline create failed).
 // Hosts without a destination calendar are skipped so we don't retry forever.
+//
+// A booking that waits for its payment is confirmed too, to hold the slot, but it gets no event:
+// the event invites the booker.
 func (h *Handler) reconcileCreations(ctx context.Context, gc *calendar.Service) {
 	nowT := time.Now().UTC()
 	now := nowT.Format(time.RFC3339)
-	// Grace period: skip very recent bookings so we don't race (and duplicate) an
-	// inline CreateEvent that simply hasn't stored its id yet.
+	// Grace period: skip bookings changed very recently so we don't race (and duplicate) an
+	// inline CreateEvent that simply hasn't stored its id yet. One runs when a booking is made,
+	// paid or reassigned, and all three move updated_at (migration 00075).
 	cutoff := nowT.Add(-5 * time.Minute).Format(time.RFC3339)
 	type missing struct {
 		bookingID, userID, etName, orgName, orgEmail, orgLocale, startStr, endStr string
@@ -199,7 +193,8 @@ func (h *Handler) reconcileCreations(ctx context.Context, gc *calendar.Service) 
 		JOIN bookings b ON b.id = bh.booking_id
 		JOIN event_types et ON et.id = b.event_type_id
 		LEFT JOIN booking_attendees o ON o.booking_id = b.id AND o.is_organizer = 1
-		WHERE b.status = 'confirmed' AND b.end_at > ? AND b.created_at < ?
+		WHERE b.status = 'confirmed' AND b.end_at > ? AND b.updated_at < ?
+		  AND b.payment_status != 'pending'
 		  AND COALESCE(bh.external_event_id, '') = ''`, now, cutoff)
 	if err != nil {
 		h.logger.Error("reconcile: query missing events", "error", err)
@@ -258,24 +253,7 @@ func (h *Handler) reconcileCreations(ctx context.Context, gc *calendar.Service) 
 		if eventID == "" {
 			continue
 		}
-		if _, err := h.db.ExecContext(ctx,
-			`UPDATE booking_hosts SET external_event_id = ?, external_calendar_id = ?,
-			 external_provider = ?
-			 WHERE booking_id = ? AND user_id = ?`,
-			eventID, calID, provider, m.bookingID, m.userID); err != nil {
-			h.logger.Error("reconcile: save healed event id", "error", err, "booking_id", m.bookingID)
-		}
-		if m.isPrimary {
-			if _, err := h.db.ExecContext(ctx,
-				`UPDATE bookings SET external_event_id = ? WHERE id = ?`, eventID, m.bookingID); err != nil {
-				h.logger.Error("reconcile: save healed booking event id", "error", err, "booking_id", m.bookingID)
-			}
-			if link != "" {
-				if _, err := h.db.ExecContext(ctx,
-					`UPDATE bookings SET location_value = ? WHERE id = ?`, link, m.bookingID); err != nil {
-					h.logger.Error("reconcile: save healed meet link", "error", err, "booking_id", m.bookingID)
-				}
-			}
-		}
+		h.keepHostEvent(ctx, gc, hostEvent{bookingID: m.bookingID, hostID: m.userID, isPrimary: m.isPrimary,
+			eventID: eventID, calendarID: calID, provider: provider, link: link, start: start, end: end})
 	}
 }

@@ -578,9 +578,18 @@ An event type can set a **post-booking redirect** (`redirect_url`, `redirect_wit
   the primary. `Service.Reschedule` also resets `availability_override_by` on every
   move (§19): these two paths always pass "no override", so a normal reschedule clears
   it.
-- **Reassign:** `ReassignHost` swaps the primary host (archive/resolve flow), moves
-  the calendar event old→new, and keeps `booking_hosts` in sync so later
-  cancel/notify fan-out targets the right person.
+- **Reassign:** `ReassignHost` swaps the primary host (archive/resolve flow) and keeps
+  `booking_hosts` in sync so later cancel/notify fan-out targets the right person. In the
+  same transaction it queues a `calendar.delete` job for the old host's event, which
+  nothing else remembers after the move; the handler creates the new host's.
+- **Not paid yet:** rescheduling or reassigning a booking whose `payment_status` is `pending`
+  sends no email, reminder or webhook and creates no event. Nothing has been confirmed, and
+  the payment's own confirmation carries the current time and host.
+
+The background work of all four runs in the same order: the calls to calendars and meeting
+providers with one time limit (`dispatchCalendarBudget`), the webhook, then the emails with
+another (`dispatchMailBudget`), so a server that does not answer costs only its own part.
+Reminders are queued before any of it.
 
 Side effects are **best-effort** (a mail/calendar failure must not roll back the
 committed booking) — which is why the reconciler (§11) exists.
@@ -777,8 +786,14 @@ as the desired state:
 - **Cancel direction:** cancelled booking with a lingering `external_event_id` →
   delete the event, null the id.
 - **Create direction:** upcoming confirmed booking, host has a destination calendar,
-  no event id → create it, store the id. A **5-minute grace** skips just-created
-  bookings so it can't race/duplicate the inline create.
+  no event id → create it, store the id. A **5-minute grace** skips bookings
+  that were just changed (`updated_at`) so it can't race/duplicate the inline create, which
+  runs when a booking is made, paid or reassigned. A booking that waits for its payment gets
+  no event (the event invites the booker).
+- **Saving an event** (`keepHostEvent`, used by the confirmation, the reassignment and the
+  create direction): the ids go to `booking_hosts` and `bookings` in one transaction. If
+  that fails, or the host has another event by then, the new one is deleted again, by a
+  `calendar.delete` job if the call fails too.
 - Runs at startup, every 2 min, and on a **nudge** fired when an inline op errors.
   **Idempotent** (re-delete is a 410 no-op; create only fills gaps), so re-running
   is safe. `Service.HasDestination` avoids pointless retries for hosts with no calendar.
@@ -786,8 +801,9 @@ as the desired state:
   `needs_sync` (migration 00025); `reconcileReschedules` re-applies the booking's time
   to flagged events and clears the flag. So the reconciler covers create, cancel, AND
   time-drift — the last via an explicit flag, since drift can't be inferred from
-  booking state without reading Google. Idempotent (re-applying the same time is a
-  no-op).
+  booking state without reading Google. The flag is also set when a create or a move ends
+  and the booking has another time by then (`flagIfMoved`). Idempotent (re-applying the
+  same time is a no-op).
 
 ---
 
@@ -905,6 +921,8 @@ as the desired state:
   reschedule (`replaceReminderJobs`). A reminder whose moment passed more than
   `reminderGrace` (5 min) ago is **skipped**, not sent at once: a booking made 5 h out
   with `[24, 2]` gets only the 2 h reminder, since the confirmation covers the rest.
+  A job that runs late sends nothing once the meeting has started, and none sends anything
+  while the booking waits for its payment.
 - **Deliverability note (ops):** prod sends via **Resend** SMTP
   (`smtp.resend.com`, user `resend`, password = API key, STARTTLS); `orchestratr.ai`
   verified so any `@orchestratr.ai` From works. Email settings are **per-instance in
@@ -925,6 +943,10 @@ as the desired state:
   reset to pending +1 min). Retry **backoff is a fixed two-step: 60s then 5 min**
   (not exponential), `max_attempts` 3. Atomic claim via
   `UPDATE … WHERE status='pending'` + RowsAffected.
+- **Cleaning up after a booking:** two more job types, up to 10 attempts each, queued in the
+  transaction that makes them necessary. `calendar.delete` removes the event a reassigned
+  booking left on its old host's calendar, `zoom.delete` the Zoom meeting of a cancelled one,
+  or of one that was deleted while the meeting was being created.
 - `internal/webhook`: enqueues `booking.created` / `.cancelled` / `.rescheduled`
   plus the notetaker events `recording.completed` / `transcript.ready` / `notes.ready`
   (reference payloads — booking-shaped, keyed by id; consumers fetch the artifact body
