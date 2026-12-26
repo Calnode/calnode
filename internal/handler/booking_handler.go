@@ -1422,8 +1422,10 @@ func (h *Handler) mintMeetingLink(ctx context.Context, b *booking.Booking, in bo
 					meetURL = join
 					b.LocationValue = join
 					bData.LocationValue = join
-					if err := h.saveZoomMeeting(ctx, b.ID, join, mid); err != nil {
-						h.logger.Error("zoom: save meeting", "error", err, "booking_id", b.ID)
+					if err := h.saveZoomMeeting(ctx, b.ID, primaryHostID, join, mid); err != nil {
+						// The meeting stays: the confirmation carries its link, and nothing would
+						// make another. The id is logged because this is the only copy.
+						h.logger.Error("zoom: save meeting", "error", err, "booking_id", b.ID, "meeting_id", mid)
 					}
 				}
 			}

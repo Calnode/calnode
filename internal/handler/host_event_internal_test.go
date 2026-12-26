@@ -49,7 +49,7 @@ func TestReconcileCreations_unsavedEventIsDeleted(t *testing.T) {
 			f, p, _, hostID := newReassignFixture(t)
 			for _, q := range []string{
 				`UPDATE booking_hosts SET external_event_id = NULL`,
-				`UPDATE bookings SET external_event_id = NULL, created_at = '2026-01-01T00:00:00Z'`,
+				`UPDATE bookings SET external_event_id = NULL`,
 				fmt.Sprintf(`CREATE TRIGGER no_event BEFORE UPDATE OF external_event_id ON %s
 					BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`, table),
 			} {
@@ -57,6 +57,7 @@ func TestReconcileCreations_unsavedEventIsDeleted(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			f.ageBookings(t)
 
 			f.h.reconcileCalendar()
 			if got := p.deletions(); len(got) != 1 || got[0] != hostID+" primary evt-2" {

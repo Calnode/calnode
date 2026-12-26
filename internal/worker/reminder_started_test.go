@@ -11,15 +11,21 @@ import (
 
 // A reminder job can run late: the server was down, or the mail server was and the job retried.
 // Once the meeting has started it must end without an email and without booking.reminder.
-func TestWorker_noReminderAfterTheMeetingStarted(t *testing.T) {
+//
+// The same goes for a booking that is not paid yet. An earlier version queued reminders when such
+// a booking was moved.
+func TestWorker_noReminderAfterTheMeetingStartedOrBeforeThePayment(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		start time.Duration
-		want  int
+		name    string
+		start   time.Duration
+		payment string
+		want    int
 	}{
-		{"starts in ten minutes", 10 * time.Minute, 1},
-		{"started a minute ago", -time.Minute, 0},
-		{"over since yesterday", -24 * time.Hour, 0},
+		{"starts in ten minutes", 10 * time.Minute, "none", 1},
+		{"started a minute ago", -time.Minute, "none", 0},
+		{"over since yesterday", -24 * time.Hour, "none", 0},
+		{"paid", 10 * time.Minute, "paid", 1},
+		{"not paid yet", 10 * time.Minute, "pending", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			database, svc := setup(t)
@@ -31,8 +37,8 @@ func TestWorker_noReminderAfterTheMeetingStarted(t *testing.T) {
 				args []any
 			}{
 				{`INSERT INTO event_types (id, user_id, slug, name, duration_minutes) VALUES ('et-1','host-01','late','Late',30)`, nil},
-				{`INSERT INTO bookings (id, event_type_id, host_id, start_at, end_at, status) VALUES ('bk-1','et-1','host-01',?,?,'confirmed')`,
-					[]any{start.Format(time.RFC3339), start.Add(30 * time.Minute).Format(time.RFC3339)}},
+				{`INSERT INTO bookings (id, event_type_id, host_id, start_at, end_at, status, payment_status) VALUES ('bk-1','et-1','host-01',?,?,'confirmed',?)`,
+					[]any{start.Format(time.RFC3339), start.Add(30 * time.Minute).Format(time.RFC3339), tc.payment}},
 				{`INSERT INTO booking_attendees (id, booking_id, name, email, iana_timezone, is_organizer)
 				  VALUES ('att-1','bk-1','Alice','alice@example.com','UTC',1)`, nil},
 				{`INSERT INTO webhooks (id, user_id, url, events, secret_enc, is_active)

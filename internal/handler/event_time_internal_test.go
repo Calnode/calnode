@@ -71,6 +71,7 @@ func newTimedFixture(t *testing.T) (f *inviteFixture, p *timedProvider, move fun
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.ageBookings(t)
 	return f, p, func(days int) {
 		start := first.StartAt.AddDate(0, 0, days)
 		b, err := f.h.bookingSvc.Reschedule(context.Background(), "bk-1", start, start.Add(30*time.Minute), "")

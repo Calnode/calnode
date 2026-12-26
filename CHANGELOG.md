@@ -273,14 +273,17 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   longer lead back to actions on a booking that has changed.
 - **No reminder once the meeting has started.** A reminder job that ran late, after the server
   or the mail server had been down, still reminded the booker of a meeting that was under way or
-  over. It now ends without an email and without the `booking.reminder` webhook.
+  over. It now ends without an email and without the `booking.reminder` webhook, and so does one
+  for a booking that is not paid yet.
 - **Deleting a booking no longer reads three tables to the end.** Attendees, answers and webhook
   deliveries had no index on their booking, so each delete, and each look at a booking's
   attendees or answers, read the whole table. Migration `00086` adds the three indexes.
 - **No calendar event for a booking that is not paid yet.** The calendar sweep created the event of
   a paid event type's booking five minutes after it was made, whether it was paid or not. The
   booker got an invite for a booking they had not paid for, and the payment then created a second
-  event while the first stayed on the calendar. The sweep now waits for the payment.
+  event while the first stayed on the calendar. The sweep now waits for the payment. It also keeps
+  away from a booking for five minutes after any change, not only after it was made, so it does not
+  create a second event while a reassignment is creating one.
 - **Moving a booking that is not paid yet tells nobody.** Rescheduling or reassigning one while the
   booker was still paying emailed them about a booking nothing had confirmed, queued reminders and
   sent `booking.rescheduled`. It is silent now; the payment sends the confirmation, for the time
@@ -306,8 +309,8 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - **A failed call no longer leaves the Zoom meeting of a cancelled booking behind.** The meeting was
   deleted with a single call, so after a failed one or a restart it stayed on the host's account
   and its join link kept working. The deletion is now a job, saved together with the cancellation and retried
-  up to ten times. A meeting that was still being created when its booking was cancelled is
-  deleted too.
+  up to ten times. A meeting that was still being created when its booking was cancelled, or
+  deleted after that, is deleted too.
 - **The timezone picker offers the full IANA list.** Settings → Profile built its list from
   a short hardcoded set, so a timezone outside it could not be chosen. It now uses
   `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes

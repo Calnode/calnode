@@ -786,10 +786,10 @@ as the desired state:
 - **Cancel direction:** cancelled booking with a lingering `external_event_id` →
   delete the event, null the id.
 - **Create direction:** upcoming confirmed booking, host has a destination calendar,
-  no event id → create it, store the id. A **5-minute grace** skips just-created
-  bookings so it can't race/duplicate the inline create. A booking that waits for its
-  payment gets no event (the event invites the booker); for a paid one the grace starts at
-  its last change (`updated_at`), because its inline create runs when the payment arrives.
+  no event id → create it, store the id. A **5-minute grace** skips bookings
+  that were just changed (`updated_at`) so it can't race/duplicate the inline create, which
+  runs when a booking is made, paid or reassigned. A booking that waits for its payment gets
+  no event (the event invites the booker).
 - **Saving an event** (`keepHostEvent`, used by the confirmation, the reassignment and the
   create direction): the ids go to `booking_hosts` and `bookings` in one transaction. If
   that fails, or the host has another event by then, the new one is deleted again, by a
@@ -921,7 +921,8 @@ as the desired state:
   reschedule (`replaceReminderJobs`). A reminder whose moment passed more than
   `reminderGrace` (5 min) ago is **skipped**, not sent at once: a booking made 5 h out
   with `[24, 2]` gets only the 2 h reminder, since the confirmation covers the rest.
-  A job that runs late sends nothing once the meeting has started.
+  A job that runs late sends nothing once the meeting has started, and none sends anything
+  while the booking waits for its payment.
 - **Deliverability note (ops):** prod sends via **Resend** SMTP
   (`smtp.resend.com`, user `resend`, password = API key, STARTTLS); `orchestratr.ai`
   verified so any `@orchestratr.ai` From works. Email settings are **per-instance in
@@ -944,7 +945,8 @@ as the desired state:
   `UPDATE … WHERE status='pending'` + RowsAffected.
 - **Cleaning up after a booking:** two more job types, up to 10 attempts each, queued in the
   transaction that makes them necessary. `calendar.delete` removes the event a reassigned
-  booking left on its old host's calendar, `zoom.delete` the Zoom meeting of a cancelled one.
+  booking left on its old host's calendar, `zoom.delete` the Zoom meeting of a cancelled one,
+  or of one that was deleted while the meeting was being created.
 - `internal/webhook`: enqueues `booking.created` / `.cancelled` / `.rescheduled`
   plus the notetaker events `recording.completed` / `transcript.ready` / `notes.ready`
   (reference payloads — booking-shaped, keyed by id; consumers fetch the artifact body

@@ -23,3 +23,16 @@ func QueueZoomDeletion(ctx context.Context, ex execer, bookingID string) error {
 	}
 	return nil
 }
+
+// QueueLostZoomDeletion has the worker delete a meeting that no booking holds: its booking was
+// deleted while the meeting was being created on hostID's account.
+func QueueLostZoomDeletion(ctx context.Context, ex execer, bookingID, hostID, meetingID string) error {
+	if _, err := ex.ExecContext(ctx, `
+		INSERT OR IGNORE INTO jobs (id, type, payload, run_at, status, attempts, max_attempts)
+		VALUES (?, ?, json_object('booking_id', ?, 'host_id', ?, 'meeting_id', ?), ?, 'pending', 0, ?)`,
+		uid.New(), ZoomDeleteJob, bookingID, hostID, meetingID,
+		time.Now().UTC().Format(time.RFC3339), deleteJobAttempts); err != nil {
+		return fmt.Errorf("booking: queue zoom deletion: %w", err)
+	}
+	return nil
+}

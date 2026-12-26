@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/calnode/calnode/internal/secret"
 	"github.com/calnode/calnode/internal/zoom"
@@ -130,5 +131,34 @@ func TestCancel_whileTheZoomMeetingIsCreated(t *testing.T) {
 	f.pollJobs(t, "zoom.delete", f.h.JobDeleteZoomMeeting)
 	if got := z.deletions(); len(got) != 1 {
 		t.Errorf("calls = %v, want the meeting deleted once", got)
+	}
+}
+
+// The booking can even be deleted by then. No row is left to keep the meeting's id, so the job
+// has to know it.
+func TestDelete_whileTheZoomMeetingIsCreated(t *testing.T) {
+	z := &fakeZoom{statuses: []int{500}}
+	f := newZoomFixture(t, z)
+	b, err := f.h.bookingSvc.Get(t.Context(), "bk-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	z.onCreate = func() {
+		if err := f.h.bookingSvc.CancelByID(t.Context(), "bk-1", "changed plans"); err != nil {
+			t.Error(err)
+		}
+		if err := f.h.bookingSvc.Delete(t.Context(), "bk-1", time.Now().UTC()); err != nil {
+			t.Error(err)
+		}
+	}
+	f.h.dispatchBookingConfirmation(b, bookingConfirmationInput{EventTypeName: "Paid", EventTypeSlug: "paid",
+		LocationType: "zoom", OrganizerName: "Guest", OrganizerEmail: inviteBookerEmail, OrganizerTimezone: "UTC"})
+
+	for range 3 {
+		f.pollJobs(t, "zoom.delete", f.h.JobDeleteZoomMeeting)
+	}
+	const del = "DELETE /v2/meetings/83746522"
+	if got := strings.Join(z.deletions(), ", "); got != del+", "+del {
+		t.Errorf("calls = %q, want two attempts to delete the meeting", got)
 	}
 }
