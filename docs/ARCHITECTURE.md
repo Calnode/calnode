@@ -495,7 +495,8 @@ An event type can set a **post-booking redirect** (`redirect_url`, `redirect_wit
 
 - **Create:** in one transaction — overlap-check each candidate (required all free;
   rotation pick one free; optional join if free) via the `booking_hosts`-join
-  predicate; enforce the per-invitee active-booking cap (by email, inside the txn);
+  predicate, over the time widened by the event type's buffers, as on the slots page
+  (reschedule and reassign too); enforce the per-invitee active-booking cap (by email, inside the txn);
   insert `bookings` (host_id = primary) + a `booking_hosts` row per attendee
   (`is_primary` flag) + attendee + answers. Double-book is guarded by both the
   app-level check (serialized) and a partial unique index on (host_id, start_at).
@@ -1286,8 +1287,8 @@ types that have required questions.
     **Nothing else:** the overlap checks in `booking.Service.Create` and `Reschedule`,
     host resolution, intake answers, the paid-event refusal and, on create, the
     external calendar busy check (`calendarFreeHosts`) all still run. Reschedule has
-    never had a calendar busy check, with or without the flag, so nothing is lost there. A time that collides with an existing booking is refused with the
-    flag exactly as without it.
+    never had a calendar busy check, with or without the flag, so nothing is lost there. A time that collides with an existing booking, or
+    with the buffer around it, is refused with the flag exactly as without it.
   - **Not in the past, flag or not.** Waiving minimum notice does not waive the floor
     underneath it: a start that has already passed is refused under the flag with
     `errStartInPast`, on create and on reschedule, and is never treated as a waivable

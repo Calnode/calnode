@@ -225,6 +225,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Fixed
 
+- **Buffers are kept when a booking is made, moved or reassigned.** The booking page hid the
+  times inside the buffer around another booking, but nothing refused them: a page left open,
+  a direct API call or an assistant could still book one. Such a time is now refused like any
+  other taken time, also when an admin moves a booking or gives it to another host.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)
