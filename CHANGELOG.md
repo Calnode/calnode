@@ -295,6 +295,11 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   released after 45 minutes. If Stripe's notification of a payment made in time arrived later,
   the booker and the host got a confirmation for a booking that was already cancelled, in a slot
   someone else could have taken. The booking now stays cancelled and the payment is refunded.
+- **A refund counts as done only when Stripe says so.** Some payment methods take days to
+  refund, and the refund can still fail. Such a booking was shown as refunded at once. It is
+  now `refunding` ("Refund pending") until Stripe reports success. A refund that fails puts it
+  back to `paid` and is logged, so the money can be returned by hand. API and webhook
+  consumers can now see `refunding` for longer than a moment.
 
 ## [0.14.0] - 2026-11-08
 

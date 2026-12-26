@@ -116,20 +116,27 @@ func TestCreateCheckoutSession(t *testing.T) {
 	}
 }
 
-func TestRefund_alreadyRefundedIsSuccess(t *testing.T) {
+// A payment that is refunded already is not an error: its refund is returned, which may
+// still be pending.
+func TestRefund_alreadyRefundedReturnsThatRefund(t *testing.T) {
 	code := "charge_already_refunded"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/refunds" && r.URL.Query().Get("payment_intent") == "pi_1" {
+			io.WriteString(w, `{"data":[{"id":"re_1","status":"pending"}]}`)
+			return
+		}
 		w.WriteHeader(http.StatusBadRequest)
 		fmt.Fprintf(w, `{"error":{"code":%q,"message":"no"}}`, code)
 	}))
 	defer srv.Close()
 	c, _ := New("sk_test_abc", "", "")
 	c.apiBase = srv.URL
-	if err := c.Refund(context.Background(), "pi_1", "refund:bk_1"); err != nil {
-		t.Errorf("Refund of a refunded payment: %v; want nil", err)
+	r, err := c.Refund(context.Background(), "pi_1", "refund:bk_1")
+	if err != nil || r == nil || r.Status != "pending" {
+		t.Errorf("Refund of a refunded payment = %+v, %v; want the pending refund", r, err)
 	}
 	code = "charge_disputed"
-	if err := c.Refund(context.Background(), "pi_1", "refund:bk_1"); err == nil {
+	if _, err := c.Refund(context.Background(), "pi_1", "refund:bk_1"); err == nil {
 		t.Error("Refund: want an error for any other refusal")
 	}
 }

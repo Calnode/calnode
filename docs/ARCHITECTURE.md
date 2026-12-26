@@ -1462,6 +1462,9 @@ and webhook signature verification (HMAC-SHA256 over `t.payload`, constant-time,
   manage-link, and MCP cancels all refund. The claim (`paid→refunding`) queues a
   `payment.refund` job in the same transaction, which retries for about 40 minutes when the
   first attempt fails. After that the booking stays cancelled and `paid`, and the job `failed`.
+  A refund Stripe has accepted but not finished (`pending`, `requires_action`) keeps the
+  booking `refunding`, and the job looks at it every hour. One that ends as `failed` or
+  `canceled` puts the booking back to `paid` and is logged, not sent again.
 - **Surfaced everywhere:** `payment_status`/`amount_paid_cents`/`amount_paid_currency` ride on
   `booking.Booking` → REST (`GET` single + list), MCP (`get_booking`/`list_bookings`), and the
   webhook payload (default fields, omitempty so free bookings are unchanged); a `$` chip in the

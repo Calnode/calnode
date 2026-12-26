@@ -174,10 +174,12 @@
 		},
 		"payment": {
 			"paid": "Betaald",
+			"refunding": "Terugbetaling in behandeling",
 			"refunded": "Terugbetaald",
 			"pending": "Betaling in behandeling"
 		},
 		"badge": {
+			"refunding": "terugbetaling in behandeling",
 			"refunded": "terugbetaald",
 			"unpaid": "niet betaald",
 			"guestAccepted": "gast komt",

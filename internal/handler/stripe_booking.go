@@ -231,16 +231,7 @@ func (h *Handler) claimRefund(ctx context.Context, tx *sql.Tx, bookingID string)
 	if err != nil {
 		return "", err
 	}
-	payload, err := json.Marshal(map[string]string{"booking_id": bookingID})
-	if err != nil {
-		return "", err
-	}
-	// Ten attempts with the worker's backoff cover an outage of about 40 minutes.
-	if _, err := tx.ExecContext(ctx, `
-		INSERT OR IGNORE INTO jobs (id, type, payload, run_at, status, attempts, max_attempts)
-		VALUES (?, ?, ?, ?, 'pending', 0, 10)`,
-		uid.New(), jobPaymentRefund, string(payload),
-		time.Now().UTC().Add(time.Minute).Format(time.RFC3339)); err != nil {
+	if err := enqueueRefundJob(ctx, tx, refundJob{BookingID: bookingID}, time.Minute); err != nil {
 		return "", err
 	}
 	return paymentRef, nil
@@ -248,26 +239,64 @@ func (h *Handler) claimRefund(ctx context.Context, tx *sql.Tx, bookingID string)
 
 // refundClaimed makes the first attempt at a refund that claimRefund has claimed.
 func (h *Handler) refundClaimed(ctx context.Context, bookingID, paymentRef string) {
-	if err := h.sendRefund(ctx, bookingID, paymentRef, "refund:"+bookingID); err != nil {
+	if _, err := h.sendRefund(ctx, bookingID, paymentRef, "refund:"+bookingID); err != nil {
 		h.logger.ErrorContext(ctx, "stripe: refund failed; will retry", "error", err, "booking_id", bookingID)
 	}
 }
 
+// refundJob is the payload of jobPaymentRefund. Check counts the times a pending refund was
+// looked at; it also sets the next job apart from the running one, since two live jobs
+// cannot have the same type and payload.
+type refundJob struct {
+	BookingID string `json:"booking_id"`
+	Check     int    `json:"check,omitempty"`
+}
+
+func enqueueRefundJob(ctx context.Context, db execer, job refundJob, delay time.Duration) error {
+	payload, err := json.Marshal(job)
+	if err != nil {
+		return err
+	}
+	// Ten attempts with the worker's backoff cover an outage of about 40 minutes.
+	_, err = db.ExecContext(ctx, `
+		INSERT OR IGNORE INTO jobs (id, type, payload, run_at, status, attempts, max_attempts)
+		VALUES (?, ?, ?, ?, 'pending', 0, 10)`,
+		uid.New(), jobPaymentRefund, string(payload), time.Now().UTC().Add(delay).Format(time.RFC3339))
+	return err
+}
+
 // sendRefund asks the provider to refund a booking and records the outcome. On failure the
 // booking goes back to paid: the refund is still owed.
-func (h *Handler) sendRefund(ctx context.Context, bookingID, paymentRef, idempotencyKey string) error {
+func (h *Handler) sendRefund(ctx context.Context, bookingID, paymentRef, idempotencyKey string) (payments.RefundState, error) {
 	provider := h.getPaymentProvider()
 	if provider == nil {
 		h.setRefundOutcome(ctx, bookingID, "paid")
-		return errors.New("payments not configured")
+		return payments.RefundNone, errors.New("payments not configured")
 	}
-	if err := provider.Refund(ctx, payments.RefundRequest{PaymentRef: paymentRef, IdempotencyKey: idempotencyKey}); err != nil {
+	state, err := provider.Refund(ctx, payments.RefundRequest{PaymentRef: paymentRef, IdempotencyKey: idempotencyKey})
+	if err != nil {
 		// If this write fails the row stays 'refunding', which the retry job also picks up.
 		h.setRefundOutcome(ctx, bookingID, "paid")
-		return err
+		return payments.RefundNone, err
 	}
-	h.setRefundOutcome(ctx, bookingID, "refunded")
-	return nil
+	h.recordRefund(ctx, bookingID, state)
+	return state, nil
+}
+
+// recordRefund stores what the provider says about a refund it has accepted. Pending stays
+// 'refunding'; JobPaymentRefund looks at it again.
+func (h *Handler) recordRefund(ctx context.Context, bookingID string, state payments.RefundState) {
+	switch state {
+	case payments.RefundPending:
+		h.setRefundOutcome(ctx, bookingID, "refunding")
+	case payments.RefundFailed:
+		// Not sent again: it would most likely fail the same way, and someone may already be
+		// returning the money by other means.
+		h.logger.ErrorContext(ctx, "stripe: refund failed; return the money by hand", "booking_id", bookingID)
+		h.setRefundOutcome(ctx, bookingID, "paid")
+	default:
+		h.setRefundOutcome(ctx, bookingID, "refunded")
+	}
 }
 
 func (h *Handler) setRefundOutcome(ctx context.Context, bookingID, status string) {
@@ -278,19 +307,22 @@ func (h *Handler) setRefundOutcome(ctx context.Context, bookingID, status string
 	}
 }
 
-// JobPaymentRefund retries the refund of a cancelled booking. An error makes the worker
-// try again; a booking that is not owed a refund is left alone.
+// refundCheckInterval is how often a pending refund is looked at. It can be pending for days.
+const refundCheckInterval = time.Hour
+
+// JobPaymentRefund retries the refund of a cancelled booking, and follows a pending one
+// until it succeeds or fails. An error makes the worker try again; a booking that is not
+// owed a refund is left alone.
 func (h *Handler) JobPaymentRefund(ctx context.Context, payload string) error {
-	var p struct {
-		BookingID string `json:"booking_id"`
-	}
+	var p refundJob
 	if err := json.Unmarshal([]byte(payload), &p); err != nil {
 		return fmt.Errorf("payment refund: parse payload: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 
-	// 'refunding' too: an earlier attempt may have stopped before it recorded its outcome.
+	// 'refunding' too: the refund is pending, or an earlier attempt stopped before it
+	// recorded its outcome.
 	var paymentRef string
 	err := h.db.QueryRowContext(ctx,
 		`SELECT payment_ref FROM bookings
@@ -302,12 +334,30 @@ func (h *Handler) JobPaymentRefund(ctx context.Context, payload string) error {
 	if err != nil {
 		return fmt.Errorf("payment refund: load booking: %w", err)
 	}
-	// A new key for every retry: Stripe answers a repeated key with the saved response of
-	// the first request for a day, a 500 included. It cannot refund twice, because Stripe
-	// refuses to refund a payment beyond its amount.
-	key := fmt.Sprintf("refund:%s:%s", p.BookingID, uid.New())
-	if err := h.sendRefund(ctx, p.BookingID, paymentRef, key); err != nil {
-		return fmt.Errorf("payment refund: booking %s: %w", p.BookingID, err)
+	provider := h.getPaymentProvider()
+	if provider == nil {
+		return errors.New("payment refund: payments not configured")
+	}
+	state, err := provider.RefundStatus(ctx, paymentRef)
+	if err != nil {
+		return fmt.Errorf("payment refund: booking %s: read status: %w", p.BookingID, err)
+	}
+	if state == payments.RefundPending || state == payments.RefundFailed {
+		h.recordRefund(ctx, p.BookingID, state)
+	} else {
+		// No refund yet, or one that succeeded. Ask in both cases: one that succeeded can be
+		// for a part of the amount, and if it was for all of it, Stripe says so.
+		//
+		// A new key for every retry: Stripe answers a repeated key with the saved response of
+		// the first request for a day, a 500 included. It cannot refund twice, because Stripe
+		// refuses to refund a payment beyond its amount.
+		key := fmt.Sprintf("refund:%s:%s", p.BookingID, uid.New())
+		if state, err = h.sendRefund(ctx, p.BookingID, paymentRef, key); err != nil {
+			return fmt.Errorf("payment refund: booking %s: %w", p.BookingID, err)
+		}
+	}
+	if state == payments.RefundPending {
+		return enqueueRefundJob(ctx, h.db, refundJob{BookingID: p.BookingID, Check: p.Check + 1}, refundCheckInterval)
 	}
 	return nil
 }

@@ -46,7 +46,7 @@ type Booking struct {
 	LocationType       string
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
-	PaymentStatus      string // none | pending | paid | refunded | refunding (refund claimed, Stripe call in flight)
+	PaymentStatus      string // none | pending | paid | refunded | refunding (refund asked for, not finished)
 	AmountPaidCents    int
 	AmountPaidCurrency string
 	// ConfirmFailed reports whether the initial confirmation email failed (after

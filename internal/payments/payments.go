@@ -91,6 +91,17 @@ type RefundRequest struct {
 	IdempotencyKey string // e.g. "refund:<booking_id>"; makes retries safe
 }
 
+// RefundState is how far a refund has come. A provider can accept a refund and finish it
+// days later, or not at all.
+type RefundState int
+
+const (
+	RefundNone      RefundState = iota // the payment has no refund
+	RefundPending                      // accepted; the money has not gone back yet
+	RefundSucceeded                    // done
+	RefundFailed                       // gave up; the workspace still has the money
+)
+
 // Provider is one payment gateway.
 //
 // Implementations must be safe for concurrent use: a single Provider is shared by
@@ -106,5 +117,7 @@ type Provider interface {
 	// names differ per provider. A verification failure must return an error, never a
 	// zero-value Event, so a forged call can never be mistaken for "nothing to do".
 	ParseWebhook(payload []byte, headers http.Header, now time.Time) (*Event, error)
-	Refund(ctx context.Context, req RefundRequest) error
+	Refund(ctx context.Context, req RefundRequest) (RefundState, error)
+	// RefundStatus reads the state of the payment's most recent refund.
+	RefundStatus(ctx context.Context, paymentRef string) (RefundState, error)
 }

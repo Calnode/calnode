@@ -143,6 +143,10 @@ func TestJobPaymentRefund_retriesUntilRefunded(t *testing.T) {
 	keys := map[string]bool{}
 	failing := true
 	refundTestClient(t, h, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"data":[]}`))
+			return
+		}
 		keys[r.Header.Get("Idempotency-Key")] = true
 		if failing {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -194,6 +198,10 @@ func TestJobPaymentRefund_onlyRefundsWhatIsOwed(t *testing.T) {
 			h, database, _ := newRefundTestSetup(t)
 			calls := 0
 			refundTestClient(t, h, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					_, _ = w.Write([]byte(`{"data":[]}`))
+					return
+				}
 				calls++
 				_, _ = w.Write([]byte(`{"id":"re_test"}`))
 			})

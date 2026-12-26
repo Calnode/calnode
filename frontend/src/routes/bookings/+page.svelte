@@ -319,6 +319,7 @@
 	}
 	const payLabel = $derived<Record<string, string>>({
 		paid: $t('bookings.payment.paid'),
+		refunding: $t('bookings.payment.refunding'),
 		refunded: $t('bookings.payment.refunded'),
 		pending: $t('bookings.payment.pending')
 	});
@@ -494,6 +495,8 @@
 								{/if}
 								{#if b.payment_status === 'paid'}
 									<Badge class="border-emerald-200 bg-emerald-50 text-emerald-700">{fmtMoney(b.amount_paid_cents, b.amount_paid_currency)}</Badge>
+								{:else if b.payment_status === 'refunding'}
+									<Badge class="border-amber-200 bg-amber-50 text-amber-700">{$t('bookings.badge.refunding')}</Badge>
 								{:else if b.payment_status === 'refunded'}
 									<Badge variant="secondary" class="text-muted-foreground">{$t('bookings.badge.refunded')}</Badge>
 								{:else if b.payment_status === 'pending'}

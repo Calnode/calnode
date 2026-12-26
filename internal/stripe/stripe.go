@@ -128,24 +128,48 @@ func (c *Client) GetCheckoutSession(ctx context.Context, id string) (*CheckoutSe
 // errAlreadyRefunded is Stripe's charge_already_refunded: the whole payment went back.
 var errAlreadyRefunded = errors.New("charge already refunded")
 
-// Refund issues a full refund for a PaymentIntent. A blank id is a no-op.
+// Refund is the subset of a Stripe Refund we use.
+type Refund struct {
+	ID     string `json:"id"`
+	Status string `json:"status"` // "pending" | "requires_action" | "succeeded" | "failed" | "canceled"
+}
+
+// Refund issues a full refund for a PaymentIntent and returns it. A refund that was accepted
+// is not always done: look at its status. A blank id is a no-op.
 // idempotencyKey (e.g. "refund:<booking_id>") makes a repeated request safe: Stripe returns
 // the original refund instead of creating a second one. A payment that was refunded before,
-// by an earlier attempt whose answer was lost or by hand in Stripe, counts as success.
-func (c *Client) Refund(ctx context.Context, paymentIntentID, idempotencyKey string) error {
+// by an earlier attempt whose answer was lost or by hand in Stripe, is not an error: that
+// refund is returned.
+func (c *Client) Refund(ctx context.Context, paymentIntentID, idempotencyKey string) (*Refund, error) {
 	if paymentIntentID == "" {
-		return nil
+		return nil, nil
 	}
 	form := url.Values{}
 	form.Set("payment_intent", paymentIntentID)
-	var out struct {
-		ID string `json:"id"`
-	}
+	var out Refund
 	err := c.doWithKey(ctx, http.MethodPost, "/v1/refunds", form, idempotencyKey, &out)
 	if errors.Is(err, errAlreadyRefunded) {
-		return nil
+		return c.LatestRefund(ctx, paymentIntentID)
 	}
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// LatestRefund returns the most recent refund of a PaymentIntent, or nil if it has none.
+func (c *Client) LatestRefund(ctx context.Context, paymentIntentID string) (*Refund, error) {
+	var list struct {
+		Data []Refund `json:"data"` // most recent first
+	}
+	q := url.Values{"payment_intent": {paymentIntentID}, "limit": {"1"}}
+	if err := c.do(ctx, http.MethodGet, "/v1/refunds?"+q.Encode(), nil, &list); err != nil {
+		return nil, err
+	}
+	if len(list.Data) == 0 {
+		return nil, nil
+	}
+	return &list.Data[0], nil
 }
 
 // do performs a Stripe API call (form-encoded for POST) and decodes the JSON response.
