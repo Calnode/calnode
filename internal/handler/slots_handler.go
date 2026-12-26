@@ -399,7 +399,7 @@ func (h *Handler) loadHostSchedule(ctx context.Context, userID, eventTypeID stri
 	}
 
 	ruleRows, err := h.db.QueryContext(ctx, `
-		SELECT day_of_week, start_time, end_time
+		SELECT id, day_of_week, start_time, end_time
 		FROM availability_rules
 		WHERE user_id = ? AND (event_type_id = ? OR event_type_id IS NULL)
 		ORDER BY day_of_week, start_time`, userID, eventTypeID)
@@ -409,12 +409,19 @@ func (h *Handler) loadHostSchedule(ctx context.Context, userID, eventTypeID stri
 	var rules []slots.AvailabilityRule
 	for ruleRows.Next() {
 		var dow int
-		var start, end string
-		if err := ruleRows.Scan(&dow, &start, &end); err != nil {
+		var id, start, end string
+		if err := ruleRows.Scan(&id, &dow, &start, &end); err != nil {
 			ruleRows.Close() // #nosec G104 -- already returning the scan error; nothing more actionable
 			return nil, nil, nil, err
 		}
-		rules = append(rules, slots.AvailabilityRule{DayOfWeek: time.Weekday(dow), StartTime: start, EndTime: end})
+		rule := slots.AvailabilityRule{DayOfWeek: time.Weekday(dow), StartTime: start, EndTime: end}
+		// Creating a rule used to accept any text as a time. One such row must not take down
+		// every page this host is on, so it opens no hours and is logged instead.
+		if err := rule.Validate(); err != nil {
+			h.logger.WarnContext(ctx, "slots: availability rule skipped", "rule_id", id, "error", err)
+			continue
+		}
+		rules = append(rules, rule)
 	}
 	ruleRows.Close() // #nosec G104 -- rows already fully consumed above; nothing actionable on close error
 	if err := ruleRows.Err(); err != nil {

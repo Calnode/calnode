@@ -249,6 +249,11 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   before its start lost it, so the time it takes looked free, and a repeating reminder inside
   an event could change when the event ends. Days in a duration are now calendar days when the
   clocks change, and a time the clocks skip or repeat is the one RFC 5545 names.
+- **A weekly rule with a time that cannot be read is refused.** The API stored a rule that ends
+  at "24:00", for example, and then the booking page and new bookings failed with an error on
+  that weekday, for every event type its host is on. Creating a rule now makes the same checks
+  as changing one, and an unknown `event_type_id` answers 400 instead of 500. A rule that is
+  already stored and cannot be read opens no hours and is named in the log.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)

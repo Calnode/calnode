@@ -15,6 +15,13 @@ type AvailabilityRule struct {
 	EndTime   string // "HH:MM"
 }
 
+// Validate reports whether both times can be read. A rule that fails it makes resolveDay
+// return an error for every date on its weekday.
+func (r AvailabilityRule) Validate() error {
+	_, err := wallClockInterval(time.UTC, time.Time{}, r.StartTime, r.EndTime)
+	return err
+}
+
 // AvailabilityOverride replaces weekly rules for a specific local date.
 // When IsAvailable is false the entire day is blocked.
 // When true, StartTime/EndTime define custom hours for that day.
