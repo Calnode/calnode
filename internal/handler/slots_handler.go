@@ -444,8 +444,10 @@ func (h *Handler) hostAvailability(ctx context.Context, userID, eventTypeID stri
 	// tight [dateFrom, dateTo] UTC window would miss the booking that blocks it
 	// and the slot would be wrongly offered (then 409 at booking time).
 	// Over-fetching is harmless: the engine only subtracts busy that overlaps.
-	busyFrom := dateFrom.Add(-24 * time.Hour).Format(time.RFC3339)
-	busyTo := dateTo.Add(48 * time.Hour).Format(time.RFC3339)
+	// The external calendars are read over the same window, for the same reason.
+	windowFrom, windowTo := dateFrom.Add(-24*time.Hour), dateTo.Add(48*time.Hour)
+	busyFrom := windowFrom.Format(time.RFC3339)
+	busyTo := windowTo.Format(time.RFC3339)
 	// Count every booking this host attends (primary OR a Group/fixed-host seat) as
 	// busy — join booking_hosts rather than matching bookings.host_id, so a host on
 	// a multi-host call isn't offered an overlapping slot on another event.
@@ -495,7 +497,7 @@ func (h *Handler) hostAvailability(ctx context.Context, userID, eventTypeID stri
 	// and rejects these slots at commit time).
 	degraded := false
 	if gc := h.getCal(); gc != nil {
-		if gcalBusy, err := gc.FreeBusy(ctx, userID, dateFrom, dateTo.Add(24*time.Hour)); err != nil {
+		if gcalBusy, err := gc.FreeBusy(ctx, userID, windowFrom, windowTo); err != nil {
 			h.logger.ErrorContext(ctx, "slots: gcal freebusy", "error", err, "host", userID)
 			degraded = true
 		} else {

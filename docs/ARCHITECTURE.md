@@ -356,8 +356,8 @@ Booking and rescheduling pages and the embed widget group the displayed starts i
   whose Google event hasn't been deleted yet — without waiting for the reconciler.
 - **Timezone boundary:** slots are generated per host-local day but bookings are
   stored UTC; a morning slot for a +UTC host maps to the previous UTC day. The busy
-  fetch window is widened ±1–2 days so it isn't missed (regression-tested in
-  `slots_busy_test.go`).
+  fetch window is widened ±1–2 days so it isn't missed, for bookings and for the external
+  calendars alike (regression-tested in `slots_busy_test.go` and `slots_edge_day_test.go`).
 
 ### Client calendar perf (book.html / manage.html)
 

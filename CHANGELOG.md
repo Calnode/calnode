@@ -232,6 +232,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - **A negative buffer is refused.** The API accepted one, and it made every busy time shorter,
   so the end of a meeting in the host's calendar could be offered and booked over. Creating or
   changing an event type with one now answers 400, and one already stored counts as no buffer.
+- **External calendars are read for the host's days.** The booking page asked them for the
+  UTC days of the dates shown. In the first or last hours of that range a host far from UTC
+  looked free although their calendar was busy, for example a morning in New Zealand or a late
+  afternoon in California, and the booking was then refused.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)
