@@ -225,6 +225,43 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Fixed
 
+- **Buffers are kept when a booking is made, moved or reassigned.** The booking page hid the
+  times inside the buffer around another booking, but nothing refused them: a page left open,
+  a direct API call or an assistant could still book one. Such a time is now refused like any
+  other taken time, also when an admin moves a booking or gives it to another host.
+- **A negative buffer is refused.** The API accepted one, and it made every busy time shorter,
+  so the end of a meeting in the host's calendar could be offered and booked over. Creating an
+  event type with one, or changing a buffer to one, now answers 400. One already stored counts
+  as no buffer, and does not stop other fields from being saved.
+- **External calendars are read for the host's days.** The booking page asked them for the
+  UTC days of the dates shown. In the first or last hours of that range a host far from UTC
+  looked free although their calendar was busy, for example a morning in New Zealand or a late
+  afternoon in California, and the booking was then refused.
+- **No slot is lost at the edge of a month.** With the host and the booker in far-apart time
+  zones, some times on the first or last day of a month appeared in neither month on the
+  booking page, the manage page and the embed widget, for example a host's last afternoon of
+  the month in New York for a booker in Tokyo. When a request to the slots endpoint names a
+  `tz`, `from` and `to` are now days in that time zone, also where the clocks go forward at
+  midnight and the day starts at 01:00; without one nothing changes.
+- **All-day events in a CalDAV calendar block the host's day.** They were read as a day in UTC,
+  so a day off in California blocked the last working hours of the day before and left the
+  end of the day off open for booking; east of UTC it was the other way round. Times without
+  a time zone had the same problem. Google and Microsoft calendars were not affected.
+- **CalDAV event times are read as the standard says.** An event that lists its `DURATION`
+  before its start lost it, so the time it takes looked free, and a repeating reminder inside
+  an event could change when the event ends. Days in a duration are now calendar days when the
+  clocks change, and a time the clocks skip or repeat is the one RFC 5545 names.
+- **A weekly rule with a time that cannot be read is refused.** The API stored a rule that ends
+  at "24:00", for example, and then the booking page and new bookings failed with an error on
+  that weekday, for every event type its host is on. Creating a rule now makes the same checks
+  as changing one, and an unknown `event_type_id` answers 400 instead of 500. A rule that is
+  already stored and cannot be read opens no hours and is named in the log.
+- **Opening hours that start in the hour the clocks skip open when the clocks have changed.**
+  On the day summer time starts, a host in New York who opens at 02:30 was offered from 01:30,
+  one in Santiago who opens at midnight from 23:00 on the day before, and one in Berlin who
+  opens at 02:30 only from 03:30.
+- **A start time with a fraction of a second is booked in whole seconds.** Such a time, which
+  only an API client sends, could be refused right after a booking it does not touch.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)

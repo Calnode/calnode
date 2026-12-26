@@ -61,6 +61,8 @@ var (
 //	from=YYYY-MM-DD  (default: today)
 //	to=YYYY-MM-DD    (default: today + max_future_days)
 //	tz=IANA/Zone     (default: UTC)
+//
+// from and to are days in tz. Without tz they are each host's own days.
 func (h *Handler) GetSlots(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	tzName := r.URL.Query().Get("tz")
@@ -166,7 +168,8 @@ func (h *Handler) computeSlots(ctx context.Context, slug, tzName, fromStr, toStr
 		return slotsResult{}, err
 	}
 
-	if tzName == "" {
+	bookerDays := tzName != ""
+	if !bookerDays {
 		tzName = "UTC"
 	}
 	bookerTZ, err := time.LoadLocation(tzName)
@@ -175,9 +178,23 @@ func (h *Handler) computeSlots(ctx context.Context, slug, tzName, fromStr, toStr
 	}
 
 	now := time.Now().UTC()
-	dateFrom, dateTo, ok := parseDateRangeStr(fromStr, toStr, now, et.MaxFutureDays)
+	y, m, d := now.In(bookerTZ).Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC) // the booker's date, in the form of the parsed ones
+	dateFrom, dateTo, ok := parseDateRangeStr(fromStr, toStr, today, et.MaxFutureDays)
 	if !ok {
 		return slotsResult{}, errBadDateRange
+	}
+	// The engine walks the hosts' days, which can be up to 26 hours away from the booker's
+	// days of the same dates. Reading the one as the other lost the slots at the edge of a
+	// month: they belong to the next month for the booker, whose request started after them.
+	// So walk every host day that can touch the booker's (hosts are between UTC-12 and
+	// UTC+14) and keep the starts inside.
+	var within slots.Interval
+	if bookerDays {
+		within.Start = slots.StartOfDay(bookerTZ, dateFrom.Year(), dateFrom.Month(), dateFrom.Day()).UTC()
+		within.End = slots.StartOfDay(bookerTZ, dateTo.Year(), dateTo.Month(), dateTo.Day()+1).UTC()
+		dateFrom = within.Start.Add(-12 * time.Hour).Truncate(24 * time.Hour)
+		dateTo = within.End.Add(14 * time.Hour).Truncate(24 * time.Hour)
 	}
 
 	// Resolve the host pool for this event type by routing mode. Round-robin
@@ -260,6 +277,7 @@ func (h *Handler) computeSlots(ctx context.Context, slug, tzName, fromStr, toStr
 		DateTo:   dateTo,
 		BookerTZ: bookerTZ,
 		Now:      now,
+		Within:   within,
 	}
 
 	// Taken slots are produced only when the caller asked for them AND this event type
@@ -381,7 +399,7 @@ func (h *Handler) loadHostSchedule(ctx context.Context, userID, eventTypeID stri
 	}
 
 	ruleRows, err := h.db.QueryContext(ctx, `
-		SELECT day_of_week, start_time, end_time
+		SELECT id, day_of_week, start_time, end_time
 		FROM availability_rules
 		WHERE user_id = ? AND (event_type_id = ? OR event_type_id IS NULL)
 		ORDER BY day_of_week, start_time`, userID, eventTypeID)
@@ -391,12 +409,19 @@ func (h *Handler) loadHostSchedule(ctx context.Context, userID, eventTypeID stri
 	var rules []slots.AvailabilityRule
 	for ruleRows.Next() {
 		var dow int
-		var start, end string
-		if err := ruleRows.Scan(&dow, &start, &end); err != nil {
+		var id, start, end string
+		if err := ruleRows.Scan(&id, &dow, &start, &end); err != nil {
 			ruleRows.Close() // #nosec G104 -- already returning the scan error; nothing more actionable
 			return nil, nil, nil, err
 		}
-		rules = append(rules, slots.AvailabilityRule{DayOfWeek: time.Weekday(dow), StartTime: start, EndTime: end})
+		rule := slots.AvailabilityRule{DayOfWeek: time.Weekday(dow), StartTime: start, EndTime: end}
+		// Creating a rule used to accept any text as a time. One such row must not take down
+		// every page this host is on, so it opens no hours and is logged instead.
+		if err := rule.Validate(); err != nil {
+			h.logger.WarnContext(ctx, "slots: availability rule skipped", "rule_id", id, "error", err)
+			continue
+		}
+		rules = append(rules, rule)
 	}
 	ruleRows.Close() // #nosec G104 -- rows already fully consumed above; nothing actionable on close error
 	if err := ruleRows.Err(); err != nil {
@@ -444,8 +469,10 @@ func (h *Handler) hostAvailability(ctx context.Context, userID, eventTypeID stri
 	// tight [dateFrom, dateTo] UTC window would miss the booking that blocks it
 	// and the slot would be wrongly offered (then 409 at booking time).
 	// Over-fetching is harmless: the engine only subtracts busy that overlaps.
-	busyFrom := dateFrom.Add(-24 * time.Hour).Format(time.RFC3339)
-	busyTo := dateTo.Add(48 * time.Hour).Format(time.RFC3339)
+	// The external calendars are read over the same window, for the same reason.
+	windowFrom, windowTo := dateFrom.Add(-24*time.Hour), dateTo.Add(48*time.Hour)
+	busyFrom := windowFrom.Format(time.RFC3339)
+	busyTo := windowTo.Format(time.RFC3339)
 	// Count every booking this host attends (primary OR a Group/fixed-host seat) as
 	// busy — join booking_hosts rather than matching bookings.host_id, so a host on
 	// a multi-host call isn't offered an overlapping slot on another event.
@@ -495,7 +522,7 @@ func (h *Handler) hostAvailability(ctx context.Context, userID, eventTypeID stri
 	// and rejects these slots at commit time).
 	degraded := false
 	if gc := h.getCal(); gc != nil {
-		if gcalBusy, err := gc.FreeBusy(ctx, userID, dateFrom, dateTo.Add(24*time.Hour)); err != nil {
+		if gcalBusy, err := gc.FreeBusy(ctx, userID, windowFrom, windowTo); err != nil {
 			h.logger.ErrorContext(ctx, "slots: gcal freebusy", "error", err, "host", userID)
 			degraded = true
 		} else {

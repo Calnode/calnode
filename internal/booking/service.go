@@ -28,8 +28,8 @@ func New(db *sql.DB) *Service {
 }
 
 // Create inserts a new confirmed booking inside a transaction.
-// It checks for overlapping bookings for every host in p.HostIDs before
-// inserting, satisfying the double-booking guard described in §6.4.
+// It checks for overlapping bookings, the event type's buffers included, for every
+// host in p.HostIDs before inserting, satisfying the double-booking guard described in §6.4.
 // The partial unique index on (host_id, start_at) acts as a secondary guard
 // for exact-start-time collisions; both paths return ErrDoubleBooked.
 func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) {
@@ -42,6 +42,9 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 	// afterwards (emails, calendar, ICS, API, webhooks, reschedule) sees that same URL.
 	p.LocationValue = ResolveRoomPlaceholder(p.LocationType, p.LocationValue)
 
+	// Whole seconds: stored times are compared as text, which sorts "10:30:00Z" after
+	// "10:30:00.5Z".
+	p.StartAt, p.EndAt = p.StartAt.Truncate(time.Second), p.EndAt.Truncate(time.Second)
 	startStr := p.StartAt.UTC().Format(time.RFC3339Nano)
 	endStr := p.EndAt.UTC().Format(time.RFC3339Nano)
 
@@ -50,6 +53,11 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 		return nil, fmt.Errorf("booking: begin tx: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck
+
+	busyFrom, busyTo, err := conflictWindow(ctx, tx, p.EventTypeID, p.StartAt, p.EndAt)
+	if err != nil {
+		return nil, err
+	}
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 
@@ -63,7 +71,7 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 	if p.RoutingMode == "round_robin" {
 		// Fixed hosts always attend — all must be free.
 		for _, hostID := range p.RequiredHosts {
-			busy, err := hostBusy(ctx, tx, hostID, startStr, endStr, "")
+			busy, err := hostBusy(ctx, tx, hostID, busyFrom, busyTo, "")
 			if err != nil {
 				return nil, fmt.Errorf("booking: overlap check: %w", err)
 			}
@@ -75,7 +83,7 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 		// Rotation pool — pick exactly one free host by strategy.
 		var free []string
 		for _, hostID := range p.HostIDs {
-			busy, err := hostBusy(ctx, tx, hostID, startStr, endStr, "")
+			busy, err := hostBusy(ctx, tx, hostID, busyFrom, busyTo, "")
 			if err != nil {
 				return nil, fmt.Errorf("booking: overlap check: %w", err)
 			}
@@ -94,7 +102,7 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 		assigned = append(assigned, chosen)
 	} else {
 		for _, hostID := range p.HostIDs {
-			busy, err := hostBusy(ctx, tx, hostID, startStr, endStr, "")
+			busy, err := hostBusy(ctx, tx, hostID, busyFrom, busyTo, "")
 			if err != nil {
 				return nil, fmt.Errorf("booking: overlap check: %w", err)
 			}
@@ -111,7 +119,7 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 		if slices.Contains(assigned, hostID) {
 			continue
 		}
-		busy, err := hostBusy(ctx, tx, hostID, startStr, endStr, "")
+		busy, err := hostBusy(ctx, tx, hostID, busyFrom, busyTo, "")
 		if err != nil {
 			return nil, fmt.Errorf("booking: optional overlap check: %w", err)
 		}
@@ -316,6 +324,24 @@ const bookingColumns = `id, event_type_id, host_id, start_at, end_at, status,
 	       payment_status, amount_paid_cents, amount_paid_currency, location_type,
 	       confirm_failed, invite_delivery, COALESCE(availability_override_by, '')`
 
+// conflictWindow is the span, as stored text, that other bookings must stay out of for a
+// booking of eventTypeID to run over [start, end): the interval widened by the event type's
+// buffers. The slots page widens each busy interval instead, by buffer_before ahead of it
+// and buffer_after behind it (slots.expandBusy), so here buffer_after reaches back from
+// start and buffer_before forward from end, as in the external calendar check.
+func conflictWindow(ctx context.Context, tx *sql.Tx, eventTypeID string, start, end time.Time) (from, to string, err error) {
+	var before, after int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT buffer_before_minutes, buffer_after_minutes FROM event_types WHERE id = ?`,
+		eventTypeID).Scan(&before, &after); err != nil {
+		return "", "", fmt.Errorf("booking: load buffers: %w", err)
+	}
+	// A negative buffer would shrink the interval and let bookings overlap.
+	from = start.Add(-time.Duration(max(after, 0)) * time.Minute).UTC().Format(time.RFC3339Nano)
+	to = end.Add(time.Duration(max(before, 0)) * time.Minute).UTC().Format(time.RFC3339Nano)
+	return from, to, nil
+}
+
 // hostBusy reports whether hostID has any non-cancelled booking overlapping
 // [start, end) — the double-booking invariant every write path (Create, Reschedule,
 // ReassignHost) must check before committing a time change. A host is busy if they
@@ -492,6 +518,7 @@ func leastLoadedHost(ctx context.Context, tx *sql.Tx, eventTypeID string, candid
 // this move, and every ordinary move, by any caller, clears it. It has no influence on
 // the overlap check below.
 func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, newEnd time.Time, overrideBy string) (*Booking, error) {
+	newStart, newEnd = newStart.Truncate(time.Second), newEnd.Truncate(time.Second) // as in Create
 	startStr := newStart.UTC().Format(time.RFC3339Nano)
 	endStr := newEnd.UTC().Format(time.RFC3339Nano)
 
@@ -529,8 +556,12 @@ func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, ne
 	if len(hostIDs) == 0 { // legacy booking with no booking_hosts rows
 		hostIDs = []string{b.HostID}
 	}
+	busyFrom, busyTo, err := conflictWindow(ctx, tx, b.EventTypeID, newStart, newEnd)
+	if err != nil {
+		return nil, err
+	}
 	for _, hid := range hostIDs {
-		busy, err := hostBusy(ctx, tx, hid, startStr, endStr, bookingID)
+		busy, err := hostBusy(ctx, tx, hid, busyFrom, busyTo, bookingID)
 		if err != nil {
 			return nil, fmt.Errorf("booking: reschedule overlap: %w", err)
 		}
@@ -587,11 +618,12 @@ func (s *Service) ReassignHost(ctx context.Context, bookingID, newHostID string)
 		return b, nil // already this host — nothing to do
 	}
 
-	startStr := b.StartAt.UTC().Format(time.RFC3339Nano)
-	endStr := b.EndAt.UTC().Format(time.RFC3339Nano)
-
-	// The new host must be free at this time across everything they attend.
-	busy, err := hostBusy(ctx, tx, newHostID, startStr, endStr, bookingID)
+	// The new host must be free at this time, buffers included, across everything they attend.
+	busyFrom, busyTo, err := conflictWindow(ctx, tx, b.EventTypeID, b.StartAt, b.EndAt)
+	if err != nil {
+		return nil, err
+	}
+	busy, err := hostBusy(ctx, tx, newHostID, busyFrom, busyTo, bookingID)
 	if err != nil {
 		return nil, fmt.Errorf("booking: reassign overlap: %w", err)
 	}

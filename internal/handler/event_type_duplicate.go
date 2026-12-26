@@ -132,7 +132,8 @@ func (h *Handler) DuplicateEventType(w http.ResponseWriter, r *http.Request) {
 	// column the copy inherits is named once, and its value never passes through this
 	// process, so a column cannot be quietly zeroed or truncated in transit. The
 	// overridden fields are the only literals here. created_at is omitted so the copy
-	// gets its own creation timestamp from the column default.
+	// gets its own creation timestamp from the column default. A negative buffer, stored
+	// before those were refused, is copied as none, which is what it counts as.
 	if _, err := tx.ExecContext(r.Context(), `
 		INSERT INTO event_types (
 		  id, user_id, team_id, slug, name, description,
@@ -151,7 +152,7 @@ func (h *Handler) DuplicateEventType(w http.ResponseWriter, r *http.Request) {
 		  duration_minutes, slot_interval_minutes,
 		  location_type, location_value, allow_phone_call,
 		  routing_mode, rr_strategy,
-		  buffer_before_minutes, buffer_after_minutes,
+		  MAX(buffer_before_minutes, 0), MAX(buffer_after_minutes, 0),
 		  min_notice_minutes, max_future_days, max_active_bookings, seat_limit,
 		  0, visibility, show_taken_slots, show_next_available, NULL,
 		  msg_confirmation, msg_cancellation, msg_reschedule, msg_reminder, msg_greeting,

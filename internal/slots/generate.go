@@ -51,6 +51,10 @@ type Request struct {
 	DateTo   time.Time      // inclusive; only the UTC date portion is used
 	BookerTZ *time.Location // output timezone for slot Start/End; must not be nil
 	Now      time.Time      // injectable clock; use time.Now().UTC() in production
+	// Within, when not empty, drops every start outside it. DateFrom and DateTo are the
+	// hosts' days; a caller asked for the booker's days walks the host days that cover them
+	// and cuts the result to size with this.
+	Within Interval
 }
 
 // Generate runs the slot-generation algorithm (§9) and returns bookable slots
@@ -261,6 +265,9 @@ func hostsByStart(req Request, p params, applyBusy bool, belowNotice map[time.Ti
 				// on the shared wall clock, so slots land on :00/:15/:30/:45 etc.
 				t := alignUp(f.Start, p.interval, p.alignLoc)
 				for ; !t.Add(p.dur).After(f.End); t = t.Add(p.interval) {
+					if !req.Within.IsEmpty() && (t.Before(req.Within.Start) || !t.Before(req.Within.End)) {
+						continue
+					}
 					if t.Before(p.minNotice) {
 						// !t.Before(req.Now) is what keeps the attribution honest: a start
 						// in the past would have gone with no notice policy at all, so

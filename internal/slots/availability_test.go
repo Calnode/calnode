@@ -358,3 +358,38 @@ func TestAlignUp_dstDayKeepsWallClockGrid(t *testing.T) {
 		t.Errorf("got %v; want 09:00 unchanged", got.In(ny))
 	}
 }
+
+// ─── Clock times a DST change skips ──────────────────────────────────────────
+
+// Where the clocks go forward, time.Date may answer with a time on either side of the gap:
+// opening at 02:30 became 01:30 in New York and 03:30 in Berlin, and opening at midnight in
+// Santiago became 23:00 on the day before. The host opens when the clocks have changed.
+func TestParseWallClock_skippedByTheClocks(t *testing.T) {
+	for _, tc := range []struct {
+		zone string
+		date time.Time
+		hhmm string
+		want string // in the zone
+	}{
+		{"America/New_York", utcDate(2026, 3, 8), "01:59", "2026-03-08 01:59"},
+		{"America/New_York", utcDate(2026, 3, 8), "02:00", "2026-03-08 03:00"},
+		{"America/New_York", utcDate(2026, 3, 8), "02:30", "2026-03-08 03:00"},
+		{"America/New_York", utcDate(2026, 3, 8), "03:00", "2026-03-08 03:00"},
+		{"Europe/Berlin", utcDate(2026, 3, 29), "01:59", "2026-03-29 01:59"},
+		{"Europe/Berlin", utcDate(2026, 3, 29), "02:30", "2026-03-29 03:00"},
+		{"Europe/Berlin", utcDate(2026, 3, 29), "03:00", "2026-03-29 03:00"},
+		{"Asia/Beirut", utcDate(2026, 3, 29), "00:30", "2026-03-29 01:00"},
+		{"America/Santiago", utcDate(2027, 9, 5), "00:00", "2027-09-05 01:00"},
+		{"America/Santiago", utcDate(2027, 9, 5), "00:30", "2027-09-05 01:00"},
+		{"America/Santiago", utcDate(2027, 9, 5), "01:00", "2027-09-05 01:00"},
+	} {
+		loc := mustLoc(t, tc.zone)
+		got, err := parseWallClock(loc, tc.date, tc.hhmm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := got.In(loc).Format("2006-01-02 15:04"); s != tc.want {
+			t.Errorf("%s %s on %s = %s; want %s", tc.zone, tc.hhmm, tc.date.Format("2006-01-02"), s, tc.want)
+		}
+	}
+}

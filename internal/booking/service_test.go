@@ -739,3 +739,35 @@ func TestListByHost_empty(t *testing.T) {
 		t.Errorf("ListByHost empty: got %d bookings; want 0", len(bookings))
 	}
 }
+
+// Times are compared as text, and "10:30:00Z" sorts after "10:30:00.5Z", so a start with a
+// fraction of a second was refused right after a booking it does not touch.
+func TestBookingTimes_areWholeSeconds(t *testing.T) {
+	database := newTestDB(t)
+	svc := booking.New(database)
+	ctx := context.Background()
+	hostID := seedHost(t, database)
+	etID := seedEventType(t, database, hostID)
+	book := func(start time.Time) (*booking.Booking, error) {
+		return svc.Create(ctx, booking.CreateParams{
+			EventTypeID: etID, HostIDs: []string{hostID}, StartAt: start, EndAt: start.Add(30 * time.Minute),
+			Organizer: booking.Attendee{Name: "Guest", Email: "guest@example.com", IANATimezone: "UTC"},
+		})
+	}
+	if _, err := book(slot(10, 0)); err != nil {
+		t.Fatal(err)
+	}
+	b, err := book(slot(10, 30).Add(500 * time.Millisecond))
+	if err != nil {
+		t.Fatalf("half a second after a booking ends: %v; want it accepted", err)
+	}
+	if !b.StartAt.Equal(slot(10, 30)) || !b.EndAt.Equal(slot(11, 0)) {
+		t.Errorf("booked %s to %s; want whole seconds", b.StartAt, b.EndAt)
+	}
+	if b, err = svc.Reschedule(ctx, b.ID, slot(9, 30).Add(time.Millisecond), slot(10, 0).Add(time.Millisecond), ""); err != nil {
+		t.Fatalf("reschedule with a fraction of a second: %v", err)
+	}
+	if !b.StartAt.Equal(slot(9, 30)) || !b.EndAt.Equal(slot(10, 0)) {
+		t.Errorf("moved to %s to %s; want whole seconds", b.StartAt, b.EndAt)
+	}
+}

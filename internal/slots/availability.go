@@ -15,6 +15,13 @@ type AvailabilityRule struct {
 	EndTime   string // "HH:MM"
 }
 
+// Validate reports whether both times can be read. A rule that fails it makes resolveDay
+// return an error for every date on its weekday.
+func (r AvailabilityRule) Validate() error {
+	_, err := wallClockInterval(time.UTC, time.Time{}, r.StartTime, r.EndTime)
+	return err
+}
+
 // AvailabilityOverride replaces weekly rules for a specific local date.
 // When IsAvailable is false the entire day is blocked.
 // When true, StartTime/EndTime define custom hours for that day.
@@ -105,9 +112,33 @@ func wallClockInterval(loc *time.Location, date time.Time, startHHMM, endHHMM st
 	return Interval{Start: start, End: end}, nil
 }
 
+// StartOfDay returns the moment the calendar date begins in loc.  That is midnight,
+// or the moment the clocks change where they skip it.
+func StartOfDay(loc *time.Location, year int, month time.Month, day int) time.Time {
+	return wallClock(loc, year, month, day, 0, 0)
+}
+
+// wallClock is time.Date, except that a moment the clocks skip becomes the one at
+// which they change.  time.Date answers those with a time on either side of the
+// gap, so the change is the end or the start of the zone it answered in.
+func wallClock(loc *time.Location, year int, month time.Month, day, hour, min int) time.Time {
+	t := time.Date(year, month, day, hour, min, 0, 0, loc)
+	_, offset := t.Zone()
+	shown := t.Add(time.Duration(offset) * time.Second)
+	asked := time.Date(year, month, day, hour, min, 0, 0, time.UTC)
+	start, end := t.ZoneBounds()
+	switch {
+	case shown.Before(asked):
+		return end
+	case shown.After(asked):
+		return start
+	}
+	return t
+}
+
 // parseWallClock converts "HH:MM" on a given calendar date in loc to a UTC
-// time.Time.  Go's time.Date handles the DST transition automatically — it
-// creates the correct UTC instant for that wall-clock moment.
+// time.Time.  wallClock handles the DST transition: it creates the correct UTC
+// instant for that wall-clock moment.
 func parseWallClock(loc *time.Location, date time.Time, hhmm string) (time.Time, error) {
 	parts := strings.SplitN(hhmm, ":", 2)
 	if len(parts) != 2 {
@@ -124,8 +155,7 @@ func parseWallClock(loc *time.Location, date time.Time, hhmm string) (time.Time,
 	// Use the UTC year/month/day of the iteration date, but interpret the
 	// hour:min in the host's timezone.  This is exactly what §6.3 requires:
 	// per-date UTC resolution.
-	t := time.Date(date.Year(), date.Month(), date.Day(), hour, min, 0, 0, loc)
-	return t.UTC(), nil
+	return wallClock(loc, date.Year(), date.Month(), date.Day(), hour, min).UTC(), nil
 }
 
 // sameLocalDate reports whether two times fall on the same calendar date

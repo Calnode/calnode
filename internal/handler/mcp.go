@@ -205,7 +205,7 @@ type getSlotsIn struct {
 	EventTypeID string `json:"event_type_id" jsonschema:"the event type slug (from list_event_types)"`
 	DateFrom    string `json:"date_from,omitempty" jsonschema:"start date YYYY-MM-DD; defaults to today"`
 	DateTo      string `json:"date_to,omitempty" jsonschema:"end date YYYY-MM-DD; defaults to the event type's max future window"`
-	Timezone    string `json:"timezone,omitempty" jsonschema:"IANA timezone the returned times are expressed in (e.g. Pacific/Auckland); defaults to UTC"`
+	Timezone    string `json:"timezone,omitempty" jsonschema:"IANA timezone the returned times are expressed in and the dates are read in (e.g. Pacific/Auckland); without one the times are in UTC and the dates are the host's own days"`
 }
 
 type getSlotsOut struct {

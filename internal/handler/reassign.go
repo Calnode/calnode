@@ -121,7 +121,7 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := h.bookingSvc.ReassignHost(r.Context(), id, req.HostID)
 	if errors.Is(err, booking.ErrDoubleBooked) {
-		h.writeError(w, http.StatusConflict, "the chosen host already has a booking at that time")
+		h.writeError(w, http.StatusConflict, "the chosen host already has a booking at that time, or one too close to it")
 		return
 	}
 	if errors.Is(err, booking.ErrAlreadyCancelled) {

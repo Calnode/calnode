@@ -356,8 +356,13 @@ Booking and rescheduling pages and the embed widget group the displayed starts i
   whose Google event hasn't been deleted yet — without waiting for the reconciler.
 - **Timezone boundary:** slots are generated per host-local day but bookings are
   stored UTC; a morning slot for a +UTC host maps to the previous UTC day. The busy
-  fetch window is widened ±1–2 days so it isn't missed (regression-tested in
-  `slots_busy_test.go`).
+  fetch window is widened ±1–2 days so it isn't missed, for bookings and for the external
+  calendars alike (regression-tested in `slots_busy_test.go` and `slots_edge_day_test.go`).
+- **`from` and `to` are the booker's days.** With a `tz` (every booking surface sends one) they
+  are days in that zone: `computeSlots` walks every host day that can touch them and
+  `Request.Within` cuts the result to the exact span, so two adjacent months return every
+  slot once. A day starts at `slots.StartOfDay`, 01:00 where the clocks skip midnight.
+  Without a `tz` they are each host's own days.
 
 ### Client calendar perf (book.html / manage.html)
 
@@ -495,7 +500,8 @@ An event type can set a **post-booking redirect** (`redirect_url`, `redirect_wit
 
 - **Create:** in one transaction — overlap-check each candidate (required all free;
   rotation pick one free; optional join if free) via the `booking_hosts`-join
-  predicate; enforce the per-invitee active-booking cap (by email, inside the txn);
+  predicate, over the time widened by the event type's buffers, as on the slots page
+  (reschedule and reassign too); enforce the per-invitee active-booking cap (by email, inside the txn);
   insert `bookings` (host_id = primary) + a `booking_hosts` row per attendee
   (`is_primary` flag) + attendee + answers. Double-book is guarded by both the
   app-level check (serialized) and a partial unique index on (host_id, start_at).
@@ -1286,8 +1292,8 @@ types that have required questions.
     **Nothing else:** the overlap checks in `booking.Service.Create` and `Reschedule`,
     host resolution, intake answers, the paid-event refusal and, on create, the
     external calendar busy check (`calendarFreeHosts`) all still run. Reschedule has
-    never had a calendar busy check, with or without the flag, so nothing is lost there. A time that collides with an existing booking is refused with the
-    flag exactly as without it.
+    never had a calendar busy check, with or without the flag, so nothing is lost there. A time that collides with an existing booking, or
+    with the buffer around it, is refused with the flag exactly as without it.
   - **Not in the past, flag or not.** Waiving minimum notice does not waive the floor
     underneath it: a start that has already passed is refused under the flag with
     `errStartInPast`, on create and on reschedule, and is never treated as a waivable

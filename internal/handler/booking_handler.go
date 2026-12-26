@@ -672,6 +672,9 @@ func (h *Handler) loadBookableEventType(ctx context.Context, slug string) (*book
 		return nil, errEventTypeNotFound
 	}
 	et.ShowTakenSlots = showTaken != 0
+	// Stored before negative buffers were refused: it would shrink every busy time.
+	et.BufferBeforeMinutes = max(et.BufferBeforeMinutes, 0)
+	et.BufferAfterMinutes = max(et.BufferAfterMinutes, 0)
 	return &et, nil
 }
 

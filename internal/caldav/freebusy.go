@@ -41,10 +41,18 @@ func (c *Client) FreeBusy(ctx context.Context, userID string, from, to time.Time
 	if len(conns) == 0 {
 		return nil, nil
 	}
-	body := fmt.Sprintf(calendarQueryTmpl, icsUTC(from), icsUTC(to))
+	loc, err := c.userLocation(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	// Wider than asked. The server matches all-day and floating events against the range in a
+	// zone of its own choosing (RFC 4791 section 9.9), up to 26 hours from the host's.
+	// freeBusyForConn drops what turns out not to overlap.
+	body := fmt.Sprintf(calendarQueryTmpl, icsUTC(from.Add(-26*time.Hour)), icsUTC(to.Add(26*time.Hour)))
+	window := slots.Interval{Start: from, End: to}
 	var out []slots.Interval
 	for _, cn := range conns {
-		iv, err := c.freeBusyForConn(ctx, cn, body)
+		iv, err := c.freeBusyForConn(ctx, cn, body, window, loc)
 		if err != nil {
 			return nil, err
 		}
@@ -53,8 +61,24 @@ func (c *Client) FreeBusy(ctx context.Context, userID string, from, to time.Time
 	return out, nil
 }
 
-// freeBusyForConn runs the REPORT against one calendar collection and parses the busy intervals.
-func (c *Client) freeBusyForConn(ctx context.Context, cn conn, body string) ([]slots.Interval, error) {
+// userLocation is the user's timezone, which all-day and floating events are read in. An
+// unknown zone counts as UTC, as it does for the user's working hours.
+func (c *Client) userLocation(ctx context.Context, userID string) (*time.Location, error) {
+	var zone string
+	if err := c.db.QueryRowContext(ctx,
+		`SELECT iana_timezone FROM users WHERE id = ?`, userID).Scan(&zone); err != nil {
+		return nil, fmt.Errorf("caldav: load user timezone: %w", err)
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return time.UTC, nil
+	}
+	return loc, nil
+}
+
+// freeBusyForConn runs the REPORT against one calendar collection and parses the busy
+// intervals that overlap window.
+func (c *Client) freeBusyForConn(ctx context.Context, cn conn, body string, window slots.Interval, loc *time.Location) ([]slots.Interval, error) {
 	status, b, _, err := c.do(ctx, "REPORT", cn.calURL, cn.username, cn.password, "1", body)
 	if err != nil {
 		return nil, err
@@ -75,11 +99,14 @@ func (c *Client) freeBusyForConn(ctx context.Context, cn conn, body string) ([]s
 		if data == "" {
 			continue
 		}
-		for _, ev := range parseVEvents(data) {
+		for _, ev := range parseVEvents(data, loc) {
 			if ev.transparent || ev.cancelled || ev.start.IsZero() || !ev.end.After(ev.start) {
 				continue
 			}
-			out = append(out, slots.Interval{Start: ev.start, End: ev.end})
+			if !ev.start.Before(window.End) || !ev.end.After(window.Start) {
+				continue
+			}
+			out = append(out, slots.Interval{Start: ev.start.UTC(), End: ev.end.UTC()})
 		}
 	}
 	return out, nil

@@ -40,6 +40,14 @@ func (h *Handler) CreateAvailabilityRule(w http.ResponseWriter, r *http.Request)
 		h.writeError(w, http.StatusBadRequest, "day_of_week must be 0 (Sun) through 6 (Sat)")
 		return
 	}
+	if !validHHMM(req.StartTime) || !validHHMM(req.EndTime) {
+		h.writeError(w, http.StatusBadRequest, "start_time and end_time must be HH:MM (e.g. 09:00)")
+		return
+	}
+	if req.StartTime >= req.EndTime {
+		h.writeError(w, http.StatusBadRequest, "end_time must be after start_time")
+		return
+	}
 
 	id := uid.New()
 	_, err := h.db.ExecContext(r.Context(), `
@@ -49,6 +57,10 @@ func (h *Handler) CreateAvailabilityRule(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
 			h.writeError(w, http.StatusConflict, "a rule for this day and time already exists")
+			return
+		}
+		if db.IsForeignKeyViolation(err) {
+			h.writeError(w, http.StatusBadRequest, "event_type_id does not match an event type")
 			return
 		}
 		h.logger.ErrorContext(r.Context(), "create availability rule", "error", err)
@@ -186,6 +198,10 @@ func (h *Handler) UpdateAvailabilityRule(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
 			h.writeError(w, http.StatusConflict, "a rule for this day and time already exists")
+			return
+		}
+		if db.IsForeignKeyViolation(err) {
+			h.writeError(w, http.StatusBadRequest, "event_type_id does not match an event type")
 			return
 		}
 		h.logger.ErrorContext(r.Context(), "update availability rule", "error", err)
