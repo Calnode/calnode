@@ -839,7 +839,8 @@ as the desired state:
   and/or host, gated by per-user notification prefs. Custom per-event-type notes +
   per-event "send test". The answers to booking, and to moving and cancelling by link,
   say as `will_email_attendee` whether the booker gets one; the booking page, the widget
-  and the manage page announce an email only then.
+  and the manage page announce an email only then. The chat assistant gets it in the
+  result of its `book` tool.
 - **HTML emails (`mailer/html.go`):** every booking email is sent
   `multipart/alternative` — a styled HTML body plus the plain-text version as the
   fallback. One shared `html/template` layout (inline styles, table layout, fixed

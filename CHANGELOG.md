@@ -275,7 +275,8 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   sent.** With no email set up, or with that kind of email turned off by the host, they still
   said that a confirmation had been sent, and the manage page promised a cancellation email
   to both sides. The answers to booking, and to moving and cancelling by link, now carry
-  `will_email_attendee`, and the pages follow it. The question before cancelling promises the
+  `will_email_attendee`, and the pages follow it. The chat assistant is told the same, so that
+  it does not promise a confirmation email either. The question before cancelling promises the
   emails only when both the booker and the host get one.
 - **The bookings page no longer promises that the attendee is told about a cancellation.** The
   question before a host cancels now says that the attendee gets an email only if

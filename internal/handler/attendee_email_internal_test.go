@@ -97,6 +97,20 @@ func TestWillEmailAttendee(t *testing.T) {
 				start.Add(4*time.Hour).Format(time.RFC3339), inviteBookerEmail), http.StatusCreated)
 			tok, _ = f.managePage(t, other.ID, "en")
 			check("cancelling", f.answer(t, f.h.CancelByToken, tok, `{}`, http.StatusOK))
+
+			// The chat assistant writes its own confirmation, from the tool result.
+			result, chat := f.h.runAssistantTool(context.Background(), "intro", "UTC", "en", "book", fmt.Sprintf(
+				`{"slot_start":%q,"name":"Guest","email":%q}`, start.Add(6*time.Hour).Format(time.RFC3339), inviteBookerEmail))
+			if chat == nil {
+				t.Fatalf("booking by the assistant: %s", result)
+			}
+			check("booking by the assistant", emailAnswer{WillEmailAttendee: &chat.WillEmailAttendee})
+			if want := fmt.Sprintf("will_email_attendee=%v", tc.want); !strings.Contains(result, want) {
+				t.Errorf("the assistant is told %q; want %s in it", result, want)
+			}
+			if prompt, ok := f.h.assistantSystemPrompt(context.Background(), "intro", "UTC", "en"); !ok || !strings.Contains(prompt, "will_email_attendee=true") {
+				t.Error("the assistant's rules do not say when it may announce an email")
+			}
 		})
 	}
 }
