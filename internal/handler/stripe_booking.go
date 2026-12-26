@@ -283,19 +283,19 @@ func (h *Handler) sendRefund(ctx context.Context, bookingID, paymentRef, idempot
 	return state, nil
 }
 
-// recordRefund stores what the provider says about a refund it has accepted. Pending stays
-// 'refunding'; JobPaymentRefund looks at it again.
+// recordRefund stores what the provider says about a refund it has accepted. One that is not
+// finished stays 'refunding'; JobPaymentRefund looks at it again.
 func (h *Handler) recordRefund(ctx context.Context, bookingID string, state payments.RefundState) {
 	switch state {
-	case payments.RefundPending:
-		h.setRefundOutcome(ctx, bookingID, "refunding")
+	case payments.RefundSucceeded:
+		h.setRefundOutcome(ctx, bookingID, "refunded")
 	case payments.RefundFailed:
 		// Not sent again: it would most likely fail the same way, and someone may already be
 		// returning the money by other means.
 		h.logger.ErrorContext(ctx, "stripe: refund failed; return the money by hand", "booking_id", bookingID)
 		h.setRefundOutcome(ctx, bookingID, "paid")
-	default:
-		h.setRefundOutcome(ctx, bookingID, "refunded")
+	default: // pending, or a refund that cannot be found yet
+		h.setRefundOutcome(ctx, bookingID, "refunding")
 	}
 }
 
@@ -323,24 +323,27 @@ func (h *Handler) JobPaymentRefund(ctx context.Context, payload string) error {
 
 	// 'refunding' too: the refund is pending, or an earlier attempt stopped before it
 	// recorded its outcome.
-	var paymentRef string
+	var paymentRef, paymentStatus string
 	err := h.db.QueryRowContext(ctx,
-		`SELECT payment_ref FROM bookings
+		`SELECT payment_ref, payment_status FROM bookings
 		 WHERE id = ? AND status = 'cancelled' AND payment_status IN ('paid', 'refunding')
-		   AND COALESCE(payment_ref, '') != ''`, p.BookingID).Scan(&paymentRef)
+		   AND COALESCE(payment_ref, '') != ''`, p.BookingID).Scan(&paymentRef, &paymentStatus)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("payment refund: load booking: %w", err)
 	}
-	provider := h.getPaymentProvider()
-	if provider == nil {
-		return errors.New("payment refund: payments not configured")
-	}
-	state, err := provider.RefundStatus(ctx, paymentRef)
+	state, err := h.readRefundStatus(ctx, paymentRef)
 	if err != nil {
-		return fmt.Errorf("payment refund: booking %s: read status: %w", p.BookingID, err)
+		err = fmt.Errorf("payment refund: booking %s: read status: %w", p.BookingID, err)
+		if paymentStatus != "refunding" {
+			return err
+		}
+		// A refund may be under way. It can take days, so an outage must not use up the
+		// attempts of this job: look again at the next interval, for as long as it takes.
+		h.logger.WarnContext(ctx, "stripe: cannot follow a pending refund; will look again", "error", err, "booking_id", p.BookingID)
+		return h.enqueueRefundCheck(p)
 	}
 	if state == payments.RefundPending || state == payments.RefundFailed {
 		h.recordRefund(ctx, p.BookingID, state)
@@ -356,8 +359,24 @@ func (h *Handler) JobPaymentRefund(ctx context.Context, payload string) error {
 			return fmt.Errorf("payment refund: booking %s: %w", p.BookingID, err)
 		}
 	}
-	if state == payments.RefundPending {
-		return enqueueRefundJob(ctx, h.db, refundJob{BookingID: p.BookingID, Check: p.Check + 1}, refundCheckInterval)
+	if state != payments.RefundSucceeded && state != payments.RefundFailed {
+		return h.enqueueRefundCheck(p)
 	}
 	return nil
+}
+
+func (h *Handler) readRefundStatus(ctx context.Context, paymentRef string) (payments.RefundState, error) {
+	provider := h.getPaymentProvider()
+	if provider == nil {
+		return payments.RefundNone, errors.New("payments not configured")
+	}
+	return provider.RefundStatus(ctx, paymentRef)
+}
+
+// enqueueRefundCheck queues the next look at a refund that is not finished. It has its own
+// deadline, because the provider may have used up the one of the job.
+func (h *Handler) enqueueRefundCheck(done refundJob) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return enqueueRefundJob(ctx, h.db, refundJob{BookingID: done.BookingID, Check: done.Check + 1}, refundCheckInterval)
 }

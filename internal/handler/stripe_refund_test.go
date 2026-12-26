@@ -72,7 +72,7 @@ func TestRefundBookingPayment_claimsOnce(t *testing.T) {
 		calls.Add(1)
 		idemKey = r.Header.Get("Idempotency-Key")
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"re_test"}`))
+		_, _ = w.Write([]byte(`{"id":"re_test","status":"succeeded"}`))
 	})
 
 	ctx := context.Background()
@@ -152,7 +152,7 @@ func TestJobPaymentRefund_retriesUntilRefunded(t *testing.T) {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		_, _ = w.Write([]byte(`{"id":"re_test"}`))
+		_, _ = w.Write([]byte(`{"id":"re_test","status":"succeeded"}`))
 	})
 	cancelPaidBooking(t, h)
 
@@ -203,7 +203,7 @@ func TestJobPaymentRefund_onlyRefundsWhatIsOwed(t *testing.T) {
 					return
 				}
 				calls++
-				_, _ = w.Write([]byte(`{"id":"re_test"}`))
+				_, _ = w.Write([]byte(`{"id":"re_test","status":"succeeded"}`))
 			})
 			if _, err := database.Exec(`UPDATE bookings SET status = ?, payment_status = ?, payment_ref = ? WHERE id = 'b-pay'`,
 				tc.status, tc.payment, tc.ref); err != nil {
@@ -235,7 +235,7 @@ func TestCancelBooking_refundQueuedWithoutProvider(t *testing.T) {
 		t.Fatal("job without a provider: want an error, so the worker tries again")
 	}
 	refundTestClient(t, h, func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"id":"re_test"}`))
+		_, _ = w.Write([]byte(`{"id":"re_test","status":"succeeded"}`))
 	})
 	if err := h.JobPaymentRefund(context.Background(), `{"booking_id":"b-pay"}`); err != nil {
 		t.Fatal(err)

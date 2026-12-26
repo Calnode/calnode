@@ -119,12 +119,12 @@ func normalizeRefund(r *stripe.Refund) RefundState {
 		return RefundNone
 	}
 	switch r.Status {
-	case "pending", "requires_action":
-		return RefundPending
+	case "succeeded":
+		return RefundSucceeded
 	case "failed", "canceled":
 		return RefundFailed
-	default: // "succeeded"; the API reference also allows null
-		return RefundSucceeded
+	default: // "pending", "requires_action", and null or anything new: not done yet
+		return RefundPending
 	}
 }
 
