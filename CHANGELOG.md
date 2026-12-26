@@ -260,6 +260,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - **An owner created through `POST /v1/setup` with capitals in the email address can sign in.**
   The address was stored as typed, while every sign-in looks for the lowercase one. It is now
   stored in lowercase and without spaces around it. An existing owner row is not changed.
+- **A team's public page lists the event types its members host.** It looked for event types
+  stored as the team's own, which only the demo data has, so the page showed the members and
+  nothing to book. Only public, active event types appear, and an archived member does not
+  count.
 - **Buttons and inputs in the booking UI now use the surrounding font.** Form controls
   take their font family from the browser stylesheet, so day cells, time slots and the
   confirm button rendered in the system font beside text in the page font. An embedder who

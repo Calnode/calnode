@@ -75,7 +75,8 @@ deterministic ties. The integer defaults to 0, preserving alphabetical order for
 existing types. Owners can set it through event-type create/PATCH or the event
 editor's Directory order field; negative values put an event ahead of the default
 group. It applies wherever the event is listed and is retained on duplication.
-It does not affect the admin event-type list or team member roster ordering.
+It does not affect the admin event-type list or team member roster ordering. A team's
+directory lists the event types that an unarchived member of the team hosts.
 
 - `internal/db`: opens SQLite with **`SetMaxOpenConns(1)`** + `SetMaxIdleConns(1)`,
   **WAL** journal mode, `busy_timeout=5000`. One writer connection by design.
