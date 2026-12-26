@@ -71,7 +71,8 @@ func (h *Handler) SetUserRole(w http.ResponseWriter, r *http.Request) {
 //
 // Moves the single owner tier to the target user (who also becomes admin), and
 // demotes the current owner to admin. Exactly one owner exists at all times;
-// the swap runs in one transaction so that invariant never breaks.
+// the swap runs in one transaction so that invariant never breaks. An archived target is
+// refused (409): it cannot sign in, and only an owner could restore it.
 func (h *Handler) TransferOwnership(w http.ResponseWriter, r *http.Request) {
 	actor, ok := userFromContext(r.Context())
 	if !ok || !actor.IsOwner {
@@ -92,14 +93,19 @@ func (h *Handler) TransferOwnership(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback() //nolint:errcheck
 
-	var exists int
+	var archivedAt sql.NullString
 	if err := tx.QueryRowContext(r.Context(),
-		`SELECT 1 FROM users WHERE id = ?`, targetID).Scan(&exists); err == sql.ErrNoRows {
+		`SELECT archived_at FROM users WHERE id = ?`, targetID).Scan(&archivedAt); err == sql.ErrNoRows {
 		h.writeError(w, http.StatusNotFound, "user not found")
 		return
 	} else if err != nil {
 		h.logger.ErrorContext(r.Context(), "transfer ownership: load target", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+
+	if archivedAt.Valid {
+		h.writeError(w, http.StatusConflict, "this member is archived; restore them before transferring ownership")
 		return
 	}
 

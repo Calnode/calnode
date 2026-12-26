@@ -254,6 +254,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   immediately, next to the confirmation, as if the meeting were still a day away.
   A reminder more than five minutes late at scheduling time is now dropped, both when the
   booking is made and when it is rescheduled; the confirmation email covers that window.
+- **Ownership can no longer be transferred to an archived member.** An archived member cannot
+  sign in, so the workspace was left with an owner nobody could use. The transfer now answers
+  409 and changes nothing; restore the member first.
 - **Buttons and inputs in the booking UI now use the surrounding font.** Form controls
   take their font family from the browser stylesheet, so day cells, time slots and the
   confirm button rendered in the system font beside text in the page font. An embedder who
