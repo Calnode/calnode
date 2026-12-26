@@ -578,9 +578,10 @@ An event type can set a **post-booking redirect** (`redirect_url`, `redirect_wit
   the primary. `Service.Reschedule` also resets `availability_override_by` on every
   move (§19): these two paths always pass "no override", so a normal reschedule clears
   it.
-- **Reassign:** `ReassignHost` swaps the primary host (archive/resolve flow), moves
-  the calendar event old→new, and keeps `booking_hosts` in sync so later
-  cancel/notify fan-out targets the right person.
+- **Reassign:** `ReassignHost` swaps the primary host (archive/resolve flow) and keeps
+  `booking_hosts` in sync so later cancel/notify fan-out targets the right person. In the
+  same transaction it queues a `calendar.delete` job for the old host's event, which
+  nothing else remembers after the move; the handler creates the new host's.
 - **Not paid yet:** rescheduling or reassigning a booking whose `payment_status` is `pending`
   sends no email, reminder or webhook and creates no event. Nothing has been confirmed, and
   the payment's own confirmation carries the current time and host.
@@ -931,6 +932,9 @@ as the desired state:
   reset to pending +1 min). Retry **backoff is a fixed two-step: 60s then 5 min**
   (not exponential), `max_attempts` 3. Atomic claim via
   `UPDATE … WHERE status='pending'` + RowsAffected.
+- **Cleaning up after a booking:** one more job type, up to 10 attempts, queued in the
+  transaction that makes it necessary. `calendar.delete` removes the event a reassigned
+  booking left on its old host's calendar.
 - `internal/webhook`: enqueues `booking.created` / `.cancelled` / `.rescheduled`
   plus the notetaker events `recording.completed` / `transcript.ready` / `notes.ready`
   (reference payloads — booking-shaped, keyed by id; consumers fetch the artifact body

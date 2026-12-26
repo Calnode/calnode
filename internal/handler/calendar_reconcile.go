@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"errors"
-	"net/url"
 	"time"
 
 	"github.com/calnode/calnode/internal/calendar"
@@ -159,14 +158,9 @@ func (h *Handler) reconcileCancellations(ctx context.Context, gc *calendar.Servi
 			}
 			// As for reschedules: no retry can succeed, and this query has no date bound, so
 			// leaving the id would repeat the refusal every sweep forever. The event stays on
-			// its calendar; its id is logged because clearing it drops the only copy. A CalDAV
-			// id is a URL and could carry userinfo, so it is logged redacted, or not at all.
-			eventForLog := ""
-			if u, perr := url.Parse(o.eventID); perr == nil {
-				eventForLog = u.Redacted()
-			}
+			// its calendar; its id is logged because clearing it drops the only copy.
 			h.logger.Warn("reconcile: not retrying the delete of an event no single account holds; it stays on its calendar",
-				"error", err, "booking_id", o.bookingID, "host", o.userID, "event_id", eventForLog)
+				"error", err, "booking_id", o.bookingID, "host", o.userID, "event_id", eventIDForLog(o.eventID))
 		}
 		if _, err := h.db.ExecContext(ctx,
 			`UPDATE booking_hosts SET external_event_id = NULL WHERE booking_id = ? AND user_id = ?`,

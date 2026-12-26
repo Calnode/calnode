@@ -97,18 +97,15 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Capture the old host + calendar event + summary fields before the move.
-	var oldHostID, extEventID, extCalendarID, extProvider, etName, orgName, orgEmail, orgLocale string
+	// Capture the old host + summary fields before the move.
+	var oldHostID, etName, orgName, orgEmail, orgLocale string
 	err = h.db.QueryRowContext(r.Context(), `
-		SELECT b.host_id, COALESCE(b.external_event_id,''), COALESCE(bh.external_calendar_id,''),
-		       COALESCE(bh.external_provider,''),
-		       et.name, COALESCE(a.name,''), COALESCE(a.email,''), COALESCE(a.locale,'')
+		SELECT b.host_id, et.name, COALESCE(a.name,''), COALESCE(a.email,''), COALESCE(a.locale,'')
 		FROM bookings b
 		JOIN event_types et ON et.id = b.event_type_id
 		LEFT JOIN booking_attendees a ON a.booking_id = b.id AND a.is_organizer = 1
-		LEFT JOIN booking_hosts bh ON bh.booking_id = b.id AND bh.user_id = b.host_id
 		WHERE b.id = ?`, id).
-		Scan(&oldHostID, &extEventID, &extCalendarID, &extProvider, &etName, &orgName, &orgEmail, &orgLocale)
+		Scan(&oldHostID, &etName, &orgName, &orgEmail, &orgLocale)
 	if errors.Is(err, sql.ErrNoRows) {
 		h.writeError(w, http.StatusNotFound, "booking not found")
 		return
@@ -143,6 +140,9 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.writeJSON(w, http.StatusOK, toBookingJSON(updated))
+	if oldHostID == req.HostID {
+		return // already this host's booking; nothing moved
+	}
 
 	// Side effects: move the calendar event and notify attendee + new host.
 	bCopy := *updated
@@ -151,24 +151,15 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
-		// Move the Google Calendar event: remove from the old host, recreate on
-		// the new host, and persist the new event ID (clearing it if recreation
-		// produced nothing, e.g. the new host has no destination calendar).
-		inviteMode := bCopy.InviteDelivery
-		if gc := h.getCal(); gc != nil {
-			if extEventID != "" {
-				// Reassignment cancels on the OLD host's calendar. Their stamped provider
-				// routes it ("" falls back to id recognition, then their destination).
-				if err := gc.CancelEvent(ctx, oldHostID, extCalendarID, extEventID, extProvider); err != nil {
-					h.logger.Error("reassign: delete old calendar event", "error", err, "booking_id", bCopy.ID)
-				}
-			}
-		}
 		// As for a reschedule: nobody was told of a booking that is not paid yet, and the payment
 		// confirms it with the new host.
 		if bCopy.PaymentStatus == "pending" {
 			return
 		}
+
+		// Recreate the calendar event on the new host and persist its ID. The worker deletes
+		// the old host's: ReassignHost queued that with the move (JobDeleteCalendarEvent).
+		inviteMode := bCopy.InviteDelivery
 		if gc := h.getCal(); gc != nil {
 			loc := i18n.Get(orgLocale) // nil (→ English) if empty/unrecognized; i18n.Locale.T handles nil safely
 			newEventID, _, newCalID, newProvider, err := gc.CreateEvent(ctx, newHostID, calendar.CreateEventParams{

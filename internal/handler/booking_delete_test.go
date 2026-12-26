@@ -166,6 +166,24 @@ func TestDeleteBooking_refusesWhatMustComeFirst(t *testing.T) {
 		}
 	})
 
+	t.Run("reassigned booking whose old event is still to be deleted", func(t *testing.T) {
+		id := createBookingForDelete(t, h, database, slug, "old@example.com", -48*time.Hour)
+		if _, err := database.Exec(`INSERT INTO jobs (id, type, payload, run_at) VALUES ('jd', 'calendar.delete', json_object('booking_id', ?), '2030-01-01T00:00:00Z')`, id); err != nil {
+			t.Fatal(err)
+		}
+		rec := deleteBooking(h, id, key)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "calendar_pending") {
+			t.Fatalf("delete with a queued event deletion: %d: %s", rec.Code, rec.Body.String())
+		}
+		// A job that gave up will not delete anything any more, so it holds nothing back.
+		if _, err := database.Exec(`UPDATE jobs SET status = 'failed' WHERE id = 'jd'`); err != nil {
+			t.Fatal(err)
+		}
+		if rec := deleteBooking(h, id, key); rec.Code != http.StatusNoContent {
+			t.Fatalf("delete after the job gave up: %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+
 	t.Run("paid booking keeps its record", func(t *testing.T) {
 		id := createBookingForDelete(t, h, database, slug, "paid@example.com", -72*time.Hour)
 		if _, err := database.Exec(`UPDATE bookings SET payment_status = 'paid' WHERE id = ?`, id); err != nil {

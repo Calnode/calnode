@@ -619,11 +619,30 @@ func (s *Service) ReassignHost(ctx context.Context, bookingID, newHostID string)
 		return nil, fmt.Errorf("booking: reassign update: %w", err)
 	}
 
+	// The event is on the old host's calendar, and nothing remembers it once the seat has moved.
+	old := EventRef{BookingID: bookingID, UserID: b.HostID}
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COALESCE(NULLIF(bh.external_event_id, ''), b.external_event_id, ''),
+		       COALESCE(bh.external_calendar_id, ''), COALESCE(bh.external_provider, '')
+		FROM bookings b LEFT JOIN booking_hosts bh ON bh.booking_id = b.id AND bh.is_primary = 1
+		WHERE b.id = ?`, bookingID).Scan(&old.EventID, &old.CalendarID, &old.Provider); err != nil {
+		return nil, fmt.Errorf("booking: reassign read event: %w", err)
+	}
+	if old.EventID != "" {
+		if err := QueueEventDeletion(ctx, tx, old); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE bookings SET external_event_id = NULL WHERE id = ?`, bookingID); err != nil {
+			return nil, fmt.Errorf("booking: reassign forget event: %w", err)
+		}
+	}
+
 	// Move the primary seat in the same transaction. hostBusy reads booking_hosts, so a
 	// booking whose host_id moved while its seat did not left the new host looking free
 	// (bookable twice at this time) and the old host blocked; this used to run after the
 	// commit, with a failure only logged. The calendar event belonged to the old host, so
-	// its ids go too - the caller cancels it and writes the new host's.
+	// its ids go too - the job above deletes it, and the caller writes the new host's.
 	res, err := tx.ExecContext(ctx, `
 		UPDATE booking_hosts SET user_id = ?, external_event_id = NULL,
 		       external_calendar_id = NULL, external_provider = '', needs_sync = 0

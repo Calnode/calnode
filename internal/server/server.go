@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/calnode/calnode/frontend"
+	"github.com/calnode/calnode/internal/booking"
 	"github.com/calnode/calnode/internal/caldav"
 	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/calendar/microsoft"
@@ -192,6 +193,8 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		}
 		wrk := worker.New(db, whs, logger, worker.WithMailer(live), worker.WithPublicURL(publicURL),
 			worker.WithWebhookAllowedCIDRs(webhookAllowed))
+		// Deletes the event a reassigned booking left on its old host's calendar.
+		wrk.RegisterHandler(booking.EventDeleteJob, h.JobDeleteCalendarEvent)
 		// Notetaker jobs live in the handler package (they need LLM/S3/encKey).
 		wrk.RegisterHandler("notetaker.transcribe", h.JobNotetakerTranscribe)
 		wrk.RegisterHandler("notetaker.summarize", h.JobNotetakerSummarize)

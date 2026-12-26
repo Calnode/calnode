@@ -285,6 +285,11 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   booker was still paying emailed them about a booking nothing had confirmed, queued reminders and
   sent `booking.rescheduled`. It is silent now; the payment sends the confirmation, for the time
   and the host the booking has by then.
+- **A reassigned booking no longer stays on the old host's calendar.** The old host's event was
+  deleted with a single call, and nothing remembered the event if that call failed or the server
+  stopped first. Its deletion is now a job, saved together with the reassignment and retried up to
+  ten times. Reassigning a booking to the host it already has changes nothing, so it no longer
+  recreates the event and emails the booker again.
 - **The timezone picker offers the full IANA list.** Settings → Profile built its list from
   a short hardcoded set, so a timezone outside it could not be chosen. It now uses
   `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes

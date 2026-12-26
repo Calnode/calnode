@@ -23,8 +23,9 @@ var (
 	// would orphan the file. Delete them on the Recordings page first.
 	ErrDeleteRecordings = errors.New("booking: delete the booking's recordings first")
 	// ErrDeleteCalendarPending: the booking was cancelled but a host's calendar event is still
-	// recorded as present (removal failed and the reconciler will retry). Deleting the row now
-	// would lose the id needed to remove that event, leaving it on the calendar for good.
+	// recorded as present (removal failed and the reconciler will retry), or a job still has an
+	// event of the booking to delete. Deleting the row now would lose the id needed to remove
+	// that event, leaving it on the calendar for good.
 	ErrDeleteCalendarPending = errors.New("booking: the cancelled booking's calendar event is still being removed")
 )
 
@@ -88,6 +89,15 @@ func (s *Service) Delete(ctx context.Context, id string, now time.Time) error {
 		if n > 0 {
 			return ErrDeleteCalendarPending
 		}
+	}
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM jobs
+		WHERE type = ? AND status IN ('pending', 'running')
+		  AND json_extract(payload, '$.booking_id') = ?`, EventDeleteJob, id).Scan(&n); err != nil {
+		return fmt.Errorf("booking: delete: count event deletions: %w", err)
+	}
+	if n > 0 {
+		return ErrDeleteCalendarPending
 	}
 
 	// Order matters: jobs point at webhook deliveries by id inside their JSON payload, and
