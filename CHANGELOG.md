@@ -268,6 +268,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   error was dropped, so an instance could start without email, or turn it off after a save,
   and the log named no error. It is now logged at startup, and saving the settings answers 500
   and keeps the running mail sender.
+- **A stored Resend API key is no longer joined by SMTP settings from the environment.** When
+  the key could not be read at startup, for example after the encryption key changed, the
+  `EMAIL_SMTP_*` values were saved beside it. They now serve that run only.
 - **Buttons and inputs in the booking UI now use the surrounding font.** Form controls
   take their font family from the browser stylesheet, so day cells, time slots and the
   confirm button rendered in the system font beside text in the page font. An embedder who
