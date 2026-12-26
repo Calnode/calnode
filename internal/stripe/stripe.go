@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -124,9 +125,13 @@ func (c *Client) GetCheckoutSession(ctx context.Context, id string) (*CheckoutSe
 	return &sess, nil
 }
 
+// errAlreadyRefunded is Stripe's charge_already_refunded: the whole payment went back.
+var errAlreadyRefunded = errors.New("charge already refunded")
+
 // Refund issues a full refund for a PaymentIntent. A blank id is a no-op.
-// idempotencyKey (e.g. "refund:<booking_id>") makes retries safe: Stripe returns
-// the original refund instead of creating a second one.
+// idempotencyKey (e.g. "refund:<booking_id>") makes a repeated request safe: Stripe returns
+// the original refund instead of creating a second one. A payment that was refunded before,
+// by an earlier attempt whose answer was lost or by hand in Stripe, counts as success.
 func (c *Client) Refund(ctx context.Context, paymentIntentID, idempotencyKey string) error {
 	if paymentIntentID == "" {
 		return nil
@@ -136,7 +141,11 @@ func (c *Client) Refund(ctx context.Context, paymentIntentID, idempotencyKey str
 	var out struct {
 		ID string `json:"id"`
 	}
-	return c.doWithKey(ctx, http.MethodPost, "/v1/refunds", form, idempotencyKey, &out)
+	err := c.doWithKey(ctx, http.MethodPost, "/v1/refunds", form, idempotencyKey, &out)
+	if errors.Is(err, errAlreadyRefunded) {
+		return nil
+	}
+	return err
 }
 
 // do performs a Stripe API call (form-encoded for POST) and decodes the JSON response.
@@ -170,10 +179,14 @@ func (c *Client) doWithKey(ctx context.Context, method, path string, form url.Va
 		// Surface Stripe's error message when present.
 		var e struct {
 			Error struct {
+				Code    string `json:"code"`
 				Message string `json:"message"`
 			} `json:"error"`
 		}
 		_ = json.Unmarshal(raw, &e)
+		if e.Error.Code == "charge_already_refunded" {
+			return fmt.Errorf("stripe: %s %s returned %d: %w", method, path, resp.StatusCode, errAlreadyRefunded)
+		}
 		msg := e.Error.Message
 		if msg == "" {
 			msg = strings.TrimSpace(string(raw))

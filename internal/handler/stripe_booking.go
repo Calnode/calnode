@@ -2,12 +2,17 @@ package handler
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"time"
 
 	"github.com/calnode/calnode/internal/payments"
+	"github.com/calnode/calnode/internal/uid"
 )
 
 // checkoutHoldWindow is how long the slot is held while the booker pays. Stripe requires a
@@ -146,51 +151,130 @@ func (h *Handler) releaseUnpaidHold(ctx context.Context, bookingID string) {
 	}
 }
 
-// refundBookingPayment issues a Stripe refund when a PAID booking is cancelled.
-// Two concurrent cancels must not double-refund, and a Stripe failure must not
-// silently keep the money: the row is claimed first with a conditional UPDATE
-// (only one claimant wins), the Stripe call carries an idempotency key so a
-// retried request returns the original refund, and a failed Stripe call reverts
-// the claim so a later cancel retries instead of losing the refund.
+// jobPaymentRefund is the worker job that retries the refund of a cancelled booking.
+const jobPaymentRefund = "payment.refund"
+
+// refundBookingPayment refunds a PAID booking that has been cancelled.
+// Two concurrent cancels must not double-refund, and a provider failure must not
+// silently keep the money. The row is claimed with a conditional UPDATE (only one
+// claimant wins), and the same transaction queues a retry job: the booking is already
+// cancelled, so no later cancel will come along to try again. The job finds nothing to
+// do when the attempt made here succeeds.
 func (h *Handler) refundBookingPayment(ctx context.Context, bookingID string) {
-	provider := h.getPaymentProvider()
-	if provider == nil || !provider.Capabilities().Refunds {
-		return
-	}
-	var paymentRef string
-	if err := h.db.QueryRowContext(ctx,
-		`SELECT COALESCE(payment_ref, '') FROM bookings WHERE id = ?`,
-		bookingID).Scan(&paymentRef); err != nil {
-		return
-	}
-	if paymentRef == "" {
-		return
-	}
-	// Claim the refund: only a row still marked paid flips to refunding. A
-	// concurrent cancel hitting the same row updates zero rows and stops.
-	claimed, err := h.db.ExecContext(ctx,
-		`UPDATE bookings SET payment_status = 'refunding'
-		 WHERE id = ? AND payment_status = 'paid'`, bookingID)
+	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
 		h.logger.ErrorContext(ctx, "stripe: claim refund", "error", err, "booking_id", bookingID)
 		return
 	}
-	if n, _ := claimed.RowsAffected(); n == 0 {
-		return // already refunded/refunding, or never paid
+	defer tx.Rollback() //nolint:errcheck
+	paymentRef, err := h.claimRefund(ctx, tx, bookingID)
+	if err == nil {
+		err = tx.Commit()
 	}
-	if err := provider.Refund(ctx, payments.RefundRequest{PaymentRef: paymentRef, IdempotencyKey: "refund:" + bookingID}); err != nil {
-		h.logger.ErrorContext(ctx, "stripe: refund on cancel", "error", err, "booking_id", bookingID)
-		// Revert the claim so a later cancel retries; the money was not moved.
-		// If the revert itself fails, the row stays 'refunding' — still safe:
-		// no other cancel will claim it, and the error is logged above.
-		_, _ = h.db.ExecContext(ctx,
-			`UPDATE bookings SET payment_status = 'paid'
-			 WHERE id = ? AND payment_status = 'refunding'`, bookingID)
+	if err != nil {
+		h.logger.ErrorContext(ctx, "stripe: claim refund", "error", err, "booking_id", bookingID)
 		return
 	}
-	if _, err := h.db.ExecContext(ctx,
-		`UPDATE bookings SET payment_status = 'refunded'
-		 WHERE id = ? AND payment_status = 'refunding'`, bookingID); err != nil {
-		h.logger.ErrorContext(ctx, "stripe: mark refunded", "error", err, "booking_id", bookingID)
+	if paymentRef == "" {
+		return // already refunded/refunding, or never paid
 	}
+	h.refundClaimed(ctx, bookingID, paymentRef)
+}
+
+// claimRefund flips a paid booking to refunding, queues the retry job, and returns the
+// payment to refund. It returns "" when there is nothing to refund, or no way to.
+func (h *Handler) claimRefund(ctx context.Context, tx *sql.Tx, bookingID string) (string, error) {
+	if p := h.getPaymentProvider(); p != nil && !p.Capabilities().Refunds {
+		return "", nil
+	}
+	var paymentRef string
+	err := tx.QueryRowContext(ctx,
+		`UPDATE bookings SET payment_status = 'refunding'
+		 WHERE id = ? AND payment_status = 'paid' AND COALESCE(payment_ref, '') != ''
+		 RETURNING payment_ref`, bookingID).Scan(&paymentRef)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	payload, err := json.Marshal(map[string]string{"booking_id": bookingID})
+	if err != nil {
+		return "", err
+	}
+	// Ten attempts with the worker's backoff cover an outage of about 40 minutes.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT OR IGNORE INTO jobs (id, type, payload, run_at, status, attempts, max_attempts)
+		VALUES (?, ?, ?, ?, 'pending', 0, 10)`,
+		uid.New(), jobPaymentRefund, string(payload),
+		time.Now().UTC().Add(time.Minute).Format(time.RFC3339)); err != nil {
+		return "", err
+	}
+	return paymentRef, nil
+}
+
+// refundClaimed makes the first attempt at a refund that claimRefund has claimed.
+func (h *Handler) refundClaimed(ctx context.Context, bookingID, paymentRef string) {
+	if err := h.sendRefund(ctx, bookingID, paymentRef, "refund:"+bookingID); err != nil {
+		h.logger.ErrorContext(ctx, "stripe: refund failed; will retry", "error", err, "booking_id", bookingID)
+	}
+}
+
+// sendRefund asks the provider to refund a booking and records the outcome. On failure the
+// booking goes back to paid: the refund is still owed.
+func (h *Handler) sendRefund(ctx context.Context, bookingID, paymentRef, idempotencyKey string) error {
+	provider := h.getPaymentProvider()
+	if provider == nil {
+		h.setRefundOutcome(ctx, bookingID, "paid")
+		return errors.New("payments not configured")
+	}
+	if err := provider.Refund(ctx, payments.RefundRequest{PaymentRef: paymentRef, IdempotencyKey: idempotencyKey}); err != nil {
+		// If this write fails the row stays 'refunding', which the retry job also picks up.
+		h.setRefundOutcome(ctx, bookingID, "paid")
+		return err
+	}
+	h.setRefundOutcome(ctx, bookingID, "refunded")
+	return nil
+}
+
+func (h *Handler) setRefundOutcome(ctx context.Context, bookingID, status string) {
+	if _, err := h.db.ExecContext(ctx,
+		`UPDATE bookings SET payment_status = ?
+		 WHERE id = ? AND payment_status IN ('paid', 'refunding')`, status, bookingID); err != nil {
+		h.logger.ErrorContext(ctx, "stripe: record refund outcome", "error", err, "booking_id", bookingID, "payment_status", status)
+	}
+}
+
+// JobPaymentRefund retries the refund of a cancelled booking. An error makes the worker
+// try again; a booking that is not owed a refund is left alone.
+func (h *Handler) JobPaymentRefund(ctx context.Context, payload string) error {
+	var p struct {
+		BookingID string `json:"booking_id"`
+	}
+	if err := json.Unmarshal([]byte(payload), &p); err != nil {
+		return fmt.Errorf("payment refund: parse payload: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+
+	// 'refunding' too: an earlier attempt may have stopped before it recorded its outcome.
+	var paymentRef string
+	err := h.db.QueryRowContext(ctx,
+		`SELECT payment_ref FROM bookings
+		 WHERE id = ? AND status = 'cancelled' AND payment_status IN ('paid', 'refunding')
+		   AND COALESCE(payment_ref, '') != ''`, p.BookingID).Scan(&paymentRef)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("payment refund: load booking: %w", err)
+	}
+	// A new key for every retry: Stripe answers a repeated key with the saved response of
+	// the first request for a day, a 500 included. It cannot refund twice, because Stripe
+	// refuses to refund a payment beyond its amount.
+	key := fmt.Sprintf("refund:%s:%s", p.BookingID, uid.New())
+	if err := h.sendRefund(ctx, p.BookingID, paymentRef, key); err != nil {
+		return fmt.Errorf("payment refund: booking %s: %w", p.BookingID, err)
+	}
+	return nil
 }

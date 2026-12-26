@@ -115,3 +115,21 @@ func TestCreateCheckoutSession(t *testing.T) {
 		t.Errorf("metadata booking_id = %q", vals.Get("metadata[booking_id]"))
 	}
 }
+
+func TestRefund_alreadyRefundedIsSuccess(t *testing.T) {
+	code := "charge_already_refunded"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprintf(w, `{"error":{"code":%q,"message":"no"}}`, code)
+	}))
+	defer srv.Close()
+	c, _ := New("sk_test_abc", "", "")
+	c.apiBase = srv.URL
+	if err := c.Refund(context.Background(), "pi_1", "refund:bk_1"); err != nil {
+		t.Errorf("Refund of a refunded payment: %v; want nil", err)
+	}
+	code = "charge_disputed"
+	if err := c.Refund(context.Background(), "pi_1", "refund:bk_1"); err == nil {
+		t.Error("Refund: want an error for any other refusal")
+	}
+}

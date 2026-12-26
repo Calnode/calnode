@@ -287,6 +287,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   the character (RFC 5545 section 3.1). Fixes #336.
 - **German strings for the phone options.** The video/phone choice, the "we'll call you"
   location and its telephone field showed in English on German pages.
+- **A refund that fails is tried again.** When Stripe could not be reached or answered with an
+  error while a paid booking was being cancelled, the refund was never repeated and the
+  booker stayed charged. It is now retried in the background for about 40 minutes.
+  Bookings cancelled before this version are not looked at again.
 
 ## [0.14.0] - 2026-11-08
 
