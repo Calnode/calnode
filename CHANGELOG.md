@@ -257,6 +257,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - **Ownership can no longer be transferred to an archived member.** An archived member cannot
   sign in, so the workspace was left with an owner nobody could use. The transfer now answers
   409 and changes nothing; restore the member first.
+- **An owner created through `POST /v1/setup` with capitals in the email address can sign in.**
+  The address was stored as typed, while every sign-in looks for the lowercase one. It is now
+  stored in lowercase and without spaces around it. An existing owner row is not changed.
 - **Buttons and inputs in the booking UI now use the surrounding font.** Form controls
   take their font family from the browser stylesheet, so day cells, time slots and the
   confirm button rendered in the system font beside text in the page font. An embedder who
