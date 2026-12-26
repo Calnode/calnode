@@ -1537,21 +1537,9 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 		if eventID == "" {
 			return ""
 		}
-		// Record WHICH calendar too. Reschedule and cancel use it instead of
-		// re-resolving the host's destination, so changing that later cannot orphan
-		// this event (see migration 00055).
-		if _, err := h.db.ExecContext(ctx,
-			`UPDATE booking_hosts SET external_event_id = ?, external_calendar_id = ?,
-			 external_provider = ?
-			 WHERE booking_id = ? AND user_id = ?`,
-			eventID, calID, provider, b.ID, host.UserID); err != nil {
-			h.logger.Error("save host gcal event id", "error", err, "booking_id", b.ID)
-		}
-		if host.IsPrimary {
-			if _, err := h.db.ExecContext(ctx,
-				`UPDATE bookings SET external_event_id = ? WHERE id = ?`, eventID, b.ID); err != nil {
-				h.logger.Error("save gcal event id", "error", err, "booking_id", b.ID)
-			}
+		if !h.keepHostEvent(ctx, gc, hostEvent{bookingID: b.ID, hostID: host.UserID, isPrimary: host.IsPrimary,
+			eventID: eventID, calendarID: calID, provider: provider, link: link}) {
+			return "" // the host is without an event again, which a later sweep heals
 		}
 		return link
 	}
@@ -1562,15 +1550,11 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 		}
 		// meetURL is empty until the primary's event auto-generates it.
 		if link := create(host, hostEventLocation(meetURL, livekitHostURL, bData.LocationValue)); link != "" {
-			// Persist the generated Meet link so the confirmation emails (sent after
-			// this), the booking record, and the manage page show it. bData feeds the
-			// emails; updating it here reaches every send that follows.
+			// The generated Meet link is on the booking now, for the manage page. bData feeds
+			// the confirmation emails (sent after this); updating it here reaches every send
+			// that follows.
 			meetURL = link
 			bData.LocationValue = link
-			if _, err := h.db.ExecContext(ctx,
-				`UPDATE bookings SET location_value = ? WHERE id = ?`, link, b.ID); err != nil {
-				h.logger.Error("save meet link", "error", err, "booking_id", b.ID)
-			}
 		}
 		break
 	}

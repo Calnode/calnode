@@ -258,24 +258,7 @@ func (h *Handler) reconcileCreations(ctx context.Context, gc *calendar.Service) 
 		if eventID == "" {
 			continue
 		}
-		if _, err := h.db.ExecContext(ctx,
-			`UPDATE booking_hosts SET external_event_id = ?, external_calendar_id = ?,
-			 external_provider = ?
-			 WHERE booking_id = ? AND user_id = ?`,
-			eventID, calID, provider, m.bookingID, m.userID); err != nil {
-			h.logger.Error("reconcile: save healed event id", "error", err, "booking_id", m.bookingID)
-		}
-		if m.isPrimary {
-			if _, err := h.db.ExecContext(ctx,
-				`UPDATE bookings SET external_event_id = ? WHERE id = ?`, eventID, m.bookingID); err != nil {
-				h.logger.Error("reconcile: save healed booking event id", "error", err, "booking_id", m.bookingID)
-			}
-			if link != "" {
-				if _, err := h.db.ExecContext(ctx,
-					`UPDATE bookings SET location_value = ? WHERE id = ?`, link, m.bookingID); err != nil {
-					h.logger.Error("reconcile: save healed meet link", "error", err, "booking_id", m.bookingID)
-				}
-			}
-		}
+		h.keepHostEvent(ctx, gc, hostEvent{bookingID: m.bookingID, hostID: m.userID, isPrimary: m.isPrimary,
+			eventID: eventID, calendarID: calID, provider: provider, link: link})
 	}
 }
