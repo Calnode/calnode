@@ -277,6 +277,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - **Deleting a booking no longer reads three tables to the end.** Attendees, answers and webhook
   deliveries had no index on their booking, so each delete, and each look at a booking's
   attendees or answers, read the whole table. Migration `00086` adds the three indexes.
+- **No calendar event for a booking that is not paid yet.** The calendar sweep created the event of
+  a paid event type's booking five minutes after it was made, whether it was paid or not. The
+  booker got an invite for a booking they had not paid for, and the payment then created a second
+  event while the first stayed on the calendar. The sweep now waits for the payment.
 - **The timezone picker offers the full IANA list.** Settings → Profile built its list from
   a short hardcoded set, so a timezone outside it could not be chosen. It now uses
   `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes

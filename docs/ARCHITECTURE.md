@@ -778,7 +778,9 @@ as the desired state:
   delete the event, null the id.
 - **Create direction:** upcoming confirmed booking, host has a destination calendar,
   no event id → create it, store the id. A **5-minute grace** skips just-created
-  bookings so it can't race/duplicate the inline create.
+  bookings so it can't race/duplicate the inline create. A booking that waits for its
+  payment gets no event (the event invites the booker); for a paid one the grace starts at
+  its last change (`updated_at`), because its inline create runs when the payment arrives.
 - Runs at startup, every 2 min, and on a **nudge** fired when an inline op errors.
   **Idempotent** (re-delete is a 410 no-op; create only fills gaps), so re-running
   is safe. `Service.HasDestination` avoids pointless retries for hosts with no calendar.

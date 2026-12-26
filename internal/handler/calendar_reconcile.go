@@ -179,11 +179,16 @@ func (h *Handler) reconcileCancellations(ctx context.Context, gc *calendar.Servi
 // reconcileCreations creates calendar events missing from upcoming confirmed
 // bookings — hosts who should have an event but don't (the inline create failed).
 // Hosts without a destination calendar are skipped so we don't retry forever.
+//
+// A booking that waits for its payment is confirmed too, to hold the slot, but it gets no event:
+// the event invites the booker. Its confirmation runs once it is paid, so the grace period of a
+// paid booking starts at the last change to it instead of at its creation.
 func (h *Handler) reconcileCreations(ctx context.Context, gc *calendar.Service) {
 	nowT := time.Now().UTC()
 	now := nowT.Format(time.RFC3339)
 	// Grace period: skip very recent bookings so we don't race (and duplicate) an
-	// inline CreateEvent that simply hasn't stored its id yet.
+	// inline CreateEvent that simply hasn't stored its id yet. Recording a payment moves
+	// updated_at (migration 00075).
 	cutoff := nowT.Add(-5 * time.Minute).Format(time.RFC3339)
 	type missing struct {
 		bookingID, userID, etName, orgName, orgEmail, orgLocale, startStr, endStr string
@@ -200,7 +205,8 @@ func (h *Handler) reconcileCreations(ctx context.Context, gc *calendar.Service) 
 		JOIN event_types et ON et.id = b.event_type_id
 		LEFT JOIN booking_attendees o ON o.booking_id = b.id AND o.is_organizer = 1
 		WHERE b.status = 'confirmed' AND b.end_at > ? AND b.created_at < ?
-		  AND COALESCE(bh.external_event_id, '') = ''`, now, cutoff)
+		  AND b.payment_status != 'pending' AND (b.payment_status = 'none' OR b.updated_at < ?)
+		  AND COALESCE(bh.external_event_id, '') = ''`, now, cutoff, cutoff)
 	if err != nil {
 		h.logger.Error("reconcile: query missing events", "error", err)
 		return

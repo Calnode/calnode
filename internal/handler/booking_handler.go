@@ -1513,6 +1513,9 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 		return
 	}
 	create := func(host assignedHost, location string) (link string) {
+		if host.ExternalEventID != "" {
+			return "" // has it already, from before the booking was paid
+		}
 		eventID, link, calID, provider, err := gc.CreateEvent(ctx, host.UserID, calendar.CreateEventParams{
 			// The attendee is added as a calendar invitee below, so this text reaches
 			// them via the provider's own native invite (Google/Outlook/CalDAV) —
