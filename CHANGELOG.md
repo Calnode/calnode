@@ -245,6 +245,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   so a day off in California blocked the last working hours of the day before and left the
   end of the day off open for booking; east of UTC it was the other way round. Times without
   a time zone had the same problem. Google and Microsoft calendars were not affected.
+- **CalDAV event times are read as the standard says.** An event that lists its `DURATION`
+  before its start lost it, so the time it takes looked free, and a repeating reminder inside
+  an event could change when the event ends. Days in a duration are now calendar days when the
+  clocks change, and a time the clocks skip or repeat is the one RFC 5545 names.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)

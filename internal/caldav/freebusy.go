@@ -106,7 +106,7 @@ func (c *Client) freeBusyForConn(ctx context.Context, cn conn, body string, wind
 			if !ev.start.Before(window.End) || !ev.end.After(window.Start) {
 				continue
 			}
-			out = append(out, slots.Interval{Start: ev.start, End: ev.end})
+			out = append(out, slots.Interval{Start: ev.start.UTC(), End: ev.end.UTC()})
 		}
 	}
 	return out, nil

@@ -77,6 +77,11 @@ func TestFreeBusy_allDayAndFloatingEventsAreInTheHostsZone(t *testing.T) {
 			utc(2026, 3, 9, 10), utc(2026, 3, 10, 10), "2026-03-10 00:00", "2026-03-11 00:00"},
 		{"east host, server furthest west", "Pacific/Kiritimati", "DTSTART;VALUE=DATE:20260310",
 			utc(2026, 3, 10, 11), utc(2026, 3, 11, 11), "2026-03-10 00:00", "2026-03-11 00:00"},
+		// Midnight does not exist on 2027-09-05 in Santiago: the day starts at 01:00.
+		{"day without a midnight", "America/Santiago", "DTSTART;VALUE=DATE:20270905",
+			utc(2027, 9, 5, 0), utc(2027, 9, 6, 0), "2027-09-05 01:00", "2027-09-06 00:00"},
+		{"day before one without a midnight", "America/Santiago", "DTSTART;VALUE=DATE:20270904",
+			utc(2027, 9, 4, 0), utc(2027, 9, 5, 0), "2027-09-04 00:00", "2027-09-05 01:00"},
 		{"unknown host zone falls back to UTC", "Mars/Olympus", "DTSTART;VALUE=DATE:20260310",
 			utc(2026, 3, 10, 0), utc(2026, 3, 11, 0), "2026-03-10 00:00", "2026-03-11 00:00"},
 	} {
