@@ -274,6 +274,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - **No reminder once the meeting has started.** A reminder job that ran late, after the server
   or the mail server had been down, still reminded the booker of a meeting that was under way or
   over. It now ends without an email and without the `booking.reminder` webhook.
+- **Deleting a booking no longer reads three tables to the end.** Attendees, answers and webhook
+  deliveries had no index on their booking, so each delete, and each look at a booking's
+  attendees or answers, read the whole table. Migration `00086` adds the three indexes.
 - **The timezone picker offers the full IANA list.** Settings → Profile built its list from
   a short hardcoded set, so a timezone outside it could not be chosen. It now uses
   `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes
