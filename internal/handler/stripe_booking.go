@@ -92,29 +92,34 @@ func (h *Handler) StripeWebhook(w http.ResponseWriter, r *http.Request) {
 }
 
 // confirmPaidBooking flips a held booking to paid, records the charged amount, and fires the
-// deferred confirmation side-effects. Idempotent: the conditional UPDATE (payment_status=
+// deferred confirmation side-effects. A payment for a booking that was cancelled in the
+// meantime is recorded and refunded instead. Idempotent: the conditional UPDATE (payment_status=
 // 'pending') ensures only the first delivery of a (possibly retried) webhook dispatches.
 func (h *Handler) confirmPaidBooking(ctx context.Context, bookingID, paymentIntentID string, amountCents int, currency string) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	res, err := h.db.ExecContext(ctx,
-		`UPDATE bookings SET payment_status = 'paid', payment_ref = ?,
-		     amount_paid_cents = ?, amount_paid_currency = ?
-		 WHERE id = ? AND payment_status = 'pending'`,
-		paymentIntentID, amountCents, currency, bookingID)
+	refundRef, err := h.recordPayment(ctx, bookingID, paymentIntentID, amountCents, currency)
+	if errors.Is(err, sql.ErrNoRows) {
+		return // already processed (or not a pending paid booking) — don't double-dispatch
+	}
 	if err != nil {
 		h.logger.ErrorContext(ctx, "stripe: mark booking paid", "error", err, "booking_id", bookingID)
 		return
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return // already processed (or not a pending paid booking) — don't double-dispatch
+	if refundRef != "" {
+		h.logger.WarnContext(ctx, "stripe: payment for a cancelled booking; refunding", "booking_id", bookingID)
+		h.refundClaimed(ctx, bookingID, refundRef)
+		return
 	}
 
 	b, err := h.bookingSvc.Get(ctx, bookingID)
 	if err != nil || b == nil {
 		h.logger.ErrorContext(ctx, "stripe: load paid booking", "error", err, "booking_id", bookingID)
 		return
+	}
+	if b.Status == "cancelled" {
+		return // nothing to confirm
 	}
 	// Reconstruct the confirmation context from the booking's event type + organizer.
 	var in bookingConfirmationInput
@@ -132,6 +137,34 @@ func (h *Handler) confirmPaidBooking(ctx context.Context, bookingID, paymentInte
 	// the background, so the webhook is acknowledged immediately (well under Stripe's timeout).
 	// dispatchBookingConfirmation manages its own context, so fire-and-forget is safe.
 	go h.dispatchBookingConfirmation(b, in) // #nosec G118 -- deliberately its own context.Background(); see dispatchBookingConfirmation's doc comment
+}
+
+// recordPayment marks a pending booking paid. The hold can be gone by then: the worker
+// releases it after 45 minutes, and a host can cancel it. The slot is free again and may be
+// taken, so the money goes back: the refund is claimed in the same transaction, and the
+// payment to refund is returned, else "". It returns sql.ErrNoRows when the booking is not pending.
+func (h *Handler) recordPayment(ctx context.Context, bookingID, paymentIntentID string, amountCents int, currency string) (string, error) {
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback() //nolint:errcheck
+
+	var status, refundRef string
+	if err := tx.QueryRowContext(ctx,
+		`UPDATE bookings SET payment_status = 'paid', payment_ref = ?,
+		     amount_paid_cents = ?, amount_paid_currency = ?
+		 WHERE id = ? AND payment_status = 'pending'
+		 RETURNING status`,
+		paymentIntentID, amountCents, currency, bookingID).Scan(&status); err != nil {
+		return "", err
+	}
+	if status == "cancelled" {
+		if refundRef, err = h.claimRefund(ctx, tx, bookingID); err != nil {
+			return "", err
+		}
+	}
+	return refundRef, tx.Commit()
 }
 
 // releaseUnpaidHold cancels a still-pending booking whose Checkout session expired, freeing

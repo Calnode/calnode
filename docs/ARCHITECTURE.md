@@ -1456,7 +1456,8 @@ and webhook signature verification (HMAC-SHA256 over `t.payload`, constant-time,
   `checkout.session.completed` → `confirmPaidBooking` flips `pending→paid` (idempotent via a
   conditional UPDATE), records the charged amount, and **dispatches side-effects in the
   background** (acks in <200ms, well under Stripe's retry window). `checkout.session.expired`
-  (+ a 45-min worker backstop) releases unpaid holds, freeing the slot.
+  (+ a 45-min worker backstop) releases unpaid holds, freeing the slot. A payment reported
+  after that is recorded and refunded; the booking stays cancelled and nothing is confirmed.
 - **Refund on cancel** for paid bookings — fires from the shared `cancelSideEffects`, so admin,
   manage-link, and MCP cancels all refund. The claim (`paid→refunding`) queues a
   `payment.refund` job in the same transaction, which retries for about 40 minutes when the
