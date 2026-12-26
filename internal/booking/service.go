@@ -42,6 +42,9 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Booking, error) 
 	// afterwards (emails, calendar, ICS, API, webhooks, reschedule) sees that same URL.
 	p.LocationValue = ResolveRoomPlaceholder(p.LocationType, p.LocationValue)
 
+	// Whole seconds: stored times are compared as text, which sorts "10:30:00Z" after
+	// "10:30:00.5Z".
+	p.StartAt, p.EndAt = p.StartAt.Truncate(time.Second), p.EndAt.Truncate(time.Second)
 	startStr := p.StartAt.UTC().Format(time.RFC3339Nano)
 	endStr := p.EndAt.UTC().Format(time.RFC3339Nano)
 
@@ -515,6 +518,7 @@ func leastLoadedHost(ctx context.Context, tx *sql.Tx, eventTypeID string, candid
 // this move, and every ordinary move, by any caller, clears it. It has no influence on
 // the overlap check below.
 func (s *Service) Reschedule(ctx context.Context, bookingID string, newStart, newEnd time.Time, overrideBy string) (*Booking, error) {
+	newStart, newEnd = newStart.Truncate(time.Second), newEnd.Truncate(time.Second) // as in Create
 	startStr := newStart.UTC().Format(time.RFC3339Nano)
 	endStr := newEnd.UTC().Format(time.RFC3339Nano)
 

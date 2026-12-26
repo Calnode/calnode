@@ -258,6 +258,8 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   summer time starts, a host in New York who opens at 02:30 was offered from 01:30, and one in
   Santiago who opens at midnight from 23:00 on the day before. They now open when the clocks
   have changed.
+- **A start time with a fraction of a second is booked in whole seconds.** Such a time, which
+  only an API client sends, could be refused right after a booking it does not touch.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)
