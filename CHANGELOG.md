@@ -277,6 +277,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   to both sides. The answers to booking, and to moving and cancelling by link, now carry
   `will_email_attendee`, and the pages follow it. The question before cancelling promises the
   emails only when both the booker and the host get one.
+- **The bookings page no longer promises that the attendee is told about a cancellation.** The
+  question before a host cancels now says that the attendee gets an email only if
+  cancellation emails are on.
 - **Buttons and inputs in the booking UI now use the surrounding font.** Form controls
   take their font family from the browser stylesheet, so day cells, time slots and the
   confirm button rendered in the system font beside text in the page font. An embedder who

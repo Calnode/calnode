@@ -215,7 +215,7 @@
 		"pagination": "Showing {start}–{end} of {total}",
 		"confirmCancel": {
 			"title": "Cancel this booking?",
-			"description": "The attendee will be notified and the slot will free up. This can't be undone.",
+			"description": "The slot will free up, and this can't be undone. The attendee gets an email only if cancellation emails are on.",
 			"confirm": "Cancel booking",
 			"cancel": "Keep booking"
 		},
