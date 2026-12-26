@@ -68,6 +68,52 @@ func TestGetSlots_monthBoundaryBetweenFarApartZones(t *testing.T) {
 	}
 }
 
+// In a zone whose clocks go forward at midnight a day starts at 01:00. Its edges were taken
+// from time.Date, which answers 23:00 on the day before: the last hour of that day was
+// returned for the wrong day and missing from its own.
+func TestGetSlots_dayWithoutAMidnight(t *testing.T) {
+	h, database, key, owner := setupWorkspaceWithDB(t)
+	slug, etID := seedEventTypeHTTP(t, h, key)
+	setHostZone(t, database, owner, "Europe/London") // works all day, so the gap is inside the hours
+	calendarCheckExec(t, database, `UPDATE event_types SET max_future_days = 500 WHERE id = ?`, etID)
+	calendarCheckExec(t, database, `UPDATE availability_rules SET start_time = '00:00', end_time = '23:59' WHERE user_id = ?`, owner)
+	santiago, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The next day there that has no midnight.
+	day := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 2)
+	for n := 0; time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, santiago).Hour() == 0; n++ {
+		if n > 400 {
+			t.Skip("the clocks in Santiago no longer change at midnight")
+		}
+		day = day.AddDate(0, 0, 1)
+	}
+
+	for _, d := range []struct {
+		date        string
+		first, last string
+	}{
+		{day.AddDate(0, 0, -1).Format("2006-01-02"), "00:00", "23:30"},
+		{day.Format("2006-01-02"), "01:00", "23:30"},
+	} {
+		got := getSlots(t, h, slug, "?from="+d.date+"&to="+d.date+"&tz=America/Santiago").Slots
+		if len(got) == 0 {
+			t.Fatalf("%s: no slots", d.date)
+		}
+		for i, want := range map[int]string{0: d.first, len(got) - 1: d.last} {
+			start, err := time.Parse(time.RFC3339, got[i].Start)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s := start.In(santiago).Format("2006-01-02 15:04"); s != d.date+" "+want {
+				t.Errorf("%s: slot %d of %d starts at %s; want %s", d.date, i+1, len(got), s, want)
+			}
+		}
+	}
+}
+
 // Without tz the days stay the host's, as before: a client that never named a timezone
 // gets the host's whole working day even where it crosses midnight UTC.
 func TestGetSlots_withoutTimezoneKeepsTheHostsDays(t *testing.T) {

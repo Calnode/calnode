@@ -361,7 +361,8 @@ Booking and rescheduling pages and the embed widget group the displayed starts i
 - **`from` and `to` are the booker's days.** With a `tz` (every booking surface sends one) they
   are days in that zone: `computeSlots` walks every host day that can touch them and
   `Request.Within` cuts the result to the exact span, so two adjacent months return every
-  slot once. Without a `tz` they are each host's own days.
+  slot once. A day starts at `slots.StartOfDay`, 01:00 where the clocks skip midnight.
+  Without a `tz` they are each host's own days.
 
 ### Client calendar perf (book.html / manage.html)
 

@@ -361,9 +361,9 @@ func TestAlignUp_dstDayKeepsWallClockGrid(t *testing.T) {
 
 // ─── Clock times a DST change skips ──────────────────────────────────────────
 
-// Where the clocks go forward, time.Date may answer with a time BEFORE the one asked for:
-// opening at 02:30 in New York became 01:30, and opening at midnight in Santiago 23:00 on
-// the day before. The host opens when the clocks have changed.
+// Where the clocks go forward, time.Date may answer with a time on either side of the gap:
+// opening at 02:30 became 01:30 in New York and 03:30 in Berlin, and opening at midnight in
+// Santiago became 23:00 on the day before. The host opens when the clocks have changed.
 func TestParseWallClock_skippedByTheClocks(t *testing.T) {
 	for _, tc := range []struct {
 		zone string
@@ -375,6 +375,10 @@ func TestParseWallClock_skippedByTheClocks(t *testing.T) {
 		{"America/New_York", utcDate(2026, 3, 8), "02:00", "2026-03-08 03:00"},
 		{"America/New_York", utcDate(2026, 3, 8), "02:30", "2026-03-08 03:00"},
 		{"America/New_York", utcDate(2026, 3, 8), "03:00", "2026-03-08 03:00"},
+		{"Europe/Berlin", utcDate(2026, 3, 29), "01:59", "2026-03-29 01:59"},
+		{"Europe/Berlin", utcDate(2026, 3, 29), "02:30", "2026-03-29 03:00"},
+		{"Europe/Berlin", utcDate(2026, 3, 29), "03:00", "2026-03-29 03:00"},
+		{"Asia/Beirut", utcDate(2026, 3, 29), "00:30", "2026-03-29 01:00"},
 		{"America/Santiago", utcDate(2027, 9, 5), "00:00", "2027-09-05 01:00"},
 		{"America/Santiago", utcDate(2027, 9, 5), "00:30", "2027-09-05 01:00"},
 		{"America/Santiago", utcDate(2027, 9, 5), "01:00", "2027-09-05 01:00"},

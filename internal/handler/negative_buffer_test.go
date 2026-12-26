@@ -46,6 +46,58 @@ func TestEventType_refusesANegativeBuffer(t *testing.T) {
 	}
 }
 
+// The editor sends the whole form on every save, so a negative buffer stored before they
+// were refused must not block a change to another field. Only a new one is refused.
+func TestPatchEventType_storedNegativeBufferDoesNotBlockOtherFields(t *testing.T) {
+	h, database, apiKey, _ := setupWorkspaceWithDB(t)
+	slug, etID := seedEventTypeHTTP(t, h, apiKey)
+	calendarCheckExec(t, database, `UPDATE event_types SET buffer_before_minutes = -10, buffer_after_minutes = -5 WHERE id = ?`, etID)
+
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{`{"name":"Renamed","buffer_before_minutes":-10,"buffer_after_minutes":-5}`, http.StatusOK},
+		{`{"name":"Other","buffer_before_minutes":-5,"buffer_after_minutes":-5}`, http.StatusBadRequest},
+		{`{"name":"Other","buffer_before_minutes":-10,"buffer_after_minutes":-10}`, http.StatusBadRequest},
+	} {
+		req := authReq(http.MethodPatch, "/v1/event-types/"+slug, tc.body, apiKey)
+		req.SetPathValue("slug", slug)
+		rec := httptest.NewRecorder()
+		h.RequireAuth(h.PatchEventType)(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("patch %s: status = %d; want %d - %s", tc.body, rec.Code, tc.want, rec.Body.String())
+		}
+	}
+
+	var name string
+	if err := database.QueryRow(`SELECT name FROM event_types WHERE id = ?`, etID).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if name != "Renamed" {
+		t.Errorf("name = %q; want Renamed", name)
+	}
+}
+
+// A copy is written without a request to refuse, so it gets no buffer instead.
+func TestDuplicateEventType_doesNotCopyANegativeBuffer(t *testing.T) {
+	h, database, apiKey, _ := setupWorkspaceWithDB(t)
+	slug, etID := seedEventTypeHTTP(t, h, apiKey)
+	calendarCheckExec(t, database, `UPDATE event_types SET buffer_before_minutes = -10, buffer_after_minutes = 15 WHERE id = ?`, etID)
+
+	if rec := duplicate(t, h, apiKey, slug); rec.Code != http.StatusCreated {
+		t.Fatalf("duplicate: status = %d - %s", rec.Code, rec.Body.String())
+	}
+	var before, after int
+	if err := database.QueryRow(`SELECT buffer_before_minutes, buffer_after_minutes FROM event_types WHERE id <> ?`, etID).
+		Scan(&before, &after); err != nil {
+		t.Fatal(err)
+	}
+	if before != 0 || after != 15 {
+		t.Errorf("buffers of the copy = %d and %d; want 0 and 15", before, after)
+	}
+}
+
 // A negative buffer stored before they were refused counts as none. It shrank every busy
 // time by that much, so the end of a meeting in the host's calendar could be booked over.
 func TestStoredNegativeBuffer_doesNotFreeBusyTime(t *testing.T) {

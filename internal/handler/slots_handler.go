@@ -191,8 +191,8 @@ func (h *Handler) computeSlots(ctx context.Context, slug, tzName, fromStr, toStr
 	// UTC+14) and keep the starts inside.
 	var within slots.Interval
 	if bookerDays {
-		within.Start = time.Date(dateFrom.Year(), dateFrom.Month(), dateFrom.Day(), 0, 0, 0, 0, bookerTZ).UTC()
-		within.End = time.Date(dateTo.Year(), dateTo.Month(), dateTo.Day()+1, 0, 0, 0, 0, bookerTZ).UTC()
+		within.Start = slots.StartOfDay(bookerTZ, dateFrom.Year(), dateFrom.Month(), dateFrom.Day()).UTC()
+		within.End = slots.StartOfDay(bookerTZ, dateTo.Year(), dateTo.Month(), dateTo.Day()+1).UTC()
 		dateFrom = within.Start.Add(-12 * time.Hour).Truncate(24 * time.Hour)
 		dateTo = within.End.Add(14 * time.Hour).Truncate(24 * time.Hour)
 	}

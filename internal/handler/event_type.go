@@ -681,11 +681,6 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if (req.BufferBeforeMinutes != nil && *req.BufferBeforeMinutes < 0) ||
-		(req.BufferAfterMinutes != nil && *req.BufferAfterMinutes < 0) {
-		h.writeError(w, http.StatusBadRequest, "buffer_before_minutes and buffer_after_minutes cannot be negative")
-		return
-	}
 	if req.BufferBeforeMinutes != nil {
 		set("buffer_before_minutes", *req.BufferBeforeMinutes)
 	}
@@ -919,6 +914,25 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 			set("redirect_url", nil)
 		} else {
 			set("redirect_url", v)
+		}
+	}
+
+	// And for the buffers: a negative one may be stored from before they were refused. It
+	// counts as none, and must not lock the operator out of other fields.
+	if (req.BufferBeforeMinutes != nil && *req.BufferBeforeMinutes < 0) ||
+		(req.BufferAfterMinutes != nil && *req.BufferAfterMinutes < 0) {
+		var curBefore, curAfter int
+		if err := h.db.QueryRowContext(r.Context(),
+			`SELECT buffer_before_minutes, buffer_after_minutes FROM event_types WHERE id = ?`, etID).
+			Scan(&curBefore, &curAfter); err != nil {
+			h.logger.ErrorContext(r.Context(), "patch event type: read buffers", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		refused := func(v *int, stored int) bool { return v != nil && *v < 0 && *v != stored }
+		if refused(req.BufferBeforeMinutes, curBefore) || refused(req.BufferAfterMinutes, curAfter) {
+			h.writeError(w, http.StatusBadRequest, "buffer_before_minutes and buffer_after_minutes cannot be negative")
+			return
 		}
 	}
 
