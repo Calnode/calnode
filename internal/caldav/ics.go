@@ -15,8 +15,9 @@ type icsEvent struct {
 // parseVEvents extracts the VEVENT components from a VCALENDAR body, pulling DTSTART/DTEND
 // (or DURATION) into concrete times. It is deliberately small: it does NOT expand RRULEs —
 // FreeBusy asks the server to expand recurrence (CalDAV <C:expand>), so the events handed
-// here are already concrete instances. Unparseable events are skipped.
-func parseVEvents(data string) []icsEvent {
+// here are already concrete instances. Unparseable events are skipped. loc is the zone of the
+// values that name none (see parseICSTime).
+func parseVEvents(data string, loc *time.Location) []icsEvent {
 	lines := unfold(data)
 	var out []icsEvent
 	var cur *icsEvent
@@ -32,10 +33,10 @@ func parseVEvents(data string) []icsEvent {
 			}
 		case "END":
 			if strings.EqualFold(value, "VEVENT") && cur != nil {
-				// Default end if none was given: all-day → +24h, timed → same as start.
+				// Default end if none was given: all-day → the next midnight, timed → same as start.
 				if cur.end.IsZero() && !cur.start.IsZero() {
 					if startDate {
-						cur.end = cur.start.Add(24 * time.Hour)
+						cur.end = cur.start.In(loc).AddDate(0, 0, 1).UTC()
 					} else {
 						cur.end = cur.start
 					}
@@ -49,12 +50,12 @@ func parseVEvents(data string) []icsEvent {
 			}
 			switch upper {
 			case "DTSTART":
-				if t, isDate, ok := parseICSTime(params, value); ok {
+				if t, isDate, ok := parseICSTime(params, value, loc); ok {
 					cur.start = t
 					startDate = isDate
 				}
 			case "DTEND":
-				if t, _, ok := parseICSTime(params, value); ok {
+				if t, _, ok := parseICSTime(params, value, loc); ok {
 					cur.end = t
 				}
 			case "DURATION":
@@ -109,11 +110,13 @@ func splitLine(ln string) (name string, params map[string]string, value string) 
 }
 
 // parseICSTime parses an iCalendar date/date-time value, honouring VALUE=DATE and TZID.
-// Returns (time, isDateOnly, ok). Floating times (no Z, no TZID) are treated as UTC.
-func parseICSTime(params map[string]string, value string) (time.Time, bool, bool) {
+// Returns (time, isDateOnly, ok). A date and a floating time (no Z, no TZID) mean the
+// calendar's local day and wall clock, not UTC, so they are read in loc; so is a time whose
+// TZID is not a zone we know.
+func parseICSTime(params map[string]string, value string, loc *time.Location) (time.Time, bool, bool) {
 	value = strings.TrimSpace(value)
 	if strings.EqualFold(params["VALUE"], "DATE") || (len(value) == 8 && !strings.Contains(value, "T")) {
-		t, err := time.Parse("20060102", value)
+		t, err := time.ParseInLocation("20060102", value, loc)
 		if err != nil {
 			return time.Time{}, false, false
 		}
@@ -127,7 +130,6 @@ func parseICSTime(params map[string]string, value string) (time.Time, bool, bool
 		return t.UTC(), false, true
 	}
 	// Local time, possibly with a TZID.
-	loc := time.UTC
 	if tz := params["TZID"]; tz != "" {
 		if l, err := time.LoadLocation(tz); err == nil {
 			loc = l

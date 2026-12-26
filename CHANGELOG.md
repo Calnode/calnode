@@ -241,6 +241,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   booking page, the manage page and the embed widget, for example a host's last afternoon of
   the month in New York for a booker in Tokyo. When a request to the slots endpoint names a
   `tz`, `from` and `to` are now days in that time zone; without one nothing changes.
+- **All-day events in a CalDAV calendar block the host's day.** They were read as a day in UTC,
+  so a day off in California blocked the last working hours of the day before and left the
+  end of the day off open for booking; east of UTC it was the other way round. Times without
+  a time zone had the same problem. Google and Microsoft calendars were not affected.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)
