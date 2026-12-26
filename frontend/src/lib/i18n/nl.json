@@ -215,7 +215,7 @@
 		"pagination": "{start}–{end} van {total}",
 		"confirmCancel": {
 			"title": "Deze boeking annuleren?",
-			"description": "De deelnemer krijgt bericht en het tijdslot komt weer vrij. Dit kan niet ongedaan worden gemaakt.",
+			"description": "Het tijdslot komt weer vrij en dit kan niet ongedaan worden gemaakt. De deelnemer krijgt alleen een e-mail als annuleringsmails aanstaan.",
 			"confirm": "Boeking annuleren",
 			"cancel": "Boeking behouden"
 		},

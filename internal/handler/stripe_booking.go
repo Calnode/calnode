@@ -16,11 +16,15 @@ const checkoutHoldWindow = 31 * time.Minute
 
 // startBookingCheckout creates a payment session for a held (pending) booking, marks the
 // booking pending_payment, and returns the hosted checkout URL to redirect the booker to.
-func (h *Handler) startBookingCheckout(ctx context.Context, provider payments.Provider, bookingID string, priceCents int, currency, productName, slug, email string) (string, error) {
+func (h *Handler) startBookingCheckout(ctx context.Context, provider payments.Provider, bookingID string, priceCents int, currency, productName, slug, email string, willEmail bool) (string, error) {
 	if currency == "" {
 		currency = "usd"
 	}
 	base := h.publicURL()
+	emailed := ""
+	if !willEmail {
+		emailed = "&emailed=0" // the page must not announce a confirmation email
+	}
 	sess, err := provider.CreateCheckout(ctx, payments.CheckoutRequest{
 		AmountMinor:   int64(priceCents),
 		Currency:      currency,
@@ -30,7 +34,7 @@ func (h *Handler) startBookingCheckout(ctx context.Context, provider payments.Pr
 		// booking_id lets the page hand the booking to an event type's post-booking
 		// redirect (redirect_with_booking_id, #268), which it otherwise cannot know on
 		// the return leg.
-		SuccessURL: base + "/book/" + slug + "?paid=1&booking_id=" + url.QueryEscape(bookingID) + "&session_id={CHECKOUT_SESSION_ID}",
+		SuccessURL: base + "/book/" + slug + "?paid=1&booking_id=" + url.QueryEscape(bookingID) + emailed + "&session_id={CHECKOUT_SESSION_ID}",
 		CancelURL:  base + "/book/" + slug,
 		ExpiresAt:  time.Now().Add(checkoutHoldWindow),
 		Metadata:   map[string]string{"booking_id": bookingID},

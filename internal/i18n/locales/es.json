@@ -86,6 +86,7 @@
   "rescheduling": "Reprogramando…",
   "cancel_this_booking_question": "¿Cancelar esta reserva?",
   "cancel_booking_notice": "Esta acción no se puede deshacer. Se enviará un correo de cancelación a ti y al anfitrión.",
+  "cancel_booking_notice_no_email": "Esta acción no se puede deshacer.",
   "reason_optional_label": "Motivo (opcional)",
   "reason_placeholder": "p. ej. conflicto de horario",
   "yes_cancel_booking": "Sí, cancelar reserva",

@@ -417,8 +417,9 @@ body {
 
   // finalize puts the page in its final, confirmed state (see `finalized`). Safe to call
   // before the calendar has rendered: renderCal reads the flag when it next runs.
-  // bookingId feeds the redirect's optional ?booking_id=; it may be empty.
-  function finalize(bookingId) {
+  // bookingId feeds the redirect's optional ?booking_id=; it may be empty. booked is the
+  // answer to the booking, which says when no confirmation email follows.
+  function finalize(bookingId, booked) {
     finalized = true;
     const card = document.querySelector('.card');
     if (card) card.classList.add('is-final');
@@ -429,11 +430,13 @@ body {
     $('next-btn').disabled = true;
     $('empty-hint').classList.add('hidden');
     $('notice-hint').classList.add('hidden');
+    document.querySelector('#confirm-view .sub').classList.toggle('hidden', !!booked && booked.will_email_attendee === false);
     // A fresh load is the reset: no picked day, slot, hosts or form state can survive it.
     // The Stripe return parameters are dropped so the page doesn't land here again.
     const url = new URL(window.location.href);
     url.searchParams.delete('paid');
     url.searchParams.delete('session_id');
+    url.searchParams.delete('emailed');
     $('book-another').href = url.pathname + url.search;
     showView('confirm-view');
 
@@ -456,7 +459,7 @@ body {
     var _ch3 = document.querySelector('#confirm-view h3');
     var _csub = document.querySelector('#confirm-view .sub');
     if (_ch3) _ch3.textContent = t('payment_received');
-    if (_csub) _csub.textContent = t('payment_confirmed_sub');
+    if (_csub) _csub.textContent = t(params.get('emailed') === '0' ? 'booking_confirmed' : 'payment_confirmed_sub');
     finalize(params.get('booking_id') || '');
     // Fire the conversion event for paid bookings too (the form-submit path redirected to
     // Stripe before it could). transaction_id lets GA4/GTM dedupe on refresh.
@@ -480,7 +483,7 @@ body {
     const b = (e && e.detail) || {};
     if (finalized || !b.id) return;
     if (b.start_at) $('confirm-time').textContent = `${fmtDate(new Date(b.start_at))} · ${fmtTime(b.start_at)}`;
-    finalize(b.id);
+    finalize(b.id, b);
     setStep('right');
     renderCal();
   });
@@ -907,7 +910,7 @@ body {
       const attendeeName = form.name.value.trim();
       const attendeeEmail = form.email.value.trim();
       const attendeePhone = attendeePhoneValue();
-      finalize((booked && booked.id) || '');
+      finalize((booked && booked.id) || '', booked);
       renderCal();
 
       if (window.__CALNODE_DL && typeof calnodePush === 'function') {

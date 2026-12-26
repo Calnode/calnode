@@ -865,9 +865,12 @@ type bookingJSON struct {
 	InviteDelivery string `json:"invite_delivery" jsonschema:"who sent the booker's calendar invite: calendar (the host's calendar), calnode (Calnode's own email), or none (no invite was sent)"`
 	// RSVPStatus is the booker's answer to a Calnode-sent invite ("accepted", "declined",
 	// "tentative"), absent until one arrives. Admin list views only.
-	RSVPStatus string         `json:"rsvp_status,omitempty"`
-	Attendees  []attendeeJSON `json:"attendees,omitempty"`
-	Hosts      []hostBrief    `json:"hosts,omitempty"` // assigned host(s) for display; set on the public create response
+	RSVPStatus string `json:"rsvp_status,omitempty"`
+	// WillEmailAttendee is set on the answers the booker's own pages read: booking, and
+	// moving or cancelling by link.
+	WillEmailAttendee *bool          `json:"will_email_attendee,omitempty" jsonschema:"whether the attendee gets an email about this change; absent where it is not reported"`
+	Attendees         []attendeeJSON `json:"attendees,omitempty"`
+	Hosts             []hostBrief    `json:"hosts,omitempty"` // assigned host(s) for display; set on the public create response
 }
 
 // hostBrief is an assigned host's identity for the booking-confirmation screen.
@@ -1254,6 +1257,8 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	willEmail := h.willEmailAttendee(r.Context(), b.ID, b.HostID, confirmationPref)
+
 	// PAID event types: the booking row already holds the slot (status='confirmed'); now
 	// send the booker to Stripe Checkout and DEFER all confirmation side-effects until the
 	// webhook marks the payment paid. Free event types fall through to the normal path.
@@ -1266,7 +1271,7 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, http.StatusServiceUnavailable, "payments are temporarily unavailable")
 			return
 		}
-		checkoutURL, err := h.startBookingCheckout(r.Context(), provider, b.ID, et.PriceCents, et.Currency, et.Name, req.EventTypeSlug, req.Email)
+		checkoutURL, err := h.startBookingCheckout(r.Context(), provider, b.ID, et.PriceCents, et.Currency, et.Name, req.EventTypeSlug, req.Email, willEmail)
 		if err != nil {
 			h.logger.ErrorContext(r.Context(), "create booking: start checkout", "error", err, "booking_id", b.ID)
 			_ = h.bookingSvc.CancelByID(r.Context(), b.ID, "checkout failed")
@@ -1291,6 +1296,7 @@ func (h *Handler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bj := toBookingJSON(b)
+	bj.WillEmailAttendee = &willEmail
 	for _, hd := range h.displayHostsForBooking(r.Context(), b.ID) {
 		bj.Hosts = append(bj.Hosts, hostBrief{ID: hd.ID, Name: hd.Name, AvatarURL: hd.AvatarURL})
 	}

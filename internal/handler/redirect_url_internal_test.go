@@ -258,7 +258,7 @@ func TestBookingCheckout_successURLCarriesBookingID(t *testing.T) {
 	f := newRedirectFixture(t)
 	f.h.SetMailer(nil, "https://cal.example")
 	p := &captureCheckout{}
-	if _, err := f.h.startBookingCheckout(context.Background(), p, "b-123", 5000, "eur", "Intro", "intro", "ana@example.com"); err != nil {
+	if _, err := f.h.startBookingCheckout(context.Background(), p, "b-123", 5000, "eur", "Intro", "intro", "ana@example.com", true); err != nil {
 		t.Fatalf("startBookingCheckout: %v", err)
 	}
 	want := "/book/intro?paid=1&booking_id=b-123&session_id={CHECKOUT_SESSION_ID}"

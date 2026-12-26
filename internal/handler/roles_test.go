@@ -90,6 +90,28 @@ func TestSetUserRole_invalidRole(t *testing.T) {
 // POST /v1/users/{id}/transfer-ownership  (owner only)
 // ---------------------------------------------------------------------------
 
+// An archived member cannot sign in, so the workspace would be left with an owner nobody can
+// use, and only an owner can restore an archived admin.
+func TestTransferOwnership_refusesArchivedMember(t *testing.T) {
+	h, database, ownerKey, ownerID := setupWorkspaceWithDB(t)
+	mustExec(t, database, `INSERT INTO users (id,email,name,iana_timezone,is_admin,archived_at) VALUES ('u2','gone@example.com','Gone','UTC',0,'2026-01-01T00:00:00Z')`)
+
+	req := authReq(http.MethodPost, "/v1/users/u2/transfer-ownership", "", ownerKey)
+	req.SetPathValue("id", "u2")
+	rec := httptest.NewRecorder()
+	h.RequireAuth(h.TransferOwnership)(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Errorf("got %d (%s); want 409", rec.Code, rec.Body.String())
+	}
+	var owner string
+	if err := database.QueryRow(`SELECT id FROM users WHERE is_owner = 1`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	if owner != ownerID {
+		t.Errorf("owner is %q after a refused transfer; want %q", owner, ownerID)
+	}
+}
+
 func TestTransferOwnership_swapsOwner(t *testing.T) {
 	h, database, ownerKey, ownerID := setupWorkspaceWithDB(t)
 	database.Exec(`INSERT INTO users (id,email,name,iana_timezone,is_admin) VALUES ('u2','next@example.com','Next','UTC',0)`)

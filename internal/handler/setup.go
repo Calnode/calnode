@@ -27,6 +27,8 @@ func (h *Handler) Setup(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
+	// Stored the way every sign-in looks it up, as Claim does.
+	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
 	if req.Name == "" || req.Email == "" {
 		h.writeError(w, http.StatusBadRequest, "name and email are required")
 		return

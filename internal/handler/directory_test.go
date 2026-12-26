@@ -149,6 +149,52 @@ func TestTeamPage_listsMembersAndEventTypes(t *testing.T) {
 	}
 }
 
+// Nothing in the product writes event_types.team_id: an event type is the team's because a
+// member of the team hosts it.
+func TestTeamPage_listsWhatItsMembersHost(t *testing.T) {
+	h, database, key, _ := setupWorkspaceWithDB(t)
+	for _, id := range []string{"member", "gone", "outsider"} {
+		seedMember(t, database, id, id+"@example.com")
+	}
+	mustExec(t, database, `UPDATE users SET archived_at = '2026-01-01T00:00:00Z' WHERE id = 'gone'`)
+	mustExec(t, database, `INSERT INTO teams (id,name,slug) VALUES ('t1','Design','design'), ('t2','Sales','sales')`)
+	mustExec(t, database, `INSERT INTO team_members (id,team_id,user_id) VALUES ('tm1','t1','member'), ('tm2','t1','gone'), ('tm3','t2','outsider')`)
+
+	hosted := func(host string) (slug, id string) {
+		t.Helper()
+		slug, id = seedEventTypeHTTP(t, h, key)
+		mustExec(t, database, `INSERT INTO event_type_hosts (id,event_type_id,user_id,role) VALUES (?, ?, ?, 'required')`, "h-"+id, id, host)
+		return slug, id
+	}
+	shown, _ := hosted("member")
+	otherTeam, _ := hosted("outsider")
+	archivedHost, _ := hosted("gone")
+	private, privateID := hosted("member")
+	mustExec(t, database, `UPDATE event_types SET visibility = 'private' WHERE id = ?`, privateID)
+	inactive, inactiveID := hosted("member")
+	mustExec(t, database, `UPDATE event_types SET is_active = 0 WHERE id = ?`, inactiveID)
+
+	req := httptest.NewRequest(http.MethodGet, "/team/design", nil)
+	req.SetPathValue("slug", "design")
+	rec := httptest.NewRecorder()
+	h.TeamPage(rec, req)
+	mustStatus(t, rec, http.StatusOK, "team page")
+	body := rec.Body.String()
+	if got := strings.Count(body, `<p class="dir-item-name"><a href="/book/`+shown+`">`); got != 1 {
+		t.Errorf("the event type a member hosts is listed %d times; want once", got)
+	}
+	for why, slug := range map[string]string{
+		"hosted by another team":           otherTeam,
+		"whose only team host is archived": archivedHost,
+		"that is not public":               private,
+		"that is not active":               inactive,
+	} {
+		if strings.Contains(body, "/book/"+slug) {
+			t.Errorf("the page lists an event type %s", why)
+		}
+	}
+}
+
 func TestPersonPage_includesHostedNotOwned(t *testing.T) {
 	h, database, ownerKey, _ := setupWorkspaceWithDB(t)
 	database.Exec(`INSERT INTO users (id,email,name,iana_timezone,is_admin,handle) VALUES ('u2','miri@example.com','Miri','UTC',0,'miri')`) //nolint:errcheck

@@ -161,7 +161,7 @@ func (h *Handler) PersonPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // TeamPage handles GET /team/{slug} — a team's public booking page: its public, active
-// event types plus the member roster (each linking to /u/{handle} when set).
+// event types (those a member hosts) plus the member roster (each linking to /u/{handle} when set).
 func (h *Handler) TeamPage(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	var teamID, teamName string
@@ -207,8 +207,15 @@ func (h *Handler) TeamPage(w http.ResponseWriter, r *http.Request) {
 
 	brand := h.loadBranding(r.Context())
 	loc := h.resolveLocaleWithFallback(r, brand.FallbackLocale)
+	// A team is a shortcut for choosing hosts, so what its members host is the team's. Only the
+	// demo seed writes event_types.team_id (see teamHostsBooking in internal/booking).
 	items, err := h.directoryItems(r.Context(), loc,
-		`et.team_id = ? AND et.visibility = 'public' AND et.is_active = 1`, teamID)
+		`et.visibility = 'public' AND et.is_active = 1 AND (et.team_id = ? OR EXISTS
+		  (SELECT 1 FROM event_type_hosts hh
+		   JOIN team_members tm ON tm.user_id = hh.user_id
+		   JOIN users hu ON hu.id = hh.user_id
+		   WHERE hh.event_type_id = et.id AND tm.team_id = ? AND hu.archived_at IS NULL))`,
+		teamID, teamID)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "team page: load event types", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)

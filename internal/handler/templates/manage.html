@@ -215,7 +215,7 @@ body {
         {{call .T "back"}}
       </button>
       <p class="section-title">{{call .T "cancel_this_booking_question"}}</p>
-      <p class="hint" style="margin-bottom:1rem">{{call .T "cancel_booking_notice"}}</p>
+      <p class="hint" style="margin-bottom:1rem">{{if .CancelEmail}}{{call .T "cancel_booking_notice"}}{{else}}{{call .T "cancel_booking_notice_no_email"}}{{end}}</p>
       <div class="field">
         <label for="cancel-reason">{{call .T "reason_optional_label"}}</label>
         <input id="cancel-reason" type="text" placeholder="{{call .T "reason_placeholder"}}" maxlength="200">
@@ -229,7 +229,7 @@ body {
       <div class="state-page">
         <div class="state-icon check" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
         <h2>{{call .T "booking_rescheduled_title"}}</h2>
-        <p>{{call .T "booking_rescheduled_prefix"}}<strong id="success-new-time"></strong>. {{call .T "confirmation_email_sent"}}</p>
+        <p>{{call .T "booking_rescheduled_prefix"}}<strong id="success-new-time"></strong>. <span class="email-sent">{{call .T "confirmation_email_sent"}}</span></p>
       </div>
     </div>
 
@@ -238,7 +238,7 @@ body {
       <div class="state-page">
         <div class="state-icon check" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
         <h2>{{call .T "booking_cancelled_title"}}</h2>
-        <p>{{call .T "booking_cancelled_text"}} {{call .T "confirmation_email_sent"}}</p>
+        <p>{{call .T "booking_cancelled_text"}} <span class="email-sent">{{call .T "confirmation_email_sent"}}</span></p>
       </div>
     </div>
 
@@ -632,6 +632,12 @@ body {
   $('back-to-main-from-cancel-btn').addEventListener('click', () => showView('main-view'));
   $('back-to-picker-btn').addEventListener('click', () => { showView('reschedule-view'); setRStep('slots'); });
 
+  // The success views say that an email was sent, unless the answer denies it.
+  function showEmailSent(booked) {
+    document.querySelectorAll('.email-sent').forEach(e =>
+      e.classList.toggle('hidden', !!booked && booked.will_email_attendee === false));
+  }
+
   // ── Confirm reschedule ──────────────────────────────────────────────────────
   $('confirm-reschedule-btn').addEventListener('click', async () => {
     if (finalized || !pickedSlot) return;
@@ -651,6 +657,7 @@ body {
         errEl.textContent = data.error || t('reschedule_failed_error');
         btn.disabled = false; btn.textContent = t('confirm_reschedule'); return;
       }
+      showEmailSent(await r.json().catch(() => null));
       $('success-new-time').textContent = fmtDate(pickedDate) + ' · ' + fmtTime(pickedSlot.start);
       finalize('success-reschedule-view');
       if (window.__CALNODE_DL && typeof calnodePush === 'function') {
@@ -689,6 +696,7 @@ body {
         errEl.textContent = data.error || t('cancellation_failed_error');
         btn.disabled = false; btn.textContent = t('yes_cancel_booking'); return;
       }
+      showEmailSent(await r.json().catch(() => null));
       finalize('success-cancel-view');
       if (window.__CALNODE_DL && typeof calnodePush === 'function') {
         calnodePush('calnode_booking_cancelled', {

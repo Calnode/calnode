@@ -254,6 +254,33 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   immediately, next to the confirmation, as if the meeting were still a day away.
   A reminder more than five minutes late at scheduling time is now dropped, both when the
   booking is made and when it is rescheduled; the confirmation email covers that window.
+- **Ownership can no longer be transferred to an archived member.** An archived member cannot
+  sign in, so the workspace was left with an owner nobody could use. The transfer now answers
+  409 and changes nothing; restore the member first.
+- **An owner created through `POST /v1/setup` with capitals in the email address can sign in.**
+  The address was stored as typed, while every sign-in looks for the lowercase one. It is now
+  stored in lowercase and without spaces around it. An existing owner row is not changed.
+- **A team's public page lists the event types its members host.** It looked for event types
+  stored as the team's own, which only the demo data has, so the page showed the members and
+  nothing to book. Only public, active event types appear, and an archived member does not
+  count.
+- **A failed read of the email settings is no longer taken for "email is not configured".** The
+  error was dropped, so an instance could start without email, or turn it off after a save,
+  and the log named no error. It is now logged at startup, and saving the settings answers 500
+  and keeps the running mail sender.
+- **A stored Resend API key is no longer joined by SMTP settings from the environment.** When
+  the key could not be read at startup, for example after the encryption key changed, the
+  `EMAIL_SMTP_*` values were saved beside it. They now serve that run only.
+- **The booking page, the widget and the manage page no longer announce an email that is not
+  sent.** With no email set up, or with that kind of email turned off by the host, they still
+  said that a confirmation had been sent, and the manage page promised a cancellation email
+  to both sides. The answers to booking, and to moving and cancelling by link, now carry
+  `will_email_attendee`, and the pages follow it. The chat assistant is told the same, so that
+  it does not promise a confirmation email either. The question before cancelling promises the
+  emails only when both the booker and the host get one.
+- **The bookings page no longer promises that the attendee is told about a cancellation.** The
+  question before a host cancels now says that the attendee gets an email only if
+  cancellation emails are on.
 - **Buttons and inputs in the booking UI now use the surrounding font.** Form controls
   take their font family from the browser stylesheet, so day cells, time slots and the
   confirm button rendered in the system font beside text in the page font. An embedder who

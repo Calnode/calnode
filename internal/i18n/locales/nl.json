@@ -84,6 +84,7 @@
   "rescheduling": "Verplaatsen…",
   "cancel_this_booking_question": "Deze boeking annuleren?",
   "cancel_booking_notice": "Dit kan niet ongedaan worden gemaakt. Jij en de organisator krijgen een annuleringsmail.",
+  "cancel_booking_notice_no_email": "Dit kan niet ongedaan worden gemaakt.",
   "reason_optional_label": "Reden (optioneel)",
   "reason_placeholder": "bijv. dubbele afspraak",
   "yes_cancel_booking": "Ja, boeking annuleren",

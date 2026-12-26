@@ -65,7 +65,7 @@ const assistantBaseRules = `Style: reply in 1–2 short sentences. Offer at most
 Booking flow:
 - To find times, ALWAYS call find_available_slots — never invent or calculate availability. Only offer times it returns.
 - Collect the visitor's name and email (and answers to any required intake questions), confirm the time, then call book with an exact slot_start from find_available_slots.
-- After booking, confirm in one short line.
+- After booking, confirm in one short line. Mention a confirmation email only if the book result says will_email_attendee=true; otherwise never say or imply that one is sent.
 - If you can't help, suggest the calendar picker on the page.`
 
 type assistantMessage struct {
@@ -87,6 +87,8 @@ type assistantBooking struct {
 	StartAt string `json:"start_at"`
 	EndAt   string `json:"end_at"`
 	Status  string `json:"status"`
+	// WillEmailAttendee is the same field as in bookingJSON.
+	WillEmailAttendee bool `json:"will_email_attendee"`
 }
 
 type assistantResponse struct {
@@ -422,8 +424,10 @@ func (h *Handler) runAssistantTool(ctx context.Context, slug, tz, lang, name, ar
 		if err != nil {
 			return "error: " + assistantBookError(err), nil
 		}
-		return fmt.Sprintf("booked successfully: id=%s start=%s", b.ID, b.StartAt.UTC().Format(time.RFC3339)),
-			&assistantBooking{ID: b.ID, StartAt: b.StartAt.UTC().Format(time.RFC3339), EndAt: b.EndAt.UTC().Format(time.RFC3339), Status: b.Status}
+		willEmail := h.willEmailAttendee(ctx, b.ID, b.HostID, confirmationPref)
+		return fmt.Sprintf("booked successfully: id=%s start=%s will_email_attendee=%t", b.ID, b.StartAt.UTC().Format(time.RFC3339), willEmail),
+			&assistantBooking{ID: b.ID, StartAt: b.StartAt.UTC().Format(time.RFC3339), EndAt: b.EndAt.UTC().Format(time.RFC3339), Status: b.Status,
+				WillEmailAttendee: willEmail}
 
 	default:
 		return "error: unknown tool", nil

@@ -75,7 +75,8 @@ deterministic ties. The integer defaults to 0, preserving alphabetical order for
 existing types. Owners can set it through event-type create/PATCH or the event
 editor's Directory order field; negative values put an event ahead of the default
 group. It applies wherever the event is listed and is retained on duplication.
-It does not affect the admin event-type list or team member roster ordering.
+It does not affect the admin event-type list or team member roster ordering. A team's
+directory lists the event types that an unarchived member of the team hosts.
 
 - `internal/db`: opens SQLite with **`SetMaxOpenConns(1)`** + `SetMaxIdleConns(1)`,
   **WAL** journal mode, `busy_timeout=5000`. One writer connection by design.
@@ -836,7 +837,10 @@ as the desired state:
   attachments, check this first**; the fallback is to carry the calendar part in the body.
 - Email types: confirmation, cancellation, reschedule, reminder — to attendee
   and/or host, gated by per-user notification prefs. Custom per-event-type notes +
-  per-event "send test".
+  per-event "send test". The answers to booking, and to moving and cancelling by link,
+  say as `will_email_attendee` whether the booker gets one; the booking page, the widget
+  and the manage page announce an email only then. The chat assistant gets it in the
+  result of its `book` tool.
 - **HTML emails (`mailer/html.go`):** every booking email is sent
   `multipart/alternative` — a styled HTML body plus the plain-text version as the
   fallback. One shared `html/template` layout (inline styles, table layout, fixed

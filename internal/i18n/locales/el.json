@@ -86,6 +86,7 @@
   "rescheduling": "Επαναπρογραμματισμός...",
   "cancel_this_booking_question": "Ακύρωση της κράτησης;",
   "cancel_booking_notice": "Η ακύρωση δεν μπορεί να αναιρεθεί. Ένα email ακύρωσης θα αποσταλεί σε εσάς και στον host.",
+  "cancel_booking_notice_no_email": "Η ακύρωση δεν μπορεί να αναιρεθεί.",
   "reason_optional_label": "Αιτία (προαιρετικά)",
   "reason_placeholder": "π.χ. σύγκρουση προγράμματος",
   "yes_cancel_booking": "Ναι, ακύρωση κράτησης",

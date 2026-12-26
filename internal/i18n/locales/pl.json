@@ -84,6 +84,7 @@
   "rescheduling": "Zmienianie terminu…",
   "cancel_this_booking_question": "Anulować tę rezerwację?",
   "cancel_booking_notice": "Tej operacji nie można cofnąć. Wiadomość o anulowaniu zostanie wysłana do Ciebie oraz do organizatora.",
+  "cancel_booking_notice_no_email": "Tej operacji nie można cofnąć.",
   "reason_optional_label": "Powód (opcjonalnie)",
   "reason_placeholder": "np. konflikt w kalendarzu",
   "yes_cancel_booking": "Tak, anuluj rezerwację",

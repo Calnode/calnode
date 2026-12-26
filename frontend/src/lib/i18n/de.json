@@ -215,7 +215,7 @@
 		"pagination": "{start}–{end} von {total}",
 		"confirmCancel": {
 			"title": "Diese Buchung stornieren?",
-			"description": "Der Teilnehmer wird benachrichtigt und das Zeitfenster wird wieder frei. Dies kann nicht rückgängig gemacht werden.",
+			"description": "Das Zeitfenster wird wieder frei. Dies kann nicht rückgängig gemacht werden. Der Teilnehmer erhält nur dann eine E-Mail, wenn Stornierungs-E-Mails eingeschaltet sind.",
 			"confirm": "Buchung stornieren",
 			"cancel": "Buchung behalten"
 		},

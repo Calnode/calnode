@@ -215,7 +215,7 @@
 		"pagination": "Affichage de {start}–{end} sur {total}",
 		"confirmCancel": {
 			"title": "Annuler cette réservation ?",
-			"description": "Le participant sera informé et le créneau sera libéré. Cette action est irréversible.",
+			"description": "Le créneau sera libéré. Cette action est irréversible. Le participant ne reçoit un e-mail que si les e-mails d'annulation sont activés.",
 			"confirm": "Annuler la réservation",
 			"cancel": "Conserver la réservation"
 		},

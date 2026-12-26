@@ -102,14 +102,14 @@ func LoadEmailSettingsFromDB(db *sql.DB, encKey [32]byte) (*SMTPConfig, error) {
 		       resend_api_key_enc
 		FROM server_settings WHERE id = 1`).
 		Scan(&host, &port, &user, &passEnc, &smtpTLS, &startTLS, &from, &fromName, &resendEnc)
+	if err != nil && err != sql.ErrNoRows {
+		return nil, err // before the values, which a failed read leaves empty
+	}
 	// An API key alone is a complete configuration, so "no smtp_host" no longer means
 	// "email is unconfigured" - checking only the host here would leave an API-key-only
 	// install silently unable to send.
 	if err == sql.ErrNoRows || (host == "" && resendEnc == "") {
 		return nil, nil
-	}
-	if err != nil {
-		return nil, err
 	}
 	var pass string
 	if passEnc != "" {
