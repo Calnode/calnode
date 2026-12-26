@@ -175,7 +175,7 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 				h.logger.Error("reassign: create new calendar event", "error", err, "booking_id", bCopy.ID)
 			} else if newEventID != "" {
 				h.keepHostEvent(ctx, gc, hostEvent{bookingID: bCopy.ID, hostID: newHostID, isPrimary: true,
-					eventID: newEventID, calendarID: newCalID, provider: newProvider})
+					eventID: newEventID, calendarID: newCalID, provider: newProvider, start: bCopy.StartAt, end: bCopy.EndAt})
 			}
 		}
 

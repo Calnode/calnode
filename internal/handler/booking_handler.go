@@ -1538,7 +1538,7 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 			return ""
 		}
 		if !h.keepHostEvent(ctx, gc, hostEvent{bookingID: b.ID, hostID: host.UserID, isPrimary: host.IsPrimary,
-			eventID: eventID, calendarID: calID, provider: provider, link: link}) {
+			eventID: eventID, calendarID: calID, provider: provider, link: link, start: b.StartAt, end: b.EndAt}) {
 			return "" // the host is without an event again, which a later sweep heals
 		}
 		return link
@@ -2376,9 +2376,8 @@ func (h *Handler) moveCalendarEvents(ctx context.Context, bookingID string, star
 			h.logger.Error("reschedule: move gcal event", "error", err, "booking_id", bookingID, "host", host.UserID)
 			h.setNeedsSync(ctx, bookingID, host.UserID, true)
 			h.nudgeCalendarReconcile()
-		} else {
-			// Succeeded — clear any flag a previous failed move may have left.
-			h.setNeedsSync(ctx, bookingID, host.UserID, false)
+		} else if h.eventMoved(ctx, bookingID, host.UserID, start, end) {
+			h.nudgeCalendarReconcile()
 		}
 	}
 }

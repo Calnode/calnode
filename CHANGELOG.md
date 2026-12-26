@@ -294,6 +294,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   separate steps, and with the time limit of the calendar call, which a slow calendar could have
   used up. When a step was lost, the next sweep created the event a second time and nobody could
   remove the first. Both steps are one now, and an event that cannot be saved is deleted again.
+- **The calendar follows a booking that moves at the wrong moment.** A booking rescheduled while its
+  calendar event was still being created, or while an earlier move was still under way, could
+  leave the event at the old time for good. The event's time is now compared with the booking's
+  after each of these calls, and corrected.
 - **The timezone picker offers the full IANA list.** Settings → Profile built its list from
   a short hardcoded set, so a timezone outside it could not be chosen. It now uses
   `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes

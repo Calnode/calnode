@@ -796,8 +796,9 @@ as the desired state:
   `needs_sync` (migration 00025); `reconcileReschedules` re-applies the booking's time
   to flagged events and clears the flag. So the reconciler covers create, cancel, AND
   time-drift — the last via an explicit flag, since drift can't be inferred from
-  booking state without reading Google. Idempotent (re-applying the same time is a
-  no-op).
+  booking state without reading Google. The flag is also set when a create or a move ends
+  and the booking has another time by then (`flagIfMoved`). Idempotent (re-applying the
+  same time is a no-op).
 
 ---
 

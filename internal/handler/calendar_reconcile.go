@@ -118,11 +118,7 @@ func (h *Handler) reconcileReschedules(ctx context.Context, gc *calendar.Service
 			h.logger.Warn("reconcile: not retrying an event no single account holds; it keeps its old time",
 				"error", err, "booking_id", d.bookingID, "host", d.userID)
 		}
-		if _, err := h.db.ExecContext(ctx,
-			`UPDATE booking_hosts SET needs_sync = 0 WHERE booking_id = ? AND user_id = ?`,
-			d.bookingID, d.userID); err != nil {
-			h.logger.Error("reconcile: clear needs_sync", "error", err, "booking_id", d.bookingID)
-		}
+		h.eventMoved(ctx, d.bookingID, d.userID, start, end) // clears the flag, unless the booking moved again
 	}
 }
 
@@ -259,6 +255,6 @@ func (h *Handler) reconcileCreations(ctx context.Context, gc *calendar.Service) 
 			continue
 		}
 		h.keepHostEvent(ctx, gc, hostEvent{bookingID: m.bookingID, hostID: m.userID, isPrimary: m.isPrimary,
-			eventID: eventID, calendarID: calID, provider: provider, link: link})
+			eventID: eventID, calendarID: calID, provider: provider, link: link, start: start, end: end})
 	}
 }
