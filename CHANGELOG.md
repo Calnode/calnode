@@ -254,6 +254,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   that weekday, for every event type its host is on. Creating a rule now makes the same checks
   as changing one, and an unknown `event_type_id` answers 400 instead of 500. A rule that is
   already stored and cannot be read opens no hours and is named in the log.
+- **Opening hours that start in the hour the clocks skip no longer open early.** On the day
+  summer time starts, a host in New York who opens at 02:30 was offered from 01:30, and one in
+  Santiago who opens at midnight from 23:00 on the day before. They now open when the clocks
+  have changed.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)

@@ -114,7 +114,8 @@ func wallClockInterval(loc *time.Location, date time.Time, startHHMM, endHHMM st
 
 // parseWallClock converts "HH:MM" on a given calendar date in loc to a UTC
 // time.Time.  Go's time.Date handles the DST transition automatically — it
-// creates the correct UTC instant for that wall-clock moment.
+// creates the correct UTC instant for that wall-clock moment.  A moment the
+// clocks skip becomes the one at which they change, if time.Date put it earlier.
 func parseWallClock(loc *time.Location, date time.Time, hhmm string) (time.Time, error) {
 	parts := strings.SplitN(hhmm, ":", 2)
 	if len(parts) != 2 {
@@ -132,6 +133,9 @@ func parseWallClock(loc *time.Location, date time.Time, hhmm string) (time.Time,
 	// hour:min in the host's timezone.  This is exactly what §6.3 requires:
 	// per-date UTC resolution.
 	t := time.Date(date.Year(), date.Month(), date.Day(), hour, min, 0, 0, loc)
+	if t.Day() != date.Day() || t.Hour()*60+t.Minute() < hour*60+min {
+		_, t = t.ZoneBounds()
+	}
 	return t.UTC(), nil
 }
 
