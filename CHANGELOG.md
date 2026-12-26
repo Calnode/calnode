@@ -236,6 +236,11 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   UTC days of the dates shown. In the first or last hours of that range a host far from UTC
   looked free although their calendar was busy, for example a morning in New Zealand or a late
   afternoon in California, and the booking was then refused.
+- **No slot is lost at the edge of a month.** With the host and the booker in far-apart time
+  zones, some times on the first or last day of a month appeared in neither month on the
+  booking page, the manage page and the embed widget, for example a host's last afternoon of
+  the month in New York for a booker in Tokyo. When a request to the slots endpoint names a
+  `tz`, `from` and `to` are now days in that time zone; without one nothing changes.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)

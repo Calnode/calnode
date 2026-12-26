@@ -61,6 +61,8 @@ var (
 //	from=YYYY-MM-DD  (default: today)
 //	to=YYYY-MM-DD    (default: today + max_future_days)
 //	tz=IANA/Zone     (default: UTC)
+//
+// from and to are days in tz. Without tz they are each host's own days.
 func (h *Handler) GetSlots(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	tzName := r.URL.Query().Get("tz")
@@ -166,7 +168,8 @@ func (h *Handler) computeSlots(ctx context.Context, slug, tzName, fromStr, toStr
 		return slotsResult{}, err
 	}
 
-	if tzName == "" {
+	bookerDays := tzName != ""
+	if !bookerDays {
 		tzName = "UTC"
 	}
 	bookerTZ, err := time.LoadLocation(tzName)
@@ -175,9 +178,23 @@ func (h *Handler) computeSlots(ctx context.Context, slug, tzName, fromStr, toStr
 	}
 
 	now := time.Now().UTC()
-	dateFrom, dateTo, ok := parseDateRangeStr(fromStr, toStr, now, et.MaxFutureDays)
+	y, m, d := now.In(bookerTZ).Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC) // the booker's date, in the form of the parsed ones
+	dateFrom, dateTo, ok := parseDateRangeStr(fromStr, toStr, today, et.MaxFutureDays)
 	if !ok {
 		return slotsResult{}, errBadDateRange
+	}
+	// The engine walks the hosts' days, which can be up to 26 hours away from the booker's
+	// days of the same dates. Reading the one as the other lost the slots at the edge of a
+	// month: they belong to the next month for the booker, whose request started after them.
+	// So walk every host day that can touch the booker's (hosts are between UTC-12 and
+	// UTC+14) and keep the starts inside.
+	var within slots.Interval
+	if bookerDays {
+		within.Start = time.Date(dateFrom.Year(), dateFrom.Month(), dateFrom.Day(), 0, 0, 0, 0, bookerTZ).UTC()
+		within.End = time.Date(dateTo.Year(), dateTo.Month(), dateTo.Day()+1, 0, 0, 0, 0, bookerTZ).UTC()
+		dateFrom = within.Start.Add(-12 * time.Hour).Truncate(24 * time.Hour)
+		dateTo = within.End.Add(14 * time.Hour).Truncate(24 * time.Hour)
 	}
 
 	// Resolve the host pool for this event type by routing mode. Round-robin
@@ -260,6 +277,7 @@ func (h *Handler) computeSlots(ctx context.Context, slug, tzName, fromStr, toStr
 		DateTo:   dateTo,
 		BookerTZ: bookerTZ,
 		Now:      now,
+		Within:   within,
 	}
 
 	// Taken slots are produced only when the caller asked for them AND this event type
