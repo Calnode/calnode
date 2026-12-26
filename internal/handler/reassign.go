@@ -163,6 +163,13 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 					h.logger.Error("reassign: delete old calendar event", "error", err, "booking_id", bCopy.ID)
 				}
 			}
+		}
+		// As for a reschedule: nobody was told of a booking that is not paid yet, and the payment
+		// confirms it with the new host.
+		if bCopy.PaymentStatus == "pending" {
+			return
+		}
+		if gc := h.getCal(); gc != nil {
 			loc := i18n.Get(orgLocale) // nil (→ English) if empty/unrecognized; i18n.Locale.T handles nil safely
 			newEventID, _, newCalID, newProvider, err := gc.CreateEvent(ctx, newHostID, calendar.CreateEventParams{
 				Summary:        loc.Tf("calendar_event_summary", etName, orgName),

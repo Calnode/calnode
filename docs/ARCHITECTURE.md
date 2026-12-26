@@ -581,6 +581,9 @@ An event type can set a **post-booking redirect** (`redirect_url`, `redirect_wit
 - **Reassign:** `ReassignHost` swaps the primary host (archive/resolve flow), moves
   the calendar event old→new, and keeps `booking_hosts` in sync so later
   cancel/notify fan-out targets the right person.
+- **Not paid yet:** rescheduling or reassigning a booking whose `payment_status` is `pending`
+  sends no email, reminder or webhook and creates no event. Nothing has been confirmed, and
+  the payment's own confirmation carries the current time and host.
 
 Side effects are **best-effort** (a mail/calendar failure must not roll back the
 committed booking) — which is why the reconciler (§11) exists.

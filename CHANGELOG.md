@@ -281,6 +281,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   a paid event type's booking five minutes after it was made, whether it was paid or not. The
   booker got an invite for a booking they had not paid for, and the payment then created a second
   event while the first stayed on the calendar. The sweep now waits for the payment.
+- **Moving a booking that is not paid yet tells nobody.** Rescheduling or reassigning one while the
+  booker was still paying emailed them about a booking nothing had confirmed, queued reminders and
+  sent `booking.rescheduled`. It is silent now; the payment sends the confirmation, for the time
+  and the host the booking has by then.
 - **The timezone picker offers the full IANA list.** Settings → Profile built its list from
   a short hardcoded set, so a timezone outside it could not be chosen. It now uses
   `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes

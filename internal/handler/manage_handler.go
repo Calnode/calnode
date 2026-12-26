@@ -297,6 +297,14 @@ func (h *Handler) rescheduleSideEffects(bCopy booking.Booking, capturedEtID stri
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
+	// A booking that waits for its payment has not been confirmed to anybody, so there is
+	// nothing to correct: the payment sends the confirmation and queues the reminders, for the
+	// time the booking has by then. Only an earlier version gave it a calendar event already.
+	if bCopy.PaymentStatus == "pending" {
+		h.moveCalendarEvents(ctx, bCopy.ID, bCopy.StartAt, bCopy.EndAt)
+		return
+	}
+
 	// LiveKit join URLs expire with the original meeting: re-mint them first so the
 	// email data loaded below, the manage page, and the stored record all carry
 	// links valid past the new end (#98). Same room, new expiry.
