@@ -148,7 +148,7 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 	bCopy := *updated
 	newHostID := req.HostID
 	go func() { // #nosec G118 -- deliberately its own context.Background(); the request context is cancelled the moment this handler returns
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), dispatchCalendarBudget)
 		defer cancel()
 
 		// As for a reschedule: nobody was told of a booking that is not paid yet, and the payment
@@ -179,6 +179,10 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
+		// The emails have time of their own, whatever the calendar left, and come last.
+		ctx, cancelMail := context.WithTimeout(context.Background(), dispatchMailBudget)
+		defer cancelMail()
+
 		// Notify the attendee (their host changed) and the new host, reusing the
 		// confirmation templates. Host details are overridden to the new host.
 		d, err := h.loadCancellationData(ctx, &bCopy)
@@ -191,6 +195,21 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 		if err := h.loadHostIntoData(ctx, newHostID, &d); err != nil {
 			h.logger.Error("reassign: load new host", "error", err, "booking_id", bCopy.ID)
 		}
+		if h.webhookSvc != nil {
+			if err := h.webhookSvc.Enqueue(ctx, "booking.rescheduled", webhook.BookingPayload{
+				ID:            bCopy.ID,
+				EventTypeSlug: d.EventTypeSlug,
+				HostID:        newHostID,
+				StartAt:       bCopy.StartAt.UTC().Format(time.RFC3339),
+				EndAt:         bCopy.EndAt.UTC().Format(time.RFC3339),
+				Status:        bCopy.Status,
+				LocationValue: bCopy.LocationValue,
+				CreatedAt:     bCopy.CreatedAt.UTC().Format(time.RFC3339),
+			}); err != nil {
+				h.logger.Error("reassign: enqueue webhook", "error", err, "booking_id", bCopy.ID)
+			}
+		}
+
 		// A Calnode-sent invite is re-issued (same UID, newer SEQUENCE) so the booker's
 		// calendar entry follows the change. A calendar-sent one needs nothing here: the
 		// new host's calendar invited the booker when the event was recreated above, and a
@@ -217,21 +236,6 @@ func (h *Handler) ReassignBooking(w http.ResponseWriter, r *http.Request) {
 			hd.HostAnswers = h.hostEmailAnswers(ctx, bCopy.EventTypeID, bCopy.ID)
 			if err := mailer.SendConfirmationToHost(ctx, h.mailer, hd); err != nil {
 				h.logger.Error("reassign: email new host", "error", err, "booking_id", bCopy.ID)
-			}
-		}
-
-		if h.webhookSvc != nil {
-			if err := h.webhookSvc.Enqueue(ctx, "booking.rescheduled", webhook.BookingPayload{
-				ID:            bCopy.ID,
-				EventTypeSlug: d.EventTypeSlug,
-				HostID:        newHostID,
-				StartAt:       bCopy.StartAt.UTC().Format(time.RFC3339),
-				EndAt:         bCopy.EndAt.UTC().Format(time.RFC3339),
-				Status:        bCopy.Status,
-				LocationValue: bCopy.LocationValue,
-				CreatedAt:     bCopy.CreatedAt.UTC().Format(time.RFC3339),
-			}); err != nil {
-				h.logger.Error("reassign: enqueue webhook", "error", err, "booking_id", bCopy.ID)
 			}
 		}
 	}()

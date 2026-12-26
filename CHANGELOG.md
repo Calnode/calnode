@@ -298,6 +298,11 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   calendar event was still being created, or while an earlier move was still under way, could
   leave the event at the old time for good. The event's time is now compared with the booking's
   after each of these calls, and corrected.
+- **A mail server or calendar that does not answer no longer takes the rest down.** Rescheduling,
+  cancelling and reassigning gave all their work 30 seconds together, with the webhook and a
+  reschedule's reminders at the end. A stalled mail server meant no webhook, no new reminders and,
+  on a cancellation, calendar events that stayed until the next sweep. As for a new booking, the
+  emails now come last, and the calendar and the emails have a time limit each.
 - **The timezone picker offers the full IANA list.** Settings → Profile built its list from
   a short hardcoded set, so a timezone outside it could not be chosen. It now uses
   `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes

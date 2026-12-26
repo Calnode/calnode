@@ -1682,7 +1682,8 @@ func sendWithRetry(ctx context.Context, logger *slog.Logger, bookingID, who stri
 // minting plus every host's event); dispatchMailBudget bounds the email phase. They are
 // separate so that a stalled SMTP server (its dial alone may take defaultSMTPTimeout,
 // 30s, per attempt) can no longer starve the hosts' calendar events, the webhook or the
-// reminders, which all used to share one 30s deadline and ran after the emails.
+// reminders, which all used to share one 30s deadline and ran after the emails. A
+// reschedule, a cancellation and a reassignment have the same two phases.
 var (
 	dispatchCalendarBudget = 30 * time.Second
 	dispatchMailBudget     = 2 * time.Minute
@@ -2216,7 +2217,7 @@ func (h *Handler) DeleteBooking(w http.ResponseWriter, r *http.Request) {
 // written. Shared by the admin (CancelBooking) and manage-link (CancelByToken)
 // cancel paths so both fan out across all hosts (Group bookings).
 func (h *Handler) cancelSideEffects(b booking.Booking) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), dispatchCalendarBudget)
 	defer cancel()
 	d, err := h.loadCancellationData(ctx, &b)
 	if err != nil {
@@ -2235,16 +2236,21 @@ func (h *Handler) cancelSideEffects(b booking.Booking) {
 		d.SubjectOverride = subjNote.String
 	}
 
-	// Cancel each assigned host's calendar event and notify each host. Group
-	// bookings put the meeting on several calendars; remove them all. Read the
-	// host list fully first — the inner CancelEvent/loadHostPrefs queries can't run
-	// while a cursor holds the single DB connection (would deadlock).
+	// Refund the Stripe payment if this was a paid booking.
+	h.refundBookingPayment(ctx, b.ID)
+
+	// Each kind of call from here on has time of its own (see dispatchCalendarBudget), and the
+	// emails come last, so that a server that stalls costs only its own part.
+	ctx, cancelCal := context.WithTimeout(context.Background(), dispatchCalendarBudget)
+	defer cancelCal()
+
+	// Cancel each assigned host's calendar event. Group bookings put the meeting on
+	// several calendars; remove them all. Read the host list fully first — the inner
+	// CancelEvent/loadHostPrefs queries can't run while a cursor holds the single DB
+	// connection (would deadlock).
 	gc := h.getCal()
 	// Delete the Zoom meeting this booking minted (if any) — independent of the calendar.
 	h.cancelZoomMeeting(ctx, &b)
-	// Refund the Stripe payment if this was a paid booking.
-	h.refundBookingPayment(ctx, b.ID)
-	var primaryPrefs = allOnPrefs
 	hosts, hErr := h.assignedHosts(ctx, b.ID)
 	if hErr != nil {
 		h.logger.Error("booking cancellation: load hosts", "error", hErr, "booking_id", b.ID)
@@ -2258,19 +2264,50 @@ func (h *Handler) cancelSideEffects(b booking.Booking) {
 				// Event removed — clear the id (matching the reconciler) so it isn't
 				// re-processed and so own-event exclusion, which keys on a non-empty
 				// external_event_id, stops treating this slot as ours.
-				if _, err := h.db.ExecContext(ctx,
+				if _, err := h.db.ExecContext(context.WithoutCancel(ctx),
 					`UPDATE booking_hosts SET external_event_id = NULL WHERE booking_id = ? AND user_id = ?`,
 					b.ID, host.UserID); err != nil {
 					h.logger.Error("clear cancelled event id", "error", err, "booking_id", b.ID, "host", host.UserID)
 				}
 				if host.IsPrimary {
-					if _, err := h.db.ExecContext(ctx,
+					if _, err := h.db.ExecContext(context.WithoutCancel(ctx),
 						`UPDATE bookings SET external_event_id = NULL WHERE id = ?`, b.ID); err != nil {
 						h.logger.Error("clear cancelled booking event id", "error", err, "booking_id", b.ID)
 					}
 				}
 			}
 		}
+	}
+
+	// Re-read payment state — refundBookingPayment above may have flipped it to 'refunded'.
+	var payStatus, payCur string
+	var payAmt int
+	_ = h.db.QueryRowContext(context.WithoutCancel(ctx),
+		`SELECT payment_status, amount_paid_cents, amount_paid_currency FROM bookings WHERE id = ?`, b.ID).
+		Scan(&payStatus, &payAmt, &payCur)
+	if h.webhookSvc != nil {
+		if err := h.webhookSvc.Enqueue(context.WithoutCancel(ctx), "booking.cancelled", webhook.BookingPayload{
+			ID:                 b.ID,
+			EventTypeSlug:      d.EventTypeSlug,
+			HostID:             b.HostID,
+			StartAt:            b.StartAt.UTC().Format(time.RFC3339),
+			EndAt:              b.EndAt.UTC().Format(time.RFC3339),
+			Status:             b.Status,
+			CancellationReason: b.CancellationReason,
+			LocationValue:      b.LocationValue,
+			CreatedAt:          b.CreatedAt.UTC().Format(time.RFC3339),
+			PaymentStatus:      paymentStatusForWebhook(payStatus),
+			AmountPaidCents:    payAmt,
+			AmountPaidCurrency: payCur,
+		}); err != nil {
+			h.logger.Error("enqueue booking.cancelled webhook", "error", err, "booking_id", b.ID)
+		}
+	}
+
+	ctx, cancelMail := context.WithTimeout(context.Background(), dispatchMailBudget)
+	defer cancelMail()
+	primaryPrefs := allOnPrefs
+	for _, host := range hosts {
 		prefs := h.hostPrefsOrDefault(ctx, b.ID, host.UserID)
 		if host.IsPrimary {
 			primaryPrefs = prefs
@@ -2288,30 +2325,6 @@ func (h *Handler) cancelSideEffects(b booking.Booking) {
 	if primaryPrefs.NotifyCancellation {
 		if err := mailer.SendCancellationToAttendee(ctx, h.mailer, d); err != nil {
 			h.logger.Error("booking cancellation email (attendee)", "error", err, "booking_id", b.ID)
-		}
-	}
-	// Re-read payment state — refundBookingPayment above may have flipped it to 'refunded'.
-	var payStatus, payCur string
-	var payAmt int
-	_ = h.db.QueryRowContext(ctx,
-		`SELECT payment_status, amount_paid_cents, amount_paid_currency FROM bookings WHERE id = ?`, b.ID).
-		Scan(&payStatus, &payAmt, &payCur)
-	if h.webhookSvc != nil {
-		if err := h.webhookSvc.Enqueue(ctx, "booking.cancelled", webhook.BookingPayload{
-			ID:                 b.ID,
-			EventTypeSlug:      d.EventTypeSlug,
-			HostID:             b.HostID,
-			StartAt:            b.StartAt.UTC().Format(time.RFC3339),
-			EndAt:              b.EndAt.UTC().Format(time.RFC3339),
-			Status:             b.Status,
-			CancellationReason: b.CancellationReason,
-			LocationValue:      b.LocationValue,
-			CreatedAt:          b.CreatedAt.UTC().Format(time.RFC3339),
-			PaymentStatus:      paymentStatusForWebhook(payStatus),
-			AmountPaidCents:    payAmt,
-			AmountPaidCurrency: payCur,
-		}); err != nil {
-			h.logger.Error("enqueue booking.cancelled webhook", "error", err, "booking_id", b.ID)
 		}
 	}
 }
@@ -2389,7 +2402,8 @@ func (h *Handler) setNeedsSync(ctx context.Context, bookingID, userID string, di
 	if dirty {
 		v = 1
 	}
-	if _, err := h.db.ExecContext(ctx,
+	// Not ctx's time: the call that failed may have used it up.
+	if _, err := h.db.ExecContext(context.WithoutCancel(ctx),
 		`UPDATE booking_hosts SET needs_sync = ? WHERE booking_id = ? AND user_id = ?`,
 		v, bookingID, userID); err != nil {
 		h.logger.Error("set needs_sync", "error", err, "booking_id", bookingID, "host", userID)

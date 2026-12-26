@@ -586,6 +586,11 @@ An event type can set a **post-booking redirect** (`redirect_url`, `redirect_wit
   sends no email, reminder or webhook and creates no event. Nothing has been confirmed, and
   the payment's own confirmation carries the current time and host.
 
+The background work of all four runs in the same order: the calls to calendars and meeting
+providers with one time limit (`dispatchCalendarBudget`), the webhook, then the emails with
+another (`dispatchMailBudget`), so a server that does not answer costs only its own part.
+Reminders are queued before any of it.
+
 Side effects are **best-effort** (a mail/calendar failure must not roll back the
 committed booking) — which is why the reconciler (§11) exists.
 
