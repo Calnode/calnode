@@ -271,6 +271,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   a "Book another time" link starts over from a fresh page. The widget does the same without
   ever navigating the host page, and the manage page's rescheduled and cancelled screens no
   longer lead back to actions on a booking that has changed.
+- **No reminder once the meeting has started.** A reminder job that ran late, after the server
+  or the mail server had been down, still reminded the booker of a meeting that was under way or
+  over. It now ends without an email and without the `booking.reminder` webhook.
 - **The timezone picker offers the full IANA list.** Settings → Profile built its list from
   a short hardcoded set, so a timezone outside it could not be chosen. It now uses
   `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes

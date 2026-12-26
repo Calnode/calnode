@@ -905,6 +905,7 @@ as the desired state:
   reschedule (`replaceReminderJobs`). A reminder whose moment passed more than
   `reminderGrace` (5 min) ago is **skipped**, not sent at once: a booking made 5 h out
   with `[24, 2]` gets only the 2 h reminder, since the confirmation covers the rest.
+  A job that runs late sends nothing once the meeting has started.
 - **Deliverability note (ops):** prod sends via **Resend** SMTP
   (`smtp.resend.com`, user `resend`, password = API key, STARTTLS); `orchestratr.ai`
   verified so any `@orchestratr.ai` From works. Email settings are **per-instance in

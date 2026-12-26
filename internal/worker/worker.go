@@ -357,6 +357,10 @@ func (w *Worker) sendReminder(ctx context.Context, payload string) error {
 	if d.EndAt, parseErr = time.Parse(time.RFC3339Nano, endAt); parseErr != nil {
 		return fmt.Errorf("worker: reminder: parse end_at %q: %w", endAt, parseErr)
 	}
+	// The job can run late, after an outage or after retries of a mail server that was down.
+	if !d.StartAt.After(time.Now()) {
+		return nil // the meeting has started; there is nothing left to remind of
+	}
 	if locVal.Valid {
 		d.LocationValue = locVal.String
 	}
