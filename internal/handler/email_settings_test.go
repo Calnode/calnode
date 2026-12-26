@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/calnode/calnode/internal/handler"
 	"github.com/calnode/calnode/internal/mailer"
 )
 
@@ -293,5 +294,19 @@ func TestTestEmailConnection_nonAdminForbidden(t *testing.T) {
 	h.RequireAuth(h.TestEmailConnection)(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("non-admin test-email: got %d; want 403", rec.Code)
+	}
+}
+
+// A failed read must not look like "email is not configured": the caller would then turn the
+// mailer off, or start without one, with nothing in the log.
+func TestLoadEmailSettingsFromDB_reportsAFailedRead(t *testing.T) {
+	_, database := newTestHandlerDB(t)
+	if cfg, err := handler.LoadEmailSettingsFromDB(database, [32]byte{}); cfg != nil || err != nil {
+		t.Fatalf("nothing configured: got %+v, %v; want nil, nil", cfg, err)
+	}
+	mustExec(t, database, `UPDATE server_settings SET smtp_host = 'smtp.example.com' WHERE id = 1`)
+	mustExec(t, database, `ALTER TABLE server_settings RENAME COLUMN smtp_port TO smtp_port_gone`)
+	if cfg, err := handler.LoadEmailSettingsFromDB(database, [32]byte{}); err == nil {
+		t.Errorf("the settings could not be read: got %+v and no error", cfg)
 	}
 }

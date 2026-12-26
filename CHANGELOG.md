@@ -264,6 +264,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   stored as the team's own, which only the demo data has, so the page showed the members and
   nothing to book. Only public, active event types appear, and an archived member does not
   count.
+- **A failed read of the email settings is no longer taken for "email is not configured".** The
+  error was dropped, so an instance could start without email, or turn it off after a save,
+  and the log named no error. It is now logged at startup, and saving the settings answers 500
+  and keeps the running mail sender.
 - **Buttons and inputs in the booking UI now use the surrounding font.** Form controls
   take their font family from the browser stylesheet, so day cells, time slots and the
   confirm button rendered in the system font beside text in the page font. An embedder who
