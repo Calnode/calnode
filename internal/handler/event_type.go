@@ -371,6 +371,10 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 	if req.BufferAfterMinutes != nil {
 		bufAfter = *req.BufferAfterMinutes
 	}
+	if bufBefore < 0 || bufAfter < 0 {
+		h.writeError(w, http.StatusBadRequest, "buffer_before_minutes and buffer_after_minutes cannot be negative")
+		return
+	}
 	if req.MinNoticeMinutes != nil {
 		minNotice = *req.MinNoticeMinutes
 	}
@@ -676,6 +680,11 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, http.StatusBadRequest, "rr_strategy must be 'even', 'soonest', or 'priority'")
 			return
 		}
+	}
+	if (req.BufferBeforeMinutes != nil && *req.BufferBeforeMinutes < 0) ||
+		(req.BufferAfterMinutes != nil && *req.BufferAfterMinutes < 0) {
+		h.writeError(w, http.StatusBadRequest, "buffer_before_minutes and buffer_after_minutes cannot be negative")
+		return
 	}
 	if req.BufferBeforeMinutes != nil {
 		set("buffer_before_minutes", *req.BufferBeforeMinutes)

@@ -229,6 +229,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   times inside the buffer around another booking, but nothing refused them: a page left open,
   a direct API call or an assistant could still book one. Such a time is now refused like any
   other taken time, also when an admin moves a booking or gives it to another host.
+- **A negative buffer is refused.** The API accepted one, and it made every busy time shorter,
+  so the end of a meeting in the host's calendar could be offered and booked over. Creating or
+  changing an event type with one now answers 400, and one already stored counts as no buffer.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)
