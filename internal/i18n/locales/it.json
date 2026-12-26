@@ -83,6 +83,7 @@
   "rescheduling": "Riprogrammazione…",
   "cancel_this_booking_question": "Annullare questa prenotazione?",
   "cancel_booking_notice": "L'operazione non può essere annullata. Un'email di annullamento sarà inviata a lei e all'organizzatore.",
+  "cancel_booking_notice_no_email": "L'operazione non può essere annullata.",
   "reason_optional_label": "Motivo (facoltativo)",
   "reason_placeholder": "es. sovrapposizione di impegni",
   "yes_cancel_booking": "Sì, annulla la prenotazione",

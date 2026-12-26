@@ -84,6 +84,7 @@
   "rescheduling": "Wird verschoben…",
   "cancel_this_booking_question": "Diese Buchung stornieren?",
   "cancel_booking_notice": "Das lässt sich nicht rückgängig machen. Eine Stornierungs-E-Mail geht an Sie und an den Gastgeber.",
+  "cancel_booking_notice_no_email": "Das lässt sich nicht rückgängig machen.",
   "reason_optional_label": "Grund (optional)",
   "reason_placeholder": "z. B. Terminkonflikt",
   "yes_cancel_booking": "Ja, Buchung stornieren",

@@ -83,6 +83,7 @@
   "rescheduling": "Report en cours…",
   "cancel_this_booking_question": "Annuler cette réservation?",
   "cancel_booking_notice": "Cette action est irréversible. Un courriel d'annulation vous sera envoyé, ainsi qu'à l'organisateur.",
+  "cancel_booking_notice_no_email": "Cette action est irréversible.",
   "reason_optional_label": "Motif (facultatif)",
   "reason_placeholder": "ex. conflit d'horaire",
   "yes_cancel_booking": "Oui, annuler la réservation",

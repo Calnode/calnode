@@ -83,6 +83,7 @@
   "rescheduling": "A remarcar…",
   "cancel_this_booking_question": "Cancelar esta marcação?",
   "cancel_booking_notice": "Esta ação não pode ser anulada. Será enviado um e-mail de cancelamento para si e para o anfitrião.",
+  "cancel_booking_notice_no_email": "Esta ação não pode ser anulada.",
   "reason_optional_label": "Motivo (opcional)",
   "reason_placeholder": "ex.: sobreposição de compromissos",
   "yes_cancel_booking": "Sim, cancelar marcação",

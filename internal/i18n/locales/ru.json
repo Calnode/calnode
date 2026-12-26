@@ -87,6 +87,7 @@
   "rescheduling": "Переносим…",
   "cancel_this_booking_question": "Отменить эту запись?",
   "cancel_booking_notice": "Это нельзя отменить. Вам и организатору придёт письмо об отмене.",
+  "cancel_booking_notice_no_email": "Это нельзя отменить.",
   "reason_optional_label": "Причина (необязательно)",
   "reason_placeholder": "например, пересеклось с другой встречей",
   "yes_cancel_booking": "Да, отменить запись",

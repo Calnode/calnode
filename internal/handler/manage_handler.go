@@ -52,6 +52,7 @@ type managePageData struct {
 	CurrentStartISO string // RFC3339 for JS
 	OrganizerTZ     string
 	Status          string // "confirmed" or "cancelled"
+	CancelEmail     bool   // the booker and the host get an email when the booker cancels
 	TokenInvalid    bool   // token not found or expired
 	// Tracking
 	HeadHTML         template.HTML
@@ -165,6 +166,7 @@ func (h *Handler) ManagePage(w http.ResponseWriter, r *http.Request) {
 		CurrentStartISO:  b.StartAt.UTC().Format(time.RFC3339),
 		OrganizerTZ:      orgTZ,
 		Status:           b.Status,
+		CancelEmail:      h.willEmailAttendee(r.Context(), b.ID, b.HostID, cancelNoticePref),
 	}
 	h.renderManage(w, r, data, loc)
 }
@@ -283,7 +285,10 @@ func (h *Handler) RescheduleByToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSON(w, http.StatusOK, toBookingJSON(updated))
+	willEmail := h.willEmailAttendee(r.Context(), updated.ID, updated.HostID, reschedulePref)
+	out := toBookingJSON(updated)
+	out.WillEmailAttendee = &willEmail
+	h.writeJSON(w, http.StatusOK, out)
 
 	go h.rescheduleSideEffects(*updated, b.EventTypeID, previousStart, previousEnd) // #nosec G118 -- deliberately its own context.Background(); see rescheduleSideEffects' doc comment
 }
@@ -395,7 +400,10 @@ func (h *Handler) CancelByToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSON(w, http.StatusOK, toBookingJSON(b))
+	willEmail := h.willEmailAttendee(r.Context(), b.ID, b.HostID, cancellationPref)
+	out := toBookingJSON(b)
+	out.WillEmailAttendee = &willEmail
+	h.writeJSON(w, http.StatusOK, out)
 
 	// Same multi-host fan-out as the admin cancel path (Group bookings remove the
 	// event from every assigned host's calendar and notify each).

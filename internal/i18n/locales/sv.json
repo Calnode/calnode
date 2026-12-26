@@ -83,6 +83,7 @@
   "rescheduling": "Bokar om…",
   "cancel_this_booking_question": "Vill du avboka den här bokningen?",
   "cancel_booking_notice": "Det går inte att ångra. Ett avbokningsmejl skickas till dig och till värden.",
+  "cancel_booking_notice_no_email": "Det går inte att ångra.",
   "reason_optional_label": "Orsak (valfritt)",
   "reason_placeholder": "t.ex. krockande möte",
   "yes_cancel_booking": "Ja, avboka",

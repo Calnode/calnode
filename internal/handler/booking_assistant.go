@@ -87,6 +87,8 @@ type assistantBooking struct {
 	StartAt string `json:"start_at"`
 	EndAt   string `json:"end_at"`
 	Status  string `json:"status"`
+	// WillEmailAttendee is the same field as in bookingJSON.
+	WillEmailAttendee bool `json:"will_email_attendee"`
 }
 
 type assistantResponse struct {
@@ -423,7 +425,8 @@ func (h *Handler) runAssistantTool(ctx context.Context, slug, tz, lang, name, ar
 			return "error: " + assistantBookError(err), nil
 		}
 		return fmt.Sprintf("booked successfully: id=%s start=%s", b.ID, b.StartAt.UTC().Format(time.RFC3339)),
-			&assistantBooking{ID: b.ID, StartAt: b.StartAt.UTC().Format(time.RFC3339), EndAt: b.EndAt.UTC().Format(time.RFC3339), Status: b.Status}
+			&assistantBooking{ID: b.ID, StartAt: b.StartAt.UTC().Format(time.RFC3339), EndAt: b.EndAt.UTC().Format(time.RFC3339), Status: b.Status,
+				WillEmailAttendee: h.willEmailAttendee(ctx, b.ID, b.HostID, confirmationPref)}
 
 	default:
 		return "error: unknown tool", nil

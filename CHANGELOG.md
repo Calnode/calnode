@@ -271,6 +271,12 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - **A stored Resend API key is no longer joined by SMTP settings from the environment.** When
   the key could not be read at startup, for example after the encryption key changed, the
   `EMAIL_SMTP_*` values were saved beside it. They now serve that run only.
+- **The booking page, the widget and the manage page no longer announce an email that is not
+  sent.** With no email set up, or with that kind of email turned off by the host, they still
+  said that a confirmation had been sent, and the manage page promised a cancellation email
+  to both sides. The answers to booking, and to moving and cancelling by link, now carry
+  `will_email_attendee`, and the pages follow it. The question before cancelling promises the
+  emails only when both the booker and the host get one.
 - **Buttons and inputs in the booking UI now use the surrounding font.** Form controls
   take their font family from the browser stylesheet, so day cells, time slots and the
   confirm button rendered in the system font beside text in the page font. An embedder who

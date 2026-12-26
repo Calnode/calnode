@@ -84,6 +84,7 @@
   "rescheduling": "Rescheduling…",
   "cancel_this_booking_question": "Cancel this booking?",
   "cancel_booking_notice": "This can't be undone. A cancellation email will be sent to you and the host.",
+  "cancel_booking_notice_no_email": "This can't be undone.",
   "reason_optional_label": "Reason (optional)",
   "reason_placeholder": "e.g. schedule conflict",
   "yes_cancel_booking": "Yes, cancel booking",

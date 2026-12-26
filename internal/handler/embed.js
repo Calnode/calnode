@@ -564,6 +564,7 @@
           if (booking.id && this.state.view !== 'confirm') {
             this.state.slot = { start: booking.start_at };
             this.state.bookingId = booking.id;
+            this.state.emailed = booking.will_email_attendee !== false;
             this.state.view = 'confirm';
             this.render();
           }
@@ -871,6 +872,7 @@
           // there (top window, so it isn't trapped in the host page's frame).
           if (res.data && res.data.checkout_url) { (window.top || window).location.href = res.data.checkout_url; return; }
           self.state.bookingId = (res.data && res.data.id) || '';
+          self.state.emailed = !(res.data && res.data.will_email_attendee === false);
           self.state.view = 'confirm'; self.render();
           self.dispatchEvent(new CustomEvent('calnode:booked', { bubbles: true, composed: true, detail: res.data }));
         }).catch(function (err) {
@@ -902,8 +904,7 @@
         el('div', { class: 'confirm-view' }, [
           el('h3', { text: t(this.i18n, 'booking_confirmed') }),
           el('p', { class: 'when', text: shortDay(slot.start, this.locale) + ' · ' + timeLabel(slot.start, this.locale) }),
-          el('p', { class: 'sub', text: t(this.i18n, 'confirmation_email_sent') }),
-        ].concat(cont ? [cont] : [], [again])),
+        ].concat(this.state.emailed ? [el('p', { class: 'sub', text: t(this.i18n, 'confirmation_email_sent') })] : [], cont ? [cont] : [], [again])),
       ]);
     }
 

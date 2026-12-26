@@ -69,6 +69,7 @@ func TestBookingAssistant_findThenBook(t *testing.T) {
 		Reply   string `json:"reply"`
 		Booking *struct {
 			ID, StartAt, Status string
+			WillEmailAttendee   *bool `json:"will_email_attendee"`
 		} `json:"booking"`
 		Fallback bool `json:"fallback"`
 	}
@@ -77,6 +78,9 @@ func TestBookingAssistant_findThenBook(t *testing.T) {
 	}
 	if resp.Booking == nil || resp.Booking.Status != "confirmed" || resp.Booking.ID == "" {
 		t.Fatalf("expected a confirmed booking; got %+v (reply %q)", resp.Booking, resp.Reply)
+	}
+	if w := resp.Booking.WillEmailAttendee; w == nil || *w {
+		t.Error("the booking should say that no email follows: none is set up here")
 	}
 	if !strings.Contains(resp.Reply, "booked for May 3") {
 		t.Errorf("reply = %q; want the final confirmation", resp.Reply)

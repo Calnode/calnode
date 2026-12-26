@@ -837,7 +837,9 @@ as the desired state:
   attachments, check this first**; the fallback is to carry the calendar part in the body.
 - Email types: confirmation, cancellation, reschedule, reminder — to attendee
   and/or host, gated by per-user notification prefs. Custom per-event-type notes +
-  per-event "send test".
+  per-event "send test". The answers to booking, and to moving and cancelling by link,
+  say as `will_email_attendee` whether the booker gets one; the booking page, the widget
+  and the manage page announce an email only then.
 - **HTML emails (`mailer/html.go`):** every booking email is sent
   `multipart/alternative` — a styled HTML body plus the plain-text version as the
   fallback. One shared `html/template` layout (inline styles, table layout, fixed
