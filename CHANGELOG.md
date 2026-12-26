@@ -300,6 +300,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   now `refunding` ("Refund pending") until Stripe reports success. A refund that fails puts it
   back to `paid` and is logged, so the money can be returned by hand. API and webhook
   consumers can now see `refunding` for longer than a moment.
+- **An event type with a price can be saved while Stripe is disconnected.** The editor sends
+  the price on every save, so such an event type could not be renamed or even switched off.
+  The price is now checked only when it changes.
 
 ## [0.14.0] - 2026-11-08
 

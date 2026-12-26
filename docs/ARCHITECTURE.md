@@ -1447,7 +1447,8 @@ instance — instance-per-tenant, so no Connect/marketplace logic; the workspace
 and webhook signature verification (HMAC-SHA256 over `t.payload`, constant-time, 5-min tolerance).
 
 - **Price** is per event type (`price_cents` + `currency`; 0 = free → today's flow untouched).
-  A price can't be saved unless Stripe is configured.
+  A price can't be set or changed (except to 0) unless Stripe is configured; one that is
+  already stored doesn't stop other fields from being saved.
 - **Pay-then-book with a held slot.** The booking is created as a normal `confirmed` row so the
   existing double-booking guard reserves the slot, but with `payment_status='pending'` and all
   confirmation side-effects **deferred**. (A separate `payment_status` column avoids a SQLite

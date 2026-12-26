@@ -696,18 +696,9 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 		}
 		set("max_active_bookings", *req.MaxActiveBookings)
 	}
-	if req.PriceCents != nil {
-		if *req.PriceCents < 0 {
-			h.writeError(w, http.StatusBadRequest, "price_cents cannot be negative (0 = free)")
-			return
-		}
-		// A price is only bookable once payments are configured — block the footgun of a
-		// paid event type that no one can actually book.
-		if *req.PriceCents > 0 && h.getPaymentProvider() == nil {
-			h.writeError(w, http.StatusBadRequest, "connect Stripe in Settings → Payments before setting a price")
-			return
-		}
-		set("price_cents", *req.PriceCents)
+	if req.PriceCents != nil && *req.PriceCents < 0 {
+		h.writeError(w, http.StatusBadRequest, "price_cents cannot be negative (0 = free)")
+		return
 	}
 	if req.Currency != nil {
 		cur := strings.ToLower(strings.TrimSpace(*req.Currency))
@@ -834,9 +825,10 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 	// to verify the caller may edit it, and to validate the effective online-meeting
 	// location below).
 	var etID, ownerID, curLocType, curLocVal, curInviteDelivery, curRedirectURL string
+	var curPriceCents int
 	err := h.db.QueryRowContext(r.Context(),
-		`SELECT id, user_id, location_type, COALESCE(location_value, ''), invite_delivery, COALESCE(redirect_url, '') FROM event_types WHERE slug = ?`, slug).
-		Scan(&etID, &ownerID, &curLocType, &curLocVal, &curInviteDelivery, &curRedirectURL)
+		`SELECT id, user_id, location_type, COALESCE(location_value, ''), invite_delivery, COALESCE(redirect_url, ''), price_cents FROM event_types WHERE slug = ?`, slug).
+		Scan(&etID, &ownerID, &curLocType, &curLocVal, &curInviteDelivery, &curRedirectURL, &curPriceCents)
 	if err == sql.ErrNoRows || (err == nil && !canManageEventType(user, ownerID)) {
 		h.writeError(w, http.StatusNotFound, "event type not found")
 		return
@@ -894,6 +886,17 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		set("invite_delivery", newInviteDelivery)
+	}
+
+	// And for the price: a price is only bookable once payments are configured, so block the
+	// footgun of a paid event type that no one can actually book. One that was priced before
+	// Stripe was disconnected must stay saveable, not least to switch it off.
+	if req.PriceCents != nil && *req.PriceCents != curPriceCents {
+		if *req.PriceCents > 0 && h.getPaymentProvider() == nil {
+			h.writeError(w, http.StatusBadRequest, "connect Stripe in Settings → Payments before setting a price")
+			return
+		}
+		set("price_cents", *req.PriceCents)
 	}
 
 	// And for the redirect: the editor re-submits it on every save, so a stored value that
