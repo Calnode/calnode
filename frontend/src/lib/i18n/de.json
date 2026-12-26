@@ -174,10 +174,12 @@
 		},
 		"payment": {
 			"paid": "Bezahlt",
+			"refunding": "Erstattung ausstehend",
 			"refunded": "Erstattet",
 			"pending": "Zahlung ausstehend"
 		},
 		"badge": {
+			"refunding": "Erstattung ausstehend",
 			"refunded": "erstattet",
 			"unpaid": "unbezahlt",
 			"guestAccepted": "Gast: zugesagt",

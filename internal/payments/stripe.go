@@ -98,8 +98,34 @@ func (p *StripeProvider) ParseWebhook(payload []byte, headers http.Header, now t
 	return event, nil
 }
 
-func (p *StripeProvider) Refund(ctx context.Context, req RefundRequest) error {
-	return p.client.Refund(ctx, req.PaymentRef, req.IdempotencyKey)
+func (p *StripeProvider) Refund(ctx context.Context, req RefundRequest) (RefundState, error) {
+	r, err := p.client.Refund(ctx, req.PaymentRef, req.IdempotencyKey)
+	if err != nil {
+		return RefundNone, err
+	}
+	return normalizeRefund(r), nil
+}
+
+func (p *StripeProvider) RefundStatus(ctx context.Context, paymentRef string) (RefundState, error) {
+	r, err := p.client.LatestRefund(ctx, paymentRef)
+	if err != nil {
+		return RefundNone, err
+	}
+	return normalizeRefund(r), nil
+}
+
+func normalizeRefund(r *stripe.Refund) RefundState {
+	if r == nil {
+		return RefundNone
+	}
+	switch r.Status {
+	case "succeeded":
+		return RefundSucceeded
+	case "failed", "canceled":
+		return RefundFailed
+	default: // "pending", "requires_action", and null or anything new: not done yet
+		return RefundPending
+	}
 }
 
 // normalizeSession maps Stripe's session onto the neutral shape. PaymentStatus is a

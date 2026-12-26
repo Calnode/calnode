@@ -918,12 +918,12 @@ as the desired state:
 ## 13. Webhooks & background worker
 
 - `internal/worker`: polls the `jobs` table **every 5s** (batch ≤10). Job types:
-  `webhook.deliver` and `reminder.send`. Also purges expired manage tokens +
+  `webhook.deliver`, `reminder.send` and `payment.refund` (§21). Also purges expired manage tokens +
   sessions + magic-link tokens + idempotency keys (>24h old) + OAuth auth codes +
   **finished webhook deliveries (>30d, `webhookDeliveryRetention`)** each cycle, and
   reaps jobs whose 30s lock expired (crash recovery —
   reset to pending +1 min). Retry **backoff is a fixed two-step: 60s then 5 min**
-  (not exponential), `max_attempts` 3. Atomic claim via
+  (not exponential), `max_attempts` 3 (10 for `payment.refund`). Atomic claim via
   `UPDATE … WHERE status='pending'` + RowsAffected.
 - `internal/webhook`: enqueues `booking.created` / `.cancelled` / `.rescheduled`
   plus the notetaker events `recording.completed` / `transcript.ready` / `notes.ready`
@@ -1447,7 +1447,8 @@ instance — instance-per-tenant, so no Connect/marketplace logic; the workspace
 and webhook signature verification (HMAC-SHA256 over `t.payload`, constant-time, 5-min tolerance).
 
 - **Price** is per event type (`price_cents` + `currency`; 0 = free → today's flow untouched).
-  A price can't be saved unless Stripe is configured.
+  A price can't be set or changed (except to 0) unless Stripe is configured; one that is
+  already stored doesn't stop other fields from being saved.
 - **Pay-then-book with a held slot.** The booking is created as a normal `confirmed` row so the
   existing double-booking guard reserves the slot, but with `payment_status='pending'` and all
   confirmation side-effects **deferred**. (A separate `payment_status` column avoids a SQLite
@@ -1456,9 +1457,15 @@ and webhook signature verification (HMAC-SHA256 over `t.payload`, constant-time,
   `checkout.session.completed` → `confirmPaidBooking` flips `pending→paid` (idempotent via a
   conditional UPDATE), records the charged amount, and **dispatches side-effects in the
   background** (acks in <200ms, well under Stripe's retry window). `checkout.session.expired`
-  (+ a 45-min worker backstop) releases unpaid holds, freeing the slot.
+  (+ a 45-min worker backstop) releases unpaid holds, freeing the slot. A payment reported
+  after that is recorded and refunded; the booking stays cancelled and nothing is confirmed.
 - **Refund on cancel** for paid bookings — fires from the shared `cancelSideEffects`, so admin,
-  manage-link, and MCP cancels all refund.
+  manage-link, and MCP cancels all refund. The claim (`paid→refunding`) queues a
+  `payment.refund` job in the same transaction, which retries for about 40 minutes when the
+  first attempt fails. After that the booking stays cancelled and `paid`, and the job `failed`.
+  A refund Stripe has accepted but not finished (`pending`, `requires_action`) keeps the
+  booking `refunding`, and the job looks at it every hour. One that ends as `failed` or
+  `canceled` puts the booking back to `paid` and is logged, not sent again.
 - **Surfaced everywhere:** `payment_status`/`amount_paid_cents`/`amount_paid_currency` ride on
   `booking.Booking` → REST (`GET` single + list), MCP (`get_booking`/`list_bookings`), and the
   webhook payload (default fields, omitempty so free bookings are unchanged); a `$` chip in the

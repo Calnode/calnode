@@ -174,10 +174,12 @@
 		},
 		"payment": {
 			"paid": "Paid",
+			"refunding": "Refund pending",
 			"refunded": "Refunded",
 			"pending": "Pending payment"
 		},
 		"badge": {
+			"refunding": "refund pending",
 			"refunded": "refunded",
 			"unpaid": "unpaid",
 			"guestAccepted": "guest accepted",

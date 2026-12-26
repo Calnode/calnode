@@ -174,10 +174,12 @@
 		},
 		"payment": {
 			"paid": "Payée",
+			"refunding": "Remboursement en cours",
 			"refunded": "Remboursée",
 			"pending": "Paiement en attente"
 		},
 		"badge": {
+			"refunding": "remboursement en cours",
 			"refunded": "remboursée",
 			"unpaid": "impayée",
 			"guestAccepted": "Invité : accepté",

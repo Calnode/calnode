@@ -287,6 +287,22 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   the character (RFC 5545 section 3.1). Fixes #336.
 - **German strings for the phone options.** The video/phone choice, the "we'll call you"
   location and its telephone field showed in English on German pages.
+- **A refund that fails is tried again.** When Stripe could not be reached or answered with an
+  error while a paid booking was being cancelled, the refund was never repeated and the
+  booker stayed charged. It is now retried in the background for about 40 minutes.
+  Bookings cancelled before this version are not looked at again.
+- **A payment that is reported after its slot was released is refunded.** An unpaid hold is
+  released after 45 minutes. If Stripe's notification of a payment made in time arrived later,
+  the booker and the host got a confirmation for a booking that was already cancelled, in a slot
+  someone else could have taken. The booking now stays cancelled and the payment is refunded.
+- **A refund counts as done only when Stripe says so.** Some payment methods take days to
+  refund, and the refund can still fail. Such a booking was shown as refunded at once. It is
+  now `refunding` ("Refund pending") until Stripe reports success. A refund that fails puts it
+  back to `paid` and is logged, so the money can be returned by hand. API and webhook
+  consumers can now see `refunding` for longer than a moment.
+- **An event type with a price can be saved while Stripe is disconnected.** The editor sends
+  the price on every save, so such an event type could not be renamed or even switched off.
+  The price is now checked only when it changes.
 
 ## [0.14.0] - 2026-11-08
 

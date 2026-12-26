@@ -406,6 +406,35 @@ func TestPatchEventType_emptyNameRejected(t *testing.T) {
 	}
 }
 
+// The editor sends every field on every save. A price that was set while Stripe was connected
+// must not make the event type unsaveable once Stripe is disconnected; a new price still
+// needs Stripe.
+func TestPatchEventType_storedPriceSavesWithoutStripe(t *testing.T) {
+	h, database, key, _ := setupWorkspaceWithDB(t)
+	slug, _ := seedEventTypeHTTP(t, h, key)
+	if _, err := database.Exec(`UPDATE event_types SET price_cents = 5000 WHERE slug = ?`, slug); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{`{"name":"Renamed","is_active":false,"price_cents":5000,"currency":"usd"}`, http.StatusOK},
+		{`{"price_cents":6000}`, http.StatusBadRequest},
+		{`{"price_cents":0}`, http.StatusOK},
+		{`{"price_cents":5000}`, http.StatusBadRequest},
+	} {
+		req := authReq(http.MethodPatch, "/v1/event-types/"+slug, tc.body, key)
+		req.SetPathValue("slug", slug)
+		rec := httptest.NewRecorder()
+		h.RequireAuth(h.PatchEventType)(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("patch %s: status = %d; want %d - %s", tc.body, rec.Code, tc.want, rec.Body.String())
+		}
+	}
+}
+
 // TestPatchEventType_msgFields_nullVsEmptyString locks in the contract the admin UI's
 // save button depends on: JSON null means "leave this field unchanged" (for partial-PATCH
 // callers), while an empty string means "clear it". The event-types settings page always

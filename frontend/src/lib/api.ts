@@ -129,7 +129,7 @@ export type Booking = {
 	host_name?: string; // populated only in the admin "All bookings" view
 	location_value?: string;
 	/** Payment fields — present only for paid bookings (omitted when free). */
-	payment_status?: 'pending' | 'paid' | 'refunded';
+	payment_status?: 'pending' | 'paid' | 'refunding' | 'refunded';
 	amount_paid_cents?: number;
 	amount_paid_currency?: string;
 	/** The booker's RSVP to a Calnode-sent invite; absent until an answer arrives. */
