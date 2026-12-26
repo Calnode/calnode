@@ -942,9 +942,9 @@ as the desired state:
   reset to pending +1 min). Retry **backoff is a fixed two-step: 60s then 5 min**
   (not exponential), `max_attempts` 3. Atomic claim via
   `UPDATE … WHERE status='pending'` + RowsAffected.
-- **Cleaning up after a booking:** one more job type, up to 10 attempts, queued in the
-  transaction that makes it necessary. `calendar.delete` removes the event a reassigned
-  booking left on its old host's calendar.
+- **Cleaning up after a booking:** two more job types, up to 10 attempts each, queued in the
+  transaction that makes them necessary. `calendar.delete` removes the event a reassigned
+  booking left on its old host's calendar, `zoom.delete` the Zoom meeting of a cancelled one.
 - `internal/webhook`: enqueues `booking.created` / `.cancelled` / `.rescheduled`
   plus the notetaker events `recording.completed` / `transcript.ready` / `notes.ready`
   (reference payloads — booking-shaped, keyed by id; consumers fetch the artifact body

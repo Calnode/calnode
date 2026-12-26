@@ -1422,9 +1422,7 @@ func (h *Handler) mintMeetingLink(ctx context.Context, b *booking.Booking, in bo
 					meetURL = join
 					b.LocationValue = join
 					bData.LocationValue = join
-					if _, err := h.db.ExecContext(ctx,
-						`UPDATE bookings SET location_value = ?, zoom_meeting_id = ? WHERE id = ?`,
-						join, mid, b.ID); err != nil {
+					if err := h.saveZoomMeeting(ctx, b.ID, join, mid); err != nil {
 						h.logger.Error("zoom: save meeting", "error", err, "booking_id", b.ID)
 					}
 				}
@@ -2249,8 +2247,6 @@ func (h *Handler) cancelSideEffects(b booking.Booking) {
 	// CancelEvent/loadHostPrefs queries can't run while a cursor holds the single DB
 	// connection (would deadlock).
 	gc := h.getCal()
-	// Delete the Zoom meeting this booking minted (if any) — independent of the calendar.
-	h.cancelZoomMeeting(ctx, &b)
 	hosts, hErr := h.assignedHosts(ctx, b.ID)
 	if hErr != nil {
 		h.logger.Error("booking cancellation: load hosts", "error", hErr, "booking_id", b.ID)
@@ -2346,23 +2342,6 @@ func (h *Handler) rescheduleZoomMeeting(ctx context.Context, b *booking.Booking)
 	// timezone is cosmetic for Zoom (start_time is sent as unambiguous UTC); leave blank.
 	if err := zc.UpdateMeeting(ctx, b.HostID, meetingID, b.StartAt, dur, ""); err != nil {
 		h.logger.Error("zoom: update meeting on reschedule", "error", err, "booking_id", b.ID)
-	}
-}
-
-// cancelZoomMeeting deletes the booking's Zoom meeting (if it minted one). No-op when Zoom
-// isn't configured or no meeting was created.
-func (h *Handler) cancelZoomMeeting(ctx context.Context, b *booking.Booking) {
-	zc := h.getZoom()
-	if zc == nil {
-		return
-	}
-	var meetingID string
-	if err := h.db.QueryRowContext(ctx,
-		`SELECT COALESCE(zoom_meeting_id,'') FROM bookings WHERE id = ?`, b.ID).Scan(&meetingID); err != nil || meetingID == "" {
-		return
-	}
-	if err := zc.DeleteMeeting(ctx, b.HostID, meetingID); err != nil {
-		h.logger.Error("zoom: delete meeting on cancel", "error", err, "booking_id", b.ID)
 	}
 }
 

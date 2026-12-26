@@ -166,6 +166,17 @@ func TestDeleteBooking_refusesWhatMustComeFirst(t *testing.T) {
 		}
 	})
 
+	t.Run("cancelled booking whose Zoom meeting is still to be deleted", func(t *testing.T) {
+		id := createBookingForDelete(t, h, database, slug, "zoom@example.com", -120*time.Hour)
+		if _, err := database.Exec(`INSERT INTO jobs (id, type, payload, run_at) VALUES ('jz', 'zoom.delete', json_object('booking_id', ?), '2030-01-01T00:00:00Z')`, id); err != nil {
+			t.Fatal(err)
+		}
+		rec := deleteBooking(h, id, key)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "calendar_pending") {
+			t.Fatalf("delete with a queued Zoom deletion: %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+
 	t.Run("reassigned booking whose old event is still to be deleted", func(t *testing.T) {
 		id := createBookingForDelete(t, h, database, slug, "old@example.com", -48*time.Hour)
 		if _, err := database.Exec(`INSERT INTO jobs (id, type, payload, run_at) VALUES ('jd', 'calendar.delete', json_object('booking_id', ?), '2030-01-01T00:00:00Z')`, id); err != nil {

@@ -252,19 +252,11 @@ func (s *Service) clearNeedsSync(ctx context.Context, bookingID string) {
 // ErrAlreadyCancelled if it is already in that state.
 func (s *Service) Cancel(ctx context.Context, hostID, id, reason string) error {
 	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE bookings
-		SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
-		WHERE id = ? AND host_id = ? AND status != 'cancelled'`,
-		reason, now, id, hostID)
+	cancelled, err := s.markCancelled(ctx, id, &hostID, reason, now)
 	if err != nil {
 		return fmt.Errorf("booking: cancel: %w", err)
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("booking: cancel rows: %w", err)
-	}
-	if n == 0 {
+	if !cancelled {
 		var exists int
 		if err := s.db.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM bookings WHERE id = ? AND host_id = ?`, id, hostID).Scan(&exists); err != nil {
@@ -284,15 +276,11 @@ func (s *Service) Cancel(ctx context.Context, hostID, id, reason string) error {
 // enforced by the caller (admin check in the handler), not here.
 func (s *Service) CancelByID(ctx context.Context, id, reason string) error {
 	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE bookings
-		SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
-		WHERE id = ? AND status != 'cancelled'`,
-		reason, now, id)
+	cancelled, err := s.markCancelled(ctx, id, nil, reason, now)
 	if err != nil {
 		return fmt.Errorf("booking: cancel by id: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if !cancelled {
 		var exists int
 		if err := s.db.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM bookings WHERE id = ?`, id).Scan(&exists); err != nil {
@@ -305,6 +293,39 @@ func (s *Service) CancelByID(ctx context.Context, id, reason string) error {
 	}
 	s.clearNeedsSync(ctx, id)
 	return nil
+}
+
+// markCancelled cancels a booking that is not cancelled yet and, in the same transaction, queues
+// the deletion of its Zoom meeting. With a hostID it cancels only that host's booking (nil: any
+// host's). It reports whether there was one to cancel.
+func (s *Service) markCancelled(ctx context.Context, id string, hostID *string, reason, now string) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+	res, err := tx.ExecContext(ctx, `
+		UPDATE bookings
+		SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
+		WHERE id = ? AND (? IS NULL OR host_id = ?) AND status != 'cancelled'`,
+		reason, now, id, hostID, hostID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("rows: %w", err)
+	}
+	if n == 0 {
+		return false, nil
+	}
+	if err := QueueZoomDeletion(ctx, tx, id); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit: %w", err)
+	}
+	return true, nil
 }
 
 // bookingColumns is the column list scanBooking expects, in order — shared by every
@@ -680,14 +701,11 @@ func (s *Service) CancelByToken(ctx context.Context, rawToken, reason string) (*
 		return nil, ErrAlreadyCancelled
 	}
 	now := sqlTime(time.Now()) // whole seconds, the form the updated_at triggers write (00075)
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE bookings SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
-		WHERE id = ? AND status != 'cancelled'`,
-		reason, now, b.ID)
+	cancelled, err := s.markCancelled(ctx, b.ID, nil, reason, now)
 	if err != nil {
 		return nil, fmt.Errorf("booking: cancel by token: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if !cancelled {
 		// A concurrent cancel won the race between our status check and this UPDATE.
 		return nil, ErrAlreadyCancelled
 	}

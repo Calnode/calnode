@@ -303,6 +303,11 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   reschedule's reminders at the end. A stalled mail server meant no webhook, no new reminders and,
   on a cancellation, calendar events that stayed until the next sweep. As for a new booking, the
   emails now come last, and the calendar and the emails have a time limit each.
+- **A failed call no longer leaves the Zoom meeting of a cancelled booking behind.** The meeting was
+  deleted with a single call, so after a failed one or a restart it stayed on the host's account
+  and its join link kept working. The deletion is now a job, saved together with the cancellation and retried
+  up to ten times. A meeting that was still being created when its booking was cancelled is
+  deleted too.
 - **The timezone picker offers the full IANA list.** Settings → Profile built its list from
   a short hardcoded set, so a timezone outside it could not be chosen. It now uses
   `Intl.supportedValuesOf('timeZone')` where available, with a fallback list that includes

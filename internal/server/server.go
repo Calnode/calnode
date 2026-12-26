@@ -193,8 +193,10 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		}
 		wrk := worker.New(db, whs, logger, worker.WithMailer(live), worker.WithPublicURL(publicURL),
 			worker.WithWebhookAllowedCIDRs(webhookAllowed))
-		// Deletes the event a reassigned booking left on its old host's calendar.
+		// Delete what a booking left behind: the event on its old host's calendar after a
+		// reassignment, and the Zoom meeting after a cancellation.
 		wrk.RegisterHandler(booking.EventDeleteJob, h.JobDeleteCalendarEvent)
+		wrk.RegisterHandler(booking.ZoomDeleteJob, h.JobDeleteZoomMeeting)
 		// Notetaker jobs live in the handler package (they need LLM/S3/encKey).
 		wrk.RegisterHandler("notetaker.transcribe", h.JobNotetakerTranscribe)
 		wrk.RegisterHandler("notetaker.summarize", h.JobNotetakerSummarize)
