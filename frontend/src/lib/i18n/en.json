@@ -1280,14 +1280,15 @@
 			"sendTest": "Send test email",
 			"rsvp": {
 				"title": "RSVP tracking",
-				"subtitle": "For event types whose invites Calnode sends. Bookers' Yes / No / Maybe comes back through Resend and shows on the booking.",
+				"subtitle": "Optional, for event types whose invites Calnode sends: shows each booker's Yes / No / Maybe on the booking.",
 				"on": "On",
 				"off": "Off",
 				"fullAccessKey": "Needs a Full access Resend API key: Calnode uses it to set up the webhook and to read replies. A sending-only key can't do either.",
 				"address": {
 					"label": "RSVP address",
 					"placeholder": "rsvp@reply.example.com",
-					"hint": "An address on a subdomain you receive email on in Resend (Resend → Domains → enable receiving, then add its MX record). Each invite gets its own private variant of it, so answers find their booking."
+					"hint": "An address on a subdomain you receive email on in Resend (Resend → Domains → enable receiving, then add its MX record). Each invite gets its own private variant of it, so answers find their booking.",
+					"hintService": "An address on a subdomain {service} receives email for. Don't use your main domain: the MX record takes over all of its mail."
 				},
 				"webhook": {
 					"title": "Resend webhook",
@@ -1308,6 +1309,15 @@
 						"step4": "Copy the webhook's signing secret, paste it here and save:"
 					},
 					"secretPlaceholder": "whsec_..."
+				},
+				"inbound": {
+					"title": "Inbound webhook in {service}",
+					"url": "Webhook URL, which contains a secret key:",
+					"notHttps": "{service} can only deliver to a public https address, and this Calnode is not on one.",
+					"steps": {
+						"ses": "In Amazon SES → Email receiving, add a receipt rule for your subdomain with the action “Publish to Amazon SNS topic” (encoding Base64). Then subscribe this URL to that topic over HTTPS; Calnode confirms the subscription itself.",
+						"sendgrid": "In SendGrid → Settings → Inbound Parse, add your subdomain and this URL, and tick “POST the raw, full MIME message”."
+					}
 				}
 			},
 			"toast": {

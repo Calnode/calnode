@@ -699,9 +699,17 @@ goose's normal transaction. The column now sits last in both tables.
 Yes/No/Maybe is an iTIP `REPLY` their mail client emails to the invite's `ORGANIZER`. Each
 booking's organizer address is fixed at its first send (`bookings.invite_organizer`,
 `bookingInviteOrganizer`), because clients match later updates by UID *and* organizer. With
-RSVP tracking set up (Settings → Email: an address on a Resend receiving domain, the
-webhook signing secret, and a **full-access** Resend API key) that address is private per
-booking, `rsvp+<128-bit token>@domain`. `POST /v1/settings/email/rsvp-webhook`
+RSVP tracking set up (Settings → Email: an address, and a way for answers to arrive) that
+address is private per booking, `rsvp+<128-bit token>@domain`. Answers arrive through Resend
+when its webhook signing secret and a **full-access** API key are stored, else through the
+service email is sent with if that can receive (`APIProvider.Receives`; `rsvpTracking`):
+`POST /v1/email/inbound/{service}?key=…`, parsed per service in `mailer/inbound.go`. The key
+is an HMAC of the vault key and the service's id, compared in constant time, because not every
+service signs its calls. SES reports a DMARC verdict; otherwise `ReceivedEmail.VerifySender`
+checks DKIM on the raw message, aligned with the From domain. An `Authentication-Results`
+header is never trusted. Both ways end in `acceptReply`.
+
+For Resend, `POST /v1/settings/email/rsvp-webhook`
 (`mailer.EnsureResendInboundWebhook`) creates or reuses the Resend webhook and stores its
 secret; the page falls back to manual steps when it cannot. Resend posts `email.received`
 to `POST /v1/email/inbound/resend`; the handler verifies the Svix signature

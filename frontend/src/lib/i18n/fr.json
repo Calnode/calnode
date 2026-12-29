@@ -1280,14 +1280,15 @@
 			"sendTest": "Envoyer un e-mail de test",
 			"rsvp": {
 				"title": "Suivi RSVP",
-				"subtitle": "Pour les types de rendez-vous dont Calnode envoie les invitations. Les réponses Oui / Non / Peut-être des réservataires reviennent via Resend et s'affichent sur la réservation.",
+				"subtitle": "Facultatif, pour les types de rendez-vous dont Calnode envoie les invitations : affiche la réponse Oui / Non / Peut-être de chaque réservataire sur la réservation.",
 				"on": "Activé",
 				"off": "Désactivé",
 				"fullAccessKey": "Nécessite une clé d'API Resend « Accès complet » : Calnode l'utilise pour configurer le webhook et lire les réponses. Une clé limitée à l'envoi ne peut faire ni l'un ni l'autre.",
 				"address": {
 					"label": "Adresse RSVP",
 					"placeholder": "rsvp@reply.example.com",
-					"hint": "Une adresse sur un sous-domaine pour lequel vous recevez des e-mails dans Resend (Resend → Domains → activer la réception, puis ajouter son enregistrement MX). Chaque invitation reçoit sa propre variante privée, afin que les réponses retrouvent leur réservation."
+					"hint": "Une adresse sur un sous-domaine pour lequel vous recevez des e-mails dans Resend (Resend → Domains → activer la réception, puis ajouter son enregistrement MX). Chaque invitation reçoit sa propre variante privée, afin que les réponses retrouvent leur réservation.",
+					"hintService": "Une adresse sur un sous-domaine pour lequel {service} reçoit les e-mails. N'utilisez pas votre domaine principal : l'enregistrement MX détourne tous ses e-mails."
 				},
 				"webhook": {
 					"title": "Webhook Resend",
@@ -1308,6 +1309,15 @@
 						"step4": "Copiez le secret de signature du webhook, collez-le ici et enregistrez :"
 					},
 					"secretPlaceholder": "whsec_..."
+				},
+				"inbound": {
+					"title": "Webhook entrant dans {service}",
+					"url": "URL du webhook, qui contient une clé secrète :",
+					"notHttps": "{service} ne peut livrer qu'à une adresse https publique, et ce Calnode n'en a pas.",
+					"steps": {
+						"ses": "Dans Amazon SES → Email receiving, ajoutez une règle de réception pour votre sous-domaine avec l'action « Publish to Amazon SNS topic » (encodage Base64). Abonnez ensuite cette URL à ce topic en HTTPS ; Calnode confirme lui-même l'abonnement.",
+						"sendgrid": "Dans SendGrid → Settings → Inbound Parse, ajoutez votre sous-domaine et cette URL, puis cochez « POST the raw, full MIME message »."
+					}
 				}
 			},
 			"toast": {

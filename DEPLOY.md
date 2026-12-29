@@ -197,13 +197,13 @@ choice under **Send email with** decides; keys and SMTP fields you saved earlier
 
 > Email settings are stored **per instance** in that instance's DB — staging/prod/local each need their own.
 
-### RSVP tracking (optional, Resend only)
+### RSVP tracking (optional: Resend, Amazon SES or SendGrid)
 
 For event types whose calendar invite is **sent by Calnode** (event type → Calendar invite),
 Calnode can record whether the booker accepted, declined or said maybe. The answer shows on
 the booking and fires a `booking.rsvp` webhook.
 
-It needs a **Full access** Resend API key (Settings → Email): Calnode uses it to set up the
+**Resend** needs a **Full access** API key (Settings → Email): Calnode uses it to set up the
 webhook and to read the replies. A sending-only key can do neither.
 
 1. In Resend → Domains, enable **receiving** on a subdomain, e.g. `reply.yourdomain` (one MX
@@ -218,10 +218,17 @@ If automatic setup fails, the page says why and shows the manual steps: in Resen
 add `https://<your-domain>/v1/email/inbound/resend` for `email.received`, then paste its
 signing secret (`whsec_…`) into the RSVP tracking section.
 
+**Amazon SES or SendGrid**, when you send with it: receive email for a subdomain there as well,
+enter an address on it under RSVP tracking, and give the service the webhook URL the page
+shows. That URL holds a secret key, so treat it like a password (and keep query strings out of
+your proxy's access log). The instance must be reachable at a public `https://` `BASE_URL`.
+Calnode cannot see whether the service has the URL, so send yourself a test invite. If a Resend
+webhook is still set up, that one stays in use until you remove its secret.
+
 Each invite is organized by its own private variant of that address, so no mailbox has to
-exist. An answer only counts when Resend verified the sender (DKIM or DMARC pass) and the
-sender is that booking's booker. Bookings made before you switch it on keep the organizer
-they were invited with.
+exist. An answer only counts when the sender is verified (DKIM or DMARC pass, reported by the
+service or checked by Calnode) and is that booking's booker. Bookings made before you switch
+it on keep the organizer they were invited with.
 
 ---
 

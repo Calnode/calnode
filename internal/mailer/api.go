@@ -44,18 +44,23 @@ type APIProvider struct {
 	// PlainInvites marks APIs that cannot carry the method parameter of a calendar
 	// attachment, so an invite may show up as a file instead of with RSVP buttons.
 	PlainInvites bool `json:"plain_invites"`
+	// Receives says the service can pass email sent to the admin's domain on to Calnode
+	// (inbound.go), which RSVP tracking needs.
+	Receives bool `json:"receives"`
 
 	path string
 	auth func(a *API, r *http.Request, body []byte)
 	// body is sent as JSON, without its empty top-level strings and lists.
 	body func(a *API, msg Message) (map[string]any, error)
+	// receive reads a delivery of the service's inbound webhook.
+	receive func(ctx context.Context, contentType string, body []byte) (ReceivedEmail, error)
 }
 
 // APIProviders lists the supported services in the order the admin UI shows them.
 var APIProviders = []APIProvider{
 	{
 		ID: "ses", Name: "Amazon SES", DefaultURL: "https://email.{region}.amazonaws.com",
-		NeedsSecret: true, NeedsRegion: true,
+		NeedsSecret: true, NeedsRegion: true, Receives: true, receive: receiveSES,
 		path: "/v2/email/outbound-emails",
 		auth: func(a *API, r *http.Request, body []byte) {
 			signV4(r, body, a.cfg.Key, a.cfg.Secret, a.cfg.Region, "ses", time.Now())
@@ -98,8 +103,8 @@ var APIProviders = []APIProvider{
 	},
 	{
 		ID: "sendgrid", Name: "SendGrid", DefaultURL: "https://api.sendgrid.com",
-		AlternateURLs: []string{"https://api.eu.sendgrid.com"},
-		path:          "/v3/mail/send", auth: bearerAuth,
+		AlternateURLs: []string{"https://api.eu.sendgrid.com"}, Receives: true, receive: receiveSendGrid,
+		path: "/v3/mail/send", auth: bearerAuth,
 		body: func(a *API, msg Message) (map[string]any, error) {
 			content := []map[string]string{{"type": "text/plain", "value": msg.Text}}
 			if msg.HTML != "" {

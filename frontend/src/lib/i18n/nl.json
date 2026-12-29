@@ -1280,14 +1280,15 @@
 			"sendTest": "Testmail versturen",
 			"rsvp": {
 				"title": "RSVP bijhouden",
-				"subtitle": "Voor eventtypes waarvan Calnode de uitnodigingen verstuurt. Het antwoord van boekers (ja, nee of misschien) komt terug via Resend en wordt bij de boeking getoond.",
+				"subtitle": "Optioneel, voor eventtypes waarvan Calnode de uitnodigingen verstuurt: toont het antwoord van elke boeker (ja, nee of misschien) bij de boeking.",
 				"on": "Aan",
 				"off": "Uit",
 				"fullAccessKey": "Hiervoor is een Resend-API-sleutel met Full access nodig: Calnode gebruikt die om de webhook in te stellen en antwoorden te lezen. Met een sleutel die alleen mag verzenden, kan dat niet.",
 				"address": {
 					"label": "RSVP-adres",
 					"placeholder": "rsvp@reply.voorbeeld.nl",
-					"hint": "Een adres op een subdomein waarop je e-mail ontvangt in Resend (Resend → Domains → schakel ontvangen in en voeg het MX-record toe). Elke uitnodiging krijgt een eigen privévariant van dit adres, zodat antwoorden bij de juiste boeking terechtkomen."
+					"hint": "Een adres op een subdomein waarop je e-mail ontvangt in Resend (Resend → Domains → schakel ontvangen in en voeg het MX-record toe). Elke uitnodiging krijgt een eigen privévariant van dit adres, zodat antwoorden bij de juiste boeking terechtkomen.",
+					"hintService": "Een adres op een subdomein waarvoor {service} e-mail ontvangt. Gebruik niet je hoofddomein: het MX-record neemt alle e-mail daarvan over."
 				},
 				"webhook": {
 					"title": "Resend-webhook",
@@ -1308,6 +1309,15 @@
 						"step4": "Kopieer het signing secret van de webhook, plak het hier en sla op:"
 					},
 					"secretPlaceholder": "whsec_..."
+				},
+				"inbound": {
+					"title": "Inkomende webhook in {service}",
+					"url": "Webhook-URL, met daarin een geheime sleutel:",
+					"notHttps": "{service} kan alleen afleveren op een openbaar https-adres, en deze Calnode heeft er geen.",
+					"steps": {
+						"ses": "Voeg in Amazon SES → Email receiving een receipt rule toe voor je subdomein, met de actie “Publish to Amazon SNS topic” (codering Base64). Abonneer deze URL daarna via HTTPS op dat topic; Calnode bevestigt het abonnement zelf.",
+						"sendgrid": "Voeg in SendGrid → Settings → Inbound Parse je subdomein en deze URL toe en vink “POST the raw, full MIME message” aan."
+					}
 				}
 			},
 			"toast": {

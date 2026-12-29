@@ -210,6 +210,8 @@ export type EmailProvider = {
 	alternate_urls?: string[];
 	/** Calendar invites arrive as a plain .ics file, without Accept/Decline buttons. */
 	plain_invites: boolean;
+	/** Can pass email sent to the admin's domain on to Calnode, which RSVP tracking needs. */
+	receives: boolean;
 };
 
 export type EmailSettings = {
@@ -234,14 +236,16 @@ export type EmailSettings = {
 	email_api_url: string;
 	email_providers: EmailProvider[];
 	enabled: boolean;
-	/** RSVP tracking for invites Calnode sends: the Resend inbound address RSVPs are routed
-	 *  through (e.g. rsvp@reply.example.com). */
+	/** RSVP tracking for invites Calnode sends: the address answers are sent to
+	 *  (e.g. rsvp@reply.example.com). */
 	rsvp_address: string;
 	resend_webhook_secret_set: boolean; // never returned directly
-	/** True when address, webhook secret and Resend API key are all present. */
+	/** True when there is an address and a service that passes the answers on. */
 	rsvp_tracking: boolean;
 	/** Where Resend must deliver email.received: this instance's BASE_URL + the inbound path. */
 	rsvp_webhook_url: string;
+	/** Where the other receiving services must deliver email, by service id. */
+	rsvp_inbound_urls: Record<string, string>;
 };
 
 export type GoogleSettings = {

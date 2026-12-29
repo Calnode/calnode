@@ -43,6 +43,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **RSVP tracking through Amazon SES or SendGrid.** When you send with one of these, answers
+  to Calnode's invites can come back through that service's inbound webhook, so Resend is not
+  needed. A Resend webhook that is already set up stays in use.
 - **Send email through Amazon SES, Brevo, Hyvor Relay or SendGrid.** Settings → Email has a
   "Send email with" choice: a service (one of these or Resend, all over HTTPS, so they work on
   hosts that block SMTP) or SMTP. The page shows only the fields that belong to the choice.

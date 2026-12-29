@@ -211,12 +211,13 @@ func (h *Handler) GetEmailSettings(w http.ResponseWriter, r *http.Request) {
 		"email_api_region":     apiRegion,
 		"email_api_url":        apiURL,
 		"email_providers":      mailer.APIProviders,
-		// RSVP tracking for Calnode-sent invites (Resend inbound). Active only with all
-		// three of the address, the webhook secret and a Resend API key.
+		// RSVP tracking for Calnode-sent invites. Active with an address and either Resend's
+		// webhook secret and API key, or a sending service that can receive too.
 		"rsvp_address":              rsvpAddr,
 		"resend_webhook_secret_set": webhookSecretEnc != "",
-		"rsvp_tracking":             rsvpAddr != "" && webhookSecretEnc != "" && resendEnc != "",
+		"rsvp_tracking":             rsvpAddr != "" && h.rsvpTracking(provider, webhookSecretEnc != "" && resendEnc != ""),
 		"rsvp_webhook_url":          h.rsvpWebhookURL(),
+		"rsvp_inbound_urls":         h.rsvpInboundURLs(),
 	})
 }
 

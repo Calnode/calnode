@@ -35,7 +35,7 @@
 	// Distinct from "the field is blank": blank means keep the stored key, this means
 	// deliberately remove it.
 	let clearResendKey = $state(false);
-	// RSVP tracking (Resend inbound) for invites Calnode sends itself.
+	// RSVP tracking for invites Calnode sends itself.
 	let rsvpAddress = $state('');
 	let webhookSecret = $state('');
 	let clearWebhookSecret = $state(false);
@@ -47,7 +47,7 @@
 	let userEmail = $state('');
 
 	// Resend is listed with the others here. The server keeps its key in a field of its own.
-	const RESEND: EmailProvider = { id: 'resend', name: 'Resend', default_url: '', needs_secret: false, needs_region: false, plain_invites: false };
+	const RESEND: EmailProvider = { id: 'resend', name: 'Resend', default_url: '', needs_secret: false, needs_region: false, plain_invites: false, receives: false };
 	const services = $derived(
 		[RESEND, ...(emailSettings?.email_providers ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
 	);
@@ -55,6 +55,17 @@
 	const isResend = $derived(apiProvider === 'resend');
 	// Stored credentials belong to the saved service only; the server drops them on a switch.
 	const isSavedService = $derived(apiProvider === emailSettings?.email_provider);
+
+	// The service answers to invites arrive through, or undefined for Resend's webhook, which
+	// stays in use while it is set up. Like rsvpTracking on the server.
+	const rsvpService = $derived(
+		service?.receives && !(emailSettings?.resend_webhook_secret_set && emailSettings.resend_api_key_set) ? service : undefined,
+	);
+	const inboundUrl = $derived(emailSettings?.rsvp_inbound_urls[apiProvider] ?? '');
+	const inboundSteps: Record<string, Parameters<typeof tr>[0]> = {
+		ses: 'settings.email.rsvp.inbound.steps.ses',
+		sendgrid: 'settings.email.rsvp.inbound.steps.sendgrid',
+	};
 
 	function chooseService(id: string) {
 		apiProvider = id;
@@ -125,7 +136,7 @@
 		// First time RSVP tracking has everything but the webhook: try to set that up too,
 		// so the admin only falls back to the manual steps when Resend says no.
 		const s = emailSettings;
-		if (!removingSecret && s?.rsvp_address && s.resend_api_key_set && !s.resend_webhook_secret_set) {
+		if (!rsvpService && !removingSecret && s?.rsvp_address && s.resend_api_key_set && !s.resend_webhook_secret_set) {
 			await setupWebhook();
 		}
 	}
@@ -366,12 +377,14 @@
 				{/if}
 			</div>
 
+			{#if !rsvpService}
 			<p class="mb-4 rounded-md px-3 py-2 text-xs {emailSettings?.resend_api_key_set ? 'bg-muted text-muted-foreground' : 'border border-amber-200 bg-amber-50 text-amber-800'}">
 				{$t('settings.email.rsvp.fullAccessKey')}
 			</p>
+			{/if}
 
 			<div class="space-y-4">
-				{#if !isResend}
+				{#if !isResend && !rsvpService}
 				<div class="space-y-1.5">
 					<Label for="rsvp-resend-key">{$t('settings.email.resend.title')}</Label>
 					<Input id="rsvp-resend-key" type="password" autocomplete="off" disabled={clearResendKey}
@@ -382,9 +395,24 @@
 				<div class="space-y-1.5">
 					<Label for="rsvp-address">{$t('settings.email.rsvp.address.label')}</Label>
 					<Input id="rsvp-address" type="email" placeholder={$t('settings.email.rsvp.address.placeholder')} bind:value={rsvpAddress} />
-					<p class="text-xs text-muted-foreground">{$t('settings.email.rsvp.address.hint')}</p>
+					<p class="text-xs text-muted-foreground">
+						{rsvpService ? $t('settings.email.rsvp.address.hintService', { service: rsvpService.name }) : $t('settings.email.rsvp.address.hint')}
+					</p>
 				</div>
 
+				{#if rsvpService}
+				<div class="space-y-2 rounded-md border p-3">
+					<p class="text-xs font-medium">{$t('settings.email.rsvp.inbound.title', { service: rsvpService.name })}</p>
+					<p class="text-xs text-muted-foreground">{$t(inboundSteps[rsvpService.id])}</p>
+					<Label for="rsvp-inbound-url" class="text-xs font-normal text-muted-foreground">{$t('settings.email.rsvp.inbound.url')}</Label>
+					<Input id="rsvp-inbound-url" readonly value={inboundUrl} onfocus={(e) => e.currentTarget.select()} />
+					{#if !inboundUrl.startsWith('https://')}
+						<p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+							{$t('settings.email.rsvp.inbound.notHttps', { service: rsvpService.name })}
+						</p>
+					{/if}
+				</div>
+				{:else}
 				<div class="space-y-2 rounded-md border p-3">
 					<p class="text-xs font-medium">{$t('settings.email.rsvp.webhook.title')}</p>
 					{#if emailSettings?.resend_webhook_secret_set && !clearWebhookSecret}
@@ -444,6 +472,7 @@
 						</ol>
 					{/if}
 				</div>
+				{/if}
 			</div>
 
 			<div class="mt-5">
