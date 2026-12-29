@@ -167,10 +167,11 @@ in a new path.
   `calendar_connections.access_token_enc` + `refresh_token_enc`,
   `zoom_connections.access_token_enc` + `refresh_token_enc` (its own table — Zoom is
   a meeting-link provider, not a calendar), `webhooks.secret_enc` (webhook signing
-  secret), and eight `server_settings` columns: `smtp_pass_enc`,
+  secret), and these `server_settings` columns: `smtp_pass_enc`,
   `google_client_secret_enc`, `zoom_client_secret_enc`, `llm_api_key_enc`,
   `stripe_secret_key_enc`, `stripe_webhook_secret_enc`, `livekit_api_secret_enc`,
-  `stt_api_key_enc` (Deepgram). Migration `00083` adds a fifth table,
+  `stt_api_key_enc` (Deepgram), `resend_api_key_enc`, `resend_webhook_secret_enc`,
+  `email_api_key_enc`. Migration `00083` adds a fifth table,
   `user_totp.secret_enc` (two-factor secrets, §6). Grep `_enc` across `internal/db/migrations/*.sql` for
   the current authoritative list — new integrations keep adding columns here.
 - The DEK is stored **wrapped** in `crypto_keystore`, encrypted by a **KEK** =
@@ -793,15 +794,18 @@ as the desired state:
 
 ## 12. Notifications & email
 
-- `internal/mailer`: two transports behind one `Mailer` interface. The `From` header =
+- `internal/mailer`: three transports behind one `Mailer` interface. The `From` header =
   `{EmailFromName} <{EmailFrom}>` (`smtp.go: buildRaw`). Configurable in Settings → Email
   (`email_from`, `email_from_name`) or env.
-- **Two transports, chosen by credentials, not by probing** (`handler.BuildMailer`, the
+- **Transports are chosen by configuration, not by probing** (`handler.BuildMailer`, the
   single place the decision is made - boot and the settings-save path both call it):
-  - a **Resend API key** set (`resend_api_key_enc`, migration 00054) selects `resend.go`,
-    which posts to `api.resend.com` over HTTPS;
-  - otherwise an SMTP host selects `smtp.go`;
-  - neither selects `Noop`.
+  - `email_provider` (migration 00084) is the admin's choice: `smtp` selects `smtp.go`,
+    `resend` selects `resend.go`, which posts to `api.resend.com` over HTTPS, and any other
+    **email service** selects `api.go`, which sends through that service's HTTP API.
+    `APIProviders` is one table: per service the endpoint, the credentials and the payload;
+  - empty means an install from before that choice existed: a Resend API key
+    (`resend_api_key_enc`, migration 00054) selects Resend, otherwise an SMTP host selects SMTP;
+  - nothing usable selects `Noop`.
 
   This exists because **SMTP is not universally available**: several platforms (Railway
   below Pro among them) block outbound SMTP on cheaper plans by *dropping* packets, so it
@@ -813,6 +817,9 @@ as the desired state:
   genuinely broken SMTP config. Explicit credentials state intent. `GET /v1/settings/email`
   returns the live `transport`, and the admin UI badges it, so filled-in SMTP fields are
   never mistaken for SMTP delivery.
+- **The email service key** (`email_api_key_enc`) belongs to one service: switching service
+  drops it, so one provider is never handed another's key. Redirects are not followed, for the
+  same reason.
 - **SMTP authentication:** after the configured TLS handshake, if any, `smtp.go`
   reads the server's advertised AUTH mechanisms. It uses PLAIN when
   available, otherwise LOGIN if offered (as with some Microsoft 365 servers).
@@ -834,6 +841,8 @@ as the desired state:
   explicitly for this and pinned by `TestICSAttachmentKeepsItsMethodParameter`, but their
   docs do not commit to preserving parameters verbatim - **if invites ever arrive as plain
   attachments, check this first**; the fallback is to carry the calendar part in the body.
+  Brevo cannot carry the parameter at all (`PlainInvites`), which the settings page says when
+  it is chosen.
 - Email types: confirmation, cancellation, reschedule, reminder — to attendee
   and/or host, gated by per-user notification prefs. Custom per-event-type notes +
   per-event "send test".

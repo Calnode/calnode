@@ -1246,19 +1246,17 @@
 			"title": "E-mail",
 			"subtitle": "Hoe Calnode boekingsmails verstuurt.",
 			"transport": {
-				"resend": "Verzending via Resend-API",
 				"smtp": "Verzending via SMTP",
-				"none": "Niet ingesteld"
+				"none": "Niet ingesteld",
+				"api": "Verzending via {service}"
 			},
 			"resend": {
 				"title": "Resend-API-sleutel",
-				"hint": "Verstuurt via HTTPS in plaats van SMTP. Gebruik dit als je hostingprovider SMTP blokkeert.",
 				"removeKey": "Sleutel verwijderen",
-				"willRemove": "Wordt bij het opslaan verwijderd; daarna wordt SMTP gebruikt.",
-				"railwayHint": "Veel hostingproviders (waaronder Railway onder Pro) blokkeren uitgaande SMTP volledig. Dat ziet er precies zo uit als een verkeerd wachtwoord. Met een API-sleutel omzeil je dat."
+				"willRemove": "Wordt bij het opslaan verwijderd.",
+				"stored": "Er is nog een Resend-API-sleutel opgeslagen."
 			},
 			"smtp": {
-				"dimmedHint": "E-mail wordt via de Resend-API verstuurd, dus deze SMTP-instellingen worden niet gebruikt. Ze blijven bewaard, zodat je kunt terugschakelen door de bovenstaande sleutel te verwijderen.",
 				"host": "SMTP-host",
 				"hostPlaceholder": "smtp.gmail.com",
 				"port": "Poort",
@@ -1275,7 +1273,9 @@
 				"starttls": "STARTTLS",
 				"starttlsHint": "Aanbevolen voor poort 587",
 				"implicitTls": "Impliciete TLS",
-				"implicitTlsHint": "Voor poort 465 (SSL)"
+				"implicitTlsHint": "Voor poort 465 (SSL)",
+				"option": "SMTP (je eigen mailserver)",
+				"blockedHint": "Veel hostingproviders (waaronder Railway onder Pro) blokkeren uitgaande SMTP. Dat ziet er precies zo uit als een verkeerd wachtwoord. Kies in dat geval een e-maildienst."
 			},
 			"sendTest": "Testmail versturen",
 			"rsvp": {
@@ -1283,7 +1283,7 @@
 				"subtitle": "Voor eventtypes waarvan Calnode de uitnodigingen verstuurt. Het antwoord van boekers (ja, nee of misschien) komt terug via Resend en wordt bij de boeking getoond.",
 				"on": "Aan",
 				"off": "Uit",
-				"fullAccessKey": "Hiervoor is hierboven een Resend-API-sleutel met Full access nodig: Calnode gebruikt die om de webhook in te stellen en antwoorden te lezen. Met een sleutel die alleen mag verzenden, kan dat niet.",
+				"fullAccessKey": "Hiervoor is een Resend-API-sleutel met Full access nodig: Calnode gebruikt die om de webhook in te stellen en antwoorden te lezen. Met een sleutel die alleen mag verzenden, kan dat niet.",
 				"address": {
 					"label": "RSVP-adres",
 					"placeholder": "rsvp@reply.voorbeeld.nl",
@@ -1322,6 +1322,13 @@
 				"webhook": "De webhook kon niet worden ingesteld in Resend.",
 				"testSaveFirst": "Sla eerst je instellingen op en probeer het daarna opnieuw.",
 				"test": "De testmail kon niet worden verstuurd"
+			},
+			"api": {
+				"service": "E-mail versturen met",
+				"serviceHint": "Verstuurt via HTTPS en werkt daarom ook bij hostingproviders die SMTP blokkeren.",
+				"switchHint": "Bij het opslaan wordt de API-sleutel van de vorige dienst verwijderd.",
+				"key": "API-sleutel",
+				"plainInvites": "{service} kan een agenda-uitnodiging niet als uitnodiging markeren. Die kan daardoor als gewoon .ics-bestand aankomen, zonder knoppen om te accepteren of af te wijzen. Dit geldt alleen voor eventtypes waarvan Calnode de uitnodigingen verstuurt."
 			}
 		},
 		"google": {

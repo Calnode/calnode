@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -42,6 +43,15 @@ func TestTestEmailErrorMessage(t *testing.T) {
 			transport:   TransportResend,
 			wantContain: "api.resend.com",
 			wantAbsent:  "add an API key",
+		},
+		{
+			name: "unreachable over an email service names its host",
+			// Matches how mailer/api.go wraps a failed request.
+			err: fmt.Errorf("mailer: brevo: %w: %w", mailer.ErrUnreachable,
+				&url.Error{Op: "Post", URL: "https://api.brevo.com/v3/smtp/email", Err: errors.New("i/o timeout")}),
+			transport:   "brevo",
+			wantContain: "Could not reach api.brevo.com. Delivery is set to the Brevo API",
+			wantAbsent:  "add its API key",
 		},
 		{
 			name:        "a provider rejection surfaces the provider's own explanation",
