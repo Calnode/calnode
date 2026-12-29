@@ -323,16 +323,18 @@
 		"noProvider": {
 			"title": "Geen agendaprovider ingesteld",
 			"body": "Voeg Google OAuth-gegevens toe via {google}, of stel de gegevens voor Microsoft (Outlook) in via omgevingsvariabelen en herstart daarna de server.",
-			"googleLink": "Instellingen → Google OAuth"
+			"googleLink": "Instellingen → Google"
 		},
 		"provider": {
 			"google": "Google Agenda",
 			"microsoft": "Microsoft 365 (Outlook)",
-			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)"
+			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)",
+			"zoom": "Zoom Calendar"
 		},
 		"setup": {
-			"google": "Instellen via Instellingen → Google OAuth",
-			"microsoft": "Installatiedocumentatie bekijken"
+			"google": "Instellen via Instellingen → Google",
+			"microsoft": "Instellen via Instellingen → Microsoft 365",
+			"zoom": "Instellen via Instellingen → Zoom"
 		},
 		"checkedForConflicts": "op conflicten gecontroleerd",
 		"reconnectNeeded": "Opnieuw koppelen nodig: ontkoppel het account en koppel het daarna weer.",
@@ -360,7 +362,7 @@
 		},
 		"confirmZoomDisconnect": {
 			"title": "Zoom ontkoppelen?",
-			"description": "Nieuwe boekingen met Zoom als locatie die aan jou zijn toegewezen, krijgen dan geen automatisch aangemaakte meetinglink."
+			"description": "Nieuwe boekingen met Zoom als locatie die aan jou zijn toegewezen, krijgen dan geen automatisch aangemaakte meetinglink. Heb je ook Zoom Calendar gekoppeld, dan wordt die ook ontkoppeld."
 		},
 		"demoDisabled": "Een agenda koppelen is uitgeschakeld in de demo.",
 		"connectAnother": "Nog een agenda koppelen",
@@ -1015,7 +1017,8 @@
 			"notifications": "Meldingen",
 			"branding": "Huisstijl",
 			"email": "E-mail",
-			"google": "Google OAuth",
+			"google": "Google",
+			"microsoft": "Microsoft 365",
 			"zoom": "Zoom",
 			"video": "Video",
 			"storage": "Opslag",
@@ -1343,7 +1346,7 @@
 				"step6": "Plak ze in het onderstaande formulier en sla op."
 			},
 			"oauth": {
-				"title": "Google OAuth",
+				"title": "Google",
 				"subtitle": "Maakt inloggen met Google en de koppeling met Google Agenda mogelijk."
 			},
 			"clientId": "Client ID",
@@ -1361,6 +1364,35 @@
 			"error": {
 				"load": "De Google-instellingen konden niet worden geladen",
 				"save": "De Google-instellingen konden niet worden opgeslagen"
+			}
+		},
+		"microsoft": {
+			"setup": {
+				"title": "Installatie-instructies",
+				"step1": "Ga naar {console} en open App registrations → New registration.",
+				"console": "entra.microsoft.com",
+				"step2": "Kies onder Supported account types voor accounts in elke organisatie plus persoonlijke Microsoft-accounts. Mag alleen je eigen organisatie koppelen, kies dan de single-tenant-optie en vul hieronder je Directory (tenant) ID in.",
+				"step3": "Kies onder Redirect URI voor Web en voeg de twee onderstaande URL's toe. De tweede kun je na het registreren toevoegen onder Authentication.",
+				"step4": "Ga naar API permissions → Add a permission → Microsoft Graph → Delegated permissions en voeg openid, profile, email, offline_access, User.Read en Calendars.ReadWrite toe.",
+				"step5": "Ga naar Certificates & secrets → New client secret. Kopieer meteen de Value, niet de Secret ID: Microsoft toont die maar één keer.",
+				"step6": "Kopieer de Application (client) ID uit Overview, plak beide in het onderstaande formulier en sla op."
+			},
+			"title": "Microsoft 365",
+			"subtitle": "Maakt inloggen met Microsoft en de koppeling met de Outlook-agenda mogelijk.",
+			"fromEnv": "Calnode gebruikt nu de omgevingsvariabelen MICROSOFT_*. Gegevens die je hier opslaat, gaan voor.",
+			"clientId": "Application (client) ID",
+			"clientSecret": "Client secret (Value)",
+			"tenant": "Tenant",
+			"tenantHint": "Laat \"common\" staan voor elk werk-, school- of persoonlijk account, of vul je Directory (tenant) ID in om alleen één organisatie toe te laten.",
+			"redirectHint": "Deze moeten bij je app in Microsoft Entra zijn geregistreerd (Authentication → Web → Redirect URIs).",
+			"expires": "Client secrets verlopen. Maak vóór die datum een nieuw secret aan in Microsoft Entra en plak het hier.",
+			"toast": {
+				"saved": "Opgeslagen. Ga naar Agenda om je account te koppelen",
+				"cleared": "Opgeslagen"
+			},
+			"error": {
+				"load": "De Microsoft-instellingen konden niet worden geladen",
+				"save": "De Microsoft-instellingen konden niet worden opgeslagen"
 			}
 		},
 		"zoom": {
@@ -1392,7 +1424,8 @@
 			"error": {
 				"load": "De Zoom-instellingen konden niet worden geladen",
 				"save": "De Zoom-instellingen konden niet worden opgeslagen"
-			}
+			},
+			"calendarScopes": "Wil je dat hosts ook Zoom Calendar kunnen koppelen, voeg dan ook deze scopes toe: {scopes}. Hosts die al eerder hebben gekoppeld, moeten dat opnieuw doen."
 		},
 		"video": {
 			"setup": {

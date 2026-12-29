@@ -14,19 +14,16 @@
 	const PROVIDER_LABELS = $derived<Record<string, string>>({
 		google: $t('calendar.provider.google'),
 		microsoft: $t('calendar.provider.microsoft'),
+		zoom: $t('calendar.provider.zoom'),
 		caldav: $t('calendar.provider.caldav')
 	});
 
 	// Where to send an admin for each provider Calnode supports but this instance hasn't
-	// been given credentials for. Google is self-serve (a settings page); Microsoft is
-	// currently env-var-only, so it points at the docs instead of a form.
-	const UNCONFIGURED_SETUP = $derived<Record<string, { text: string; href: string; external?: boolean }>>({
+	// been given credentials for.
+	const UNCONFIGURED_SETUP = $derived<Record<string, { text: string; href: string }>>({
 		google: { text: $t('calendar.setup.google'), href: '/admin/settings/google' },
-		microsoft: {
-			text: $t('calendar.setup.microsoft'),
-			href: 'https://github.com/Calnode/calnode/blob/main/.env.example',
-			external: true
-		}
+		microsoft: { text: $t('calendar.setup.microsoft'), href: '/admin/settings/microsoft' },
+		zoom: { text: $t('calendar.setup.zoom'), href: '/admin/settings/zoom' }
 	});
 
 	// CalDAV is credential-based (no OAuth redirect): an inline form collects a server + an
@@ -471,9 +468,7 @@
 					</div>
 					{#if UNCONFIGURED_SETUP[p]}
 						<a href={UNCONFIGURED_SETUP[p].href}
-							class="text-sm font-medium text-primary underline-offset-2 hover:underline"
-							target={UNCONFIGURED_SETUP[p].external ? '_blank' : undefined}
-							rel={UNCONFIGURED_SETUP[p].external ? 'noopener noreferrer' : undefined}>
+							class="text-sm font-medium text-primary underline-offset-2 hover:underline">
 							{UNCONFIGURED_SETUP[p].text}
 						</a>
 					{/if}

@@ -40,6 +40,7 @@ type Handler struct {
 	authMu            sync.RWMutex
 	googleAuth        *oauth2.Config
 	microsoftAuth     *oauth2.Config
+	oauthEnv          OAuthEnv
 	secureCookie      bool
 	llmMu             sync.RWMutex
 	llm               *llm.Client // nil when the optional LLM layer is off/unconfigured
