@@ -626,6 +626,11 @@ Calnode talks to calendars through a **provider abstraction**, not a single vend
   `/me/*` call means the account has **no Exchange Online mailbox** (not an auth error).
   Graph errors log their response body to make this self-evident.
 
+- *CalDAV presets* (`caldav.Presets`): another CalDAV service needs only an entry there and an
+  option on the calendar page. Zoho has one entry per data centre because an account exists
+  in only one. `zoho.in` names port 543 itself: port 443 only redirects there,
+  and a cross-origin redirect does not get the credentials.
+
 **Online-meeting links are provider-matched (`booking_handler.go`).** A
 `google_meet`/`teams` event type auto-mints a link **only when the primary host's
 connected provider natively matches the platform** — Meet↔Google, Teams↔work-Microsoft

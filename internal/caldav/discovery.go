@@ -23,6 +23,24 @@ type discoveredCalendar struct {
 var Presets = map[string]string{
 	"icloud":   "https://caldav.icloud.com",
 	"fastmail": "https://caldav.fastmail.com",
+	"yahoo":    "https://caldav.calendar.yahoo.com",
+
+	// A Zoho account lives in one data centre and the others do not know it. The list is
+	// https://accounts.zoho.com/oauth/serverinfo plus China, which Zoho runs separately.
+	// zoho.in names its port because port 443 only redirects there, and a cross-origin redirect
+	// does not get the credentials.
+	"zoho":      "https://calendar.zoho.com/.well-known/caldav",
+	"zoho_eu":   "https://calendar.zoho.eu/.well-known/caldav",
+	"zoho_uk":   "https://calendar.zoho.uk/.well-known/caldav",
+	"zoho_in":   "https://calendar.zoho.in:543/.well-known/caldav/",
+	"zoho_inec": "https://calendar.zohohq.in/.well-known/caldav",
+	"zoho_au":   "https://calendar.zoho.com.au/.well-known/caldav",
+	"zoho_ca":   "https://calendar.zohocloud.ca/.well-known/caldav",
+	"zoho_jp":   "https://calendar.zoho.jp/.well-known/caldav",
+	"zoho_sg":   "https://calendar.zoho.sg/.well-known/caldav",
+	"zoho_ae":   "https://calendar.zoho.ae/.well-known/caldav",
+	"zoho_sa":   "https://calendar.zoho.sa/.well-known/caldav",
+	"zoho_cn":   "https://calendar.zoho.com.cn/.well-known/caldav",
 }
 
 // propfind bodies for each discovery step.

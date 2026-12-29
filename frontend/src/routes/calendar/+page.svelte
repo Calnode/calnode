@@ -39,9 +39,28 @@
 	let caldavBusy = $state(false);
 	let caldavErr = $state('');
 
+	// A Zoho account exists in one data centre only, so the host picks the domain they sign in at.
+	const ZOHO_DOMAINS: Record<string, string> = {
+		zoho: 'zoho.com',
+		zoho_eu: 'zoho.eu',
+		zoho_uk: 'zoho.uk',
+		zoho_in: 'zoho.in',
+		zoho_inec: 'zohohq.in',
+		zoho_au: 'zoho.com.au',
+		zoho_ca: 'zohocloud.ca',
+		zoho_jp: 'zoho.jp',
+		zoho_sg: 'zoho.sg',
+		zoho_ae: 'zoho.ae',
+		zoho_sa: 'zoho.sa',
+		zoho_cn: 'zoho.com.cn'
+	};
+	let zohoPreset = $state('zoho');
+
 	const appPwHelp = $derived<Record<string, { label: string; href: string }>>({
 		icloud: { label: $t('calendar.caldav.icloudHelp'), href: 'https://support.apple.com/102654' },
-		fastmail: { label: $t('calendar.caldav.fastmailHelp'), href: 'https://www.fastmail.help/hc/en-us/articles/360058752854' }
+		fastmail: { label: $t('calendar.caldav.fastmailHelp'), href: 'https://www.fastmail.help/hc/en-us/articles/360058752854' },
+		yahoo: { label: $t('calendar.caldav.yahooHelp'), href: 'https://help.yahoo.com/kb/SLN15241.html' },
+		zoho: { label: $t('calendar.caldav.zohoHelp'), href: 'https://www.zoho.com/calendar/help/setup-caldav-sync.html' }
 	});
 
 	async function connectCaldav() {
@@ -57,7 +76,7 @@
 		caldavBusy = true;
 		try {
 			await api.post('/v1/calendar/caldav/connect', {
-				preset: caldavPreset === 'custom' ? '' : caldavPreset,
+				preset: { custom: '', zoho: zohoPreset }[caldavPreset] ?? caldavPreset,
 				server_url: caldavPreset === 'custom' ? caldavServer.trim() : '',
 				username: caldavUser.trim(),
 				app_password: caldavPass
@@ -415,9 +434,23 @@
 										class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm">
 										<option value="icloud">{$t('calendar.caldav.icloud')}</option>
 										<option value="fastmail">{$t('calendar.caldav.fastmail')}</option>
+										<option value="yahoo">{$t('calendar.caldav.yahoo')}</option>
+										<option value="zoho">{$t('calendar.caldav.zoho')}</option>
 										<option value="custom">{$t('calendar.caldav.custom')}</option>
 									</select>
 								</div>
+								{#if caldavPreset === 'zoho'}
+									<div class="space-y-1.5">
+										<Label for="zoho-domain">{$t('calendar.caldav.zohoDomain')}</Label>
+										<select id="zoho-domain" bind:value={zohoPreset}
+											class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm">
+											{#each Object.entries(ZOHO_DOMAINS) as [value, domain] (value)}
+												<option {value}>{domain}</option>
+											{/each}
+										</select>
+										<p class="text-xs text-muted-foreground">{$t(zohoPreset === 'zoho_in' ? 'calendar.caldav.zohoIndiaHint' : 'calendar.caldav.zohoDomainHint')}</p>
+									</div>
+								{/if}
 								{#if caldavPreset === 'custom'}
 									<div class="space-y-1.5">
 										<Label for="caldav-server">{$t('calendar.caldav.serverUrl')}</Label>
