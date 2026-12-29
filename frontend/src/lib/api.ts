@@ -200,6 +200,14 @@ export type CalendarStatus = {
 	unconfigured_providers?: string[]; // providers Calnode supports but this instance has no credentials for
 };
 
+/** An email service Calnode can send through over its HTTP API. */
+export type EmailProvider = {
+	id: string;
+	name: string;
+	/** Calendar invites arrive as a plain .ics file, without Accept/Decline buttons. */
+	plain_invites: boolean;
+};
+
 export type EmailSettings = {
 	smtp_host: string;
 	smtp_port: string;
@@ -212,7 +220,12 @@ export type EmailSettings = {
 	resend_api_key_set: boolean; // true when a key is stored; never returned directly
 	// Which path mail actually goes out over. "SMTP fields are filled in" and "mail is
 	// being delivered over SMTP" can differ, so the server reports the live answer.
-	transport: 'none' | 'smtp' | 'resend_api';
+	// Any other value is the id of an entry in email_providers.
+	transport: 'none' | 'smtp' | 'resend_api' | (string & {});
+	/** 'smtp', 'resend' or an id from email_providers; '' if never chosen (see transport). */
+	email_provider: string;
+	email_api_key_set: boolean; // never returned directly
+	email_providers: EmailProvider[];
 	enabled: boolean;
 	/** RSVP tracking for invites Calnode sends: the Resend inbound address RSVPs are routed
 	 *  through (e.g. rsvp@reply.example.com). */
