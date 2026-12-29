@@ -603,6 +603,8 @@ func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logge
 	// Resend inbound email (email.received): RSVPs to Calnode-sent invites. Public,
 	// authenticated by the webhook signature.
 	mux.HandleFunc("POST /v1/email/inbound/resend", h.InboundEmailResend)
+	// The same for the other email services, authenticated by the key in the URL.
+	mux.HandleFunc("POST /v1/email/inbound/{service}", h.InboundEmailService)
 
 	// API keys
 	mux.HandleFunc("GET /v1/api-keys", h.RequireAuth(h.ListAPIKeys))

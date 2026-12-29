@@ -1246,19 +1246,17 @@
 			"title": "E-mail",
 			"subtitle": "Comment Calnode envoie les e-mails de réservation.",
 			"transport": {
-				"resend": "Envoi via l'API Resend",
 				"smtp": "Envoi via SMTP",
-				"none": "Non configuré"
+				"none": "Non configuré",
+				"api": "Envoi via {service}"
 			},
 			"resend": {
 				"title": "Clé d'API Resend",
-				"hint": "Envoie en HTTPS plutôt qu'en SMTP. Utilisez-la si votre hébergeur bloque SMTP.",
 				"removeKey": "Retirer la clé",
-				"willRemove": "Sera retirée à l'enregistrement ; SMTP sera utilisé à la place.",
-				"railwayHint": "De nombreux hébergeurs (y compris Railway en dessous de Pro) bloquent entièrement le SMTP sortant, ce qui ressemble à un mot de passe incorrect. Une clé d'API évite ce chemin."
+				"willRemove": "Sera retirée à l'enregistrement.",
+				"stored": "Une clé d'API Resend est encore enregistrée."
 			},
 			"smtp": {
-				"dimmedHint": "Les e-mails sont envoyés via l'API Resend, ces paramètres SMTP ne sont donc pas utilisés. Ils sont conservés pour que vous puissiez revenir en arrière en retirant la clé ci-dessus.",
 				"host": "Hôte SMTP",
 				"hostPlaceholder": "smtp.gmail.com",
 				"port": "Port",
@@ -1275,19 +1273,22 @@
 				"starttls": "STARTTLS",
 				"starttlsHint": "Recommandé pour le port 587",
 				"implicitTls": "TLS implicite",
-				"implicitTlsHint": "Pour le port 465 (SSL)"
+				"implicitTlsHint": "Pour le port 465 (SSL)",
+				"option": "SMTP (votre propre serveur)",
+				"blockedHint": "De nombreux hébergeurs (y compris Railway en dessous de Pro) bloquent le SMTP sortant, ce qui ressemble à un mot de passe incorrect. Dans ce cas, choisissez plutôt un service d'e-mail."
 			},
 			"sendTest": "Envoyer un e-mail de test",
 			"rsvp": {
 				"title": "Suivi RSVP",
-				"subtitle": "Pour les types de rendez-vous dont Calnode envoie les invitations. Les réponses Oui / Non / Peut-être des réservataires reviennent via Resend et s'affichent sur la réservation.",
+				"subtitle": "Facultatif, pour les types de rendez-vous dont Calnode envoie les invitations : affiche la réponse Oui / Non / Peut-être de chaque réservataire sur la réservation.",
 				"on": "Activé",
 				"off": "Désactivé",
-				"fullAccessKey": "Nécessite une clé d'API Resend « Accès complet » ci-dessus : Calnode l'utilise pour configurer le webhook et lire les réponses. Une clé limitée à l'envoi ne peut faire ni l'un ni l'autre.",
+				"fullAccessKey": "Nécessite une clé d'API Resend « Accès complet » : Calnode l'utilise pour configurer le webhook et lire les réponses. Une clé limitée à l'envoi ne peut faire ni l'un ni l'autre.",
 				"address": {
 					"label": "Adresse RSVP",
 					"placeholder": "rsvp@reply.example.com",
-					"hint": "Une adresse sur un sous-domaine pour lequel vous recevez des e-mails dans Resend (Resend → Domains → activer la réception, puis ajouter son enregistrement MX). Chaque invitation reçoit sa propre variante privée, afin que les réponses retrouvent leur réservation."
+					"hint": "Une adresse sur un sous-domaine pour lequel vous recevez des e-mails dans Resend (Resend → Domains → activer la réception, puis ajouter son enregistrement MX). Chaque invitation reçoit sa propre variante privée, afin que les réponses retrouvent leur réservation.",
+					"hintService": "Une adresse sur un sous-domaine pour lequel {service} reçoit les e-mails. N'utilisez pas votre domaine principal : l'enregistrement MX détourne tous ses e-mails."
 				},
 				"webhook": {
 					"title": "Webhook Resend",
@@ -1308,6 +1309,15 @@
 						"step4": "Copiez le secret de signature du webhook, collez-le ici et enregistrez :"
 					},
 					"secretPlaceholder": "whsec_..."
+				},
+				"inbound": {
+					"title": "Webhook entrant dans {service}",
+					"url": "URL du webhook, qui contient une clé secrète :",
+					"notHttps": "{service} ne peut livrer qu'à une adresse https publique, et ce Calnode n'en a pas.",
+					"steps": {
+						"ses": "Dans Amazon SES → Email receiving, ajoutez une règle de réception pour votre sous-domaine avec l'action « Publish to Amazon SNS topic » (encodage Base64). Abonnez ensuite cette URL à ce topic en HTTPS ; Calnode confirme lui-même l'abonnement.",
+						"sendgrid": "Dans SendGrid → Settings → Inbound Parse, ajoutez votre sous-domaine et cette URL, puis cochez « POST the raw, full MIME message »."
+					}
 				}
 			},
 			"toast": {
@@ -1322,6 +1332,18 @@
 				"webhook": "Impossible de configurer le webhook dans Resend.",
 				"testSaveFirst": "Enregistrez d'abord vos paramètres, puis réessayez.",
 				"test": "Impossible d'envoyer l'e-mail de test"
+			},
+			"api": {
+				"service": "Envoyer les e-mails avec",
+				"serviceHint": "Envoie en HTTPS : fonctionne donc aussi chez les hébergeurs qui bloquent SMTP.",
+				"switchHint": "L'enregistrement supprime la clé d'API enregistrée pour le service précédent.",
+				"key": "Clé d'API",
+				"accessKey": "Clé d'API / ID de clé d'accès",
+				"secret": "Clé secrète",
+				"region": "Région",
+				"urlOptional": "Adresse de l'API (facultatif)",
+				"alternateUrls": "Laissez vide pour la valeur par défaut. Autres régions : {urls}",
+				"plainInvites": "{service} ne permet pas de signaler une invitation de calendrier comme telle : elle peut arriver sous forme de simple fichier .ics, sans boutons Accepter et Refuser. Cela ne concerne que les types de rendez-vous dont Calnode envoie les invitations."
 			}
 		},
 		"google": {
