@@ -42,6 +42,7 @@ function makeEl(id) {
       contains: c => classes.has(c),
     },
     addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
+    setAttribute: (name, value) => { el.attrs = el.attrs || {}; el.attrs[name] = String(value); },
     appendChild: () => {}, insertAdjacentHTML: () => {}, focus: () => {},
     querySelector: () => null, querySelectorAll: () => [],
     // fire runs every listener for type and waits for async ones to settle.

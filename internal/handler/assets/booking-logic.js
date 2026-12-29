@@ -28,6 +28,13 @@
   // ymd — "YYYY-MM-DD" for a local Date (the calendar grid's own day cells).
   function ymd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
 
+  // dayIsAvailable — a calendar day is open only after the month fetch has landed
+  // and that date is in the available set. While the fetch is in flight every day
+  // stays closed, so the grid does not flash open and then grey out.
+  function dayIsAvailable(availabilityLoaded, availableDates, ds) {
+    return !!availabilityLoaded && !!availableDates && availableDates.has(ds);
+  }
+
   // groupSlotsByDay — { "YYYY-MM-DD": [slot,…] } in the selected tz. Slots are {start,…} (or pass
   // a `key` selector for shapes that differ). Optionally drops one slot (reschedule excludes the
   // current booking's own time).
@@ -183,6 +190,7 @@
     redirectTarget: redirectTarget,
     dateKeyFromISO: dateKeyFromISO,
     ymd: ymd,
+    dayIsAvailable: dayIsAvailable,
     groupSlotsByDay: groupSlotsByDay,
     mergeDaySlots: mergeDaySlots,
     earliestFreeSlot: earliestFreeSlot,

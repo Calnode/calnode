@@ -177,3 +177,13 @@ test('monthsToProbe is bounded by the cap when there is no maxDate', () => {
   assert.deepEqual(m, [{ year: 2026, month: 10 }, { year: 2026, month: 11 }, { year: 2027, month: 0 }]);
   assert.equal(B.monthsToProbe(new Date(2026, 10, 18), null).length, 12);
 });
+
+test('dayIsAvailable stays closed until the month fetch lands', () => {
+  const open = new Set(['2026-12-24']);
+  // The old optimistic render treated every in-window day as available while
+  // availabilityLoaded was false, then redrew. That flash is the bug.
+  assert.equal(B.dayIsAvailable(false, open, '2026-12-24'), false);
+  assert.equal(B.dayIsAvailable(false, open, '2026-12-25'), false);
+  assert.equal(B.dayIsAvailable(true, open, '2026-12-24'), true);
+  assert.equal(B.dayIsAvailable(true, open, '2026-12-25'), false);
+});

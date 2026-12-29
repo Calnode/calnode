@@ -129,6 +129,7 @@ button, input, select, textarea { font-family: inherit; }
   grid-template-columns: repeat(7, 40px);
   gap: 2px;
 }
+.cal-loading { margin-top: .625rem; }
 .ch {
   width: 40px; height: 28px;
   text-align: center;
