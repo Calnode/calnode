@@ -28,6 +28,9 @@
 	// 'smtp', 'resend' or the id of one of the server's email_providers.
 	let apiProvider = $state('smtp');
 	let apiKey = $state('');
+	let apiSecret = $state('');
+	let apiRegion = $state('');
+	let apiUrl = $state('');
 	let resendApiKey = $state('');
 	// Distinct from "the field is blank": blank means keep the stored key, this means
 	// deliberately remove it.
@@ -44,7 +47,7 @@
 	let userEmail = $state('');
 
 	// Resend is listed with the others here. The server keeps its key in a field of its own.
-	const RESEND: EmailProvider = { id: 'resend', name: 'Resend', plain_invites: false };
+	const RESEND: EmailProvider = { id: 'resend', name: 'Resend', default_url: '', needs_secret: false, needs_region: false, plain_invites: false };
 	const services = $derived(
 		[RESEND, ...(emailSettings?.email_providers ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
 	);
@@ -58,6 +61,10 @@
 		resendApiKey = '';
 		clearResendKey = false;
 		apiKey = '';
+		apiSecret = '';
+		const saved = emailSettings?.email_provider === id;
+		apiRegion = saved ? emailSettings!.email_api_region : '';
+		apiUrl = saved ? emailSettings!.email_api_url : '';
 	}
 
 	// Installs from before the choice existed store none; show what the server uses for them.
@@ -92,9 +99,10 @@
 				smtp_host: smtpHost, smtp_port: smtpPort, smtp_user: smtpUser,
 				smtp_tls: smtpTLS, smtp_starttls: smtpStartTLS,
 				email_from: emailFrom, email_from_name: emailFromName,
-				email_provider: apiProvider,
+				email_provider: apiProvider, email_api_region: apiRegion, email_api_url: apiUrl,
 			};
 			if (apiKey) body.email_api_key = apiKey;
+			if (apiSecret) body.email_api_secret = apiSecret;
 			if (smtpPass) body.smtp_pass = smtpPass;
 			// Omit the key entirely to keep the stored one; send "" only to clear it.
 			if (resendApiKey) body.resend_api_key = resendApiKey;
@@ -234,12 +242,36 @@
 							</div>
 						{:else}
 						<div class="space-y-1.5">
-							<Label for="email-api-key">{$t('settings.email.api.key')}</Label>
+							<Label for="email-api-key">{service.needs_secret ? $t('settings.email.api.accessKey') : $t('settings.email.api.key')}</Label>
 							<Input id="email-api-key" type="password" autocomplete="off"
 								placeholder={isSavedService && emailSettings?.email_api_key_set ? $t('common.storedSecretPlaceholder') : ''}
 								bind:value={apiKey} />
 							{#if isSavedService && emailSettings?.email_api_key_set && !apiKey}
 								<p class="text-xs text-muted-foreground">{$t('common.leaveBlankKeep')}</p>
+							{/if}
+						</div>
+						{#if service.needs_secret}
+							<div class="space-y-1.5">
+								<Label for="email-api-secret">{$t('settings.email.api.secret')}</Label>
+								<Input id="email-api-secret" type="password" autocomplete="off"
+									placeholder={isSavedService && emailSettings?.email_api_secret_set ? $t('common.storedSecretPlaceholder') : ''}
+									bind:value={apiSecret} />
+								{#if isSavedService && emailSettings?.email_api_secret_set && !apiSecret}
+									<p class="text-xs text-muted-foreground">{$t('common.leaveBlankKeep')}</p>
+								{/if}
+							</div>
+						{/if}
+						{#if service.needs_region}
+							<div class="space-y-1.5">
+								<Label for="email-api-region">{$t('settings.email.api.region')}</Label>
+								<Input id="email-api-region" type="text" placeholder="eu-west-1" bind:value={apiRegion} />
+							</div>
+						{/if}
+						<div class="space-y-1.5">
+							<Label for="email-api-url">{$t('settings.email.api.urlOptional')}</Label>
+							<Input id="email-api-url" type="url" placeholder={service.default_url.replace('{region}', apiRegion || 'eu-west-1')} bind:value={apiUrl} />
+							{#if service.alternate_urls}
+								<p class="text-xs text-muted-foreground">{$t('settings.email.api.alternateUrls', { urls: service.alternate_urls.join(', ') })}</p>
 							{/if}
 						</div>
 						{/if}

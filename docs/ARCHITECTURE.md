@@ -171,7 +171,7 @@ in a new path.
   `google_client_secret_enc`, `zoom_client_secret_enc`, `llm_api_key_enc`,
   `stripe_secret_key_enc`, `stripe_webhook_secret_enc`, `livekit_api_secret_enc`,
   `stt_api_key_enc` (Deepgram), `resend_api_key_enc`, `resend_webhook_secret_enc`,
-  `email_api_key_enc`. Migration `00083` adds a fifth table,
+  `email_api_key_enc`, `email_api_secret_enc`. Migration `00083` adds a fifth table,
   `user_totp.secret_enc` (two-factor secrets, §6). Grep `_enc` across `internal/db/migrations/*.sql` for
   the current authoritative list — new integrations keep adding columns here.
 - The DEK is stored **wrapped** in `crypto_keystore`, encrypted by a **KEK** =
@@ -802,7 +802,9 @@ as the desired state:
   - `email_provider` (migration 00084) is the admin's choice: `smtp` selects `smtp.go`,
     `resend` selects `resend.go`, which posts to `api.resend.com` over HTTPS, and any other
     **email service** selects `api.go`, which sends through that service's HTTP API.
-    `APIProviders` is one table: per service the endpoint, the credentials and the payload;
+    `APIProviders` is one table: per service the endpoint, the credentials and the payload.
+    SES takes the raw MIME message `smtp.go: buildRaw` builds; its requests are signed in
+    `sigv4.go`. The others take JSON;
   - empty means an install from before that choice existed: a Resend API key
     (`resend_api_key_enc`, migration 00054) selects Resend, otherwise an SMTP host selects SMTP;
   - nothing usable selects `Noop`.
@@ -817,9 +819,10 @@ as the desired state:
   genuinely broken SMTP config. Explicit credentials state intent. `GET /v1/settings/email`
   returns the live `transport`, and the admin UI badges it, so filled-in SMTP fields are
   never mistaken for SMTP delivery.
-- **The email service key** (`email_api_key_enc`) belongs to one service: switching service
-  drops it, so one provider is never handed another's key. Redirects are not followed, for the
-  same reason.
+- **Email service credentials** (`email_api_key_enc`, `email_api_secret_enc`) belong to one
+  service: switching service drops them, so one provider is never handed another's key.
+  Redirects are not followed, and a custom address goes through the metadata-safe HTTP
+  transport.
 - **SMTP authentication:** after the configured TLS handshake, if any, `smtp.go`
   reads the server's advertised AUTH mechanisms. It uses PLAIN when
   available, otherwise LOGIN if offered (as with some Microsoft 365 servers).

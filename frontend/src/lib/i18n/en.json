@@ -1328,6 +1328,11 @@
 				"serviceHint": "Sends over HTTPS, so it also works on hosts that block SMTP.",
 				"switchHint": "Saving removes the API key stored for the previous service.",
 				"key": "API key",
+				"accessKey": "API key / access key ID",
+				"secret": "Secret key",
+				"region": "Region",
+				"urlOptional": "API address (optional)",
+				"alternateUrls": "Leave blank for the default. Other regions: {urls}",
 				"plainInvites": "{service} can't mark a calendar invite as an invitation, so it may arrive as a plain .ics file without Accept and Decline buttons. This only affects event types whose invites Calnode sends."
 			}
 		},

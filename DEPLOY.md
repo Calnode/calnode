@@ -170,10 +170,15 @@ provider. With **Resend**:
      key, **STARTTLS on**, From `bookings@yourdomain`.
 4. Send a test email.
 
-With **Brevo**: choose it under **Send email with**, paste an API key and set a From address
-Brevo has verified. Brevo cannot mark a calendar invite as an invitation: for event types whose
-invite is sent by Calnode it may arrive as a plain `.ics` file, without Accept and Decline
-buttons.
+With **Amazon SES**: choose it under **Send email with**, enter an IAM access key with
+`ses:SendEmail` and `ses:SendRawEmail`, its secret key and the region, and set a From address
+SES has verified. The API address is only needed for a non-standard endpoint.
+
+With **Brevo**, **Hyvor Relay** or **SendGrid**: choose it, paste its API key and set a From
+address the service has verified. The API address is only needed for SendGrid's EU region or a
+self-hosted Hyvor Relay. Brevo cannot mark a calendar invite as an invitation: for event types
+whose invite is sent by Calnode it may arrive as a plain `.ics` file, without Accept and
+Decline buttons.
 
 ### If SMTP does not work, it may not be your fault
 

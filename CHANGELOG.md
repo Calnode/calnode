@@ -43,10 +43,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
-- **Send email through Brevo.** Settings → Email has a "Send email with" choice: a service
-  (Brevo or Resend, both over HTTPS, so they work on hosts that block SMTP) or SMTP. The page
-  shows only the fields that belong to the choice. Existing Resend and SMTP setups keep working
-  as they are.
+- **Send email through Amazon SES, Brevo, Hyvor Relay or SendGrid.** Settings → Email has a
+  "Send email with" choice: a service (one of these or Resend, all over HTTPS, so they work on
+  hosts that block SMTP) or SMTP. The page shows only the fields that belong to the choice.
+  Existing Resend and SMTP setups keep working as they are.
 - **Booking colours can be themed with CSS custom properties.** Every colour on the booking
   page, the manage page, the directory and the embed widget now reads a `--booking-*`
   property (`--booking-bg`, `--booking-text`, `--booking-border`, ...) whose fallback is

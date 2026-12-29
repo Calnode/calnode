@@ -1328,6 +1328,11 @@
 				"serviceHint": "Versendet über HTTPS und funktioniert daher auch bei Hosting-Anbietern, die SMTP blockieren.",
 				"switchHint": "Beim Speichern wird der für den bisherigen Dienst gespeicherte API-Schlüssel entfernt.",
 				"key": "API-Schlüssel",
+				"accessKey": "API-Schlüssel / Zugriffsschlüssel-ID",
+				"secret": "Geheimer Schlüssel",
+				"region": "Region",
+				"urlOptional": "API-Adresse (optional)",
+				"alternateUrls": "Leer lassen für den Standard. Andere Regionen: {urls}",
 				"plainInvites": "{service} kann eine Kalendereinladung nicht als Einladung kennzeichnen. Sie kommt daher möglicherweise als einfache .ics-Datei ohne Schaltflächen zum Zusagen und Ablehnen an. Das betrifft nur Terminarten, deren Einladungen Calnode versendet."
 			}
 		},

@@ -1328,6 +1328,11 @@
 				"serviceHint": "Verstuurt via HTTPS en werkt daarom ook bij hostingproviders die SMTP blokkeren.",
 				"switchHint": "Bij het opslaan wordt de API-sleutel van de vorige dienst verwijderd.",
 				"key": "API-sleutel",
+				"accessKey": "API-sleutel / access key ID",
+				"secret": "Geheime sleutel",
+				"region": "Regio",
+				"urlOptional": "API-adres (optioneel)",
+				"alternateUrls": "Laat leeg voor het standaardadres. Andere regio's: {urls}",
 				"plainInvites": "{service} kan een agenda-uitnodiging niet als uitnodiging markeren. Die kan daardoor als gewoon .ics-bestand aankomen, zonder knoppen om te accepteren of af te wijzen. Dit geldt alleen voor eventtypes waarvan Calnode de uitnodigingen verstuurt."
 			}
 		},

@@ -204,6 +204,10 @@ export type CalendarStatus = {
 export type EmailProvider = {
 	id: string;
 	name: string;
+	default_url: string; // {region} is replaced by the admin's region
+	needs_secret: boolean;
+	needs_region: boolean;
+	alternate_urls?: string[];
 	/** Calendar invites arrive as a plain .ics file, without Accept/Decline buttons. */
 	plain_invites: boolean;
 };
@@ -224,7 +228,10 @@ export type EmailSettings = {
 	transport: 'none' | 'smtp' | 'resend_api' | (string & {});
 	/** 'smtp', 'resend' or an id from email_providers; '' if never chosen (see transport). */
 	email_provider: string;
-	email_api_key_set: boolean; // never returned directly
+	email_api_key_set: boolean; // never returned directly, like the secret below
+	email_api_secret_set: boolean;
+	email_api_region: string;
+	email_api_url: string;
 	email_providers: EmailProvider[];
 	enabled: boolean;
 	/** RSVP tracking for invites Calnode sends: the Resend inbound address RSVPs are routed

@@ -110,16 +110,17 @@ func BuildMailer(cfg SMTPConfig) (mailer.Mailer, EmailTransport) {
 // the password. Returns nil (not an error) when smtp_host is empty — meaning
 // the settings have not been configured yet.
 func LoadEmailSettingsFromDB(db *sql.DB, encKey [32]byte) (*SMTPConfig, error) {
-	var host, port, user, passEnc, from, fromName, resendEnc, apiKeyEnc string
+	var host, port, user, passEnc, from, fromName, resendEnc, apiKeyEnc, apiSecretEnc string
 	var api mailer.APIConfig
 	var smtpTLS, startTLS int
 	err := db.QueryRow(`
 		SELECT smtp_host, smtp_port, smtp_user, smtp_pass_enc,
 		       smtp_tls, smtp_starttls, email_from, email_from_name,
-		       resend_api_key_enc, email_provider, email_api_key_enc
+		       resend_api_key_enc, email_provider, email_api_key_enc, email_api_secret_enc,
+		       email_api_region, email_api_url
 		FROM server_settings WHERE id = 1`).
 		Scan(&host, &port, &user, &passEnc, &smtpTLS, &startTLS, &from, &fromName, &resendEnc,
-			&api.Provider, &apiKeyEnc)
+			&api.Provider, &apiKeyEnc, &apiSecretEnc, &api.Region, &api.URL)
 	// An API key alone is a complete configuration, so "no smtp_host" no longer means
 	// "email is unconfigured" - checking only the host here would leave an API-key-only
 	// install silently unable to send.
@@ -149,6 +150,11 @@ func LoadEmailSettingsFromDB(db *sql.DB, encKey [32]byte) (*SMTPConfig, error) {
 			return nil, fmt.Errorf("decrypt email api key: %w", err)
 		}
 	}
+	if apiSecretEnc != "" {
+		if api.Secret, err = secret.Decrypt(encKey, apiSecretEnc); err != nil {
+			return nil, fmt.Errorf("decrypt email api secret: %w", err)
+		}
+	}
 	return &SMTPConfig{
 		Host: host, Port: port, User: user, Pass: pass,
 		TLS: smtpTLS != 0, StartTLS: startTLS != 0,
@@ -166,17 +172,17 @@ func (h *Handler) GetEmailSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var host, port, user, passEnc, from, fromName, resendEnc, rsvpAddr, webhookSecretEnc string
-	var provider, apiKeyEnc string
+	var provider, apiKeyEnc, apiSecretEnc, apiRegion, apiURL string
 	var smtpTLS, startTLS int
 	err := h.db.QueryRowContext(r.Context(), `
 		SELECT smtp_host, smtp_port, smtp_user, smtp_pass_enc,
 		       smtp_tls, smtp_starttls, email_from, email_from_name,
 		       resend_api_key_enc, rsvp_address, resend_webhook_secret_enc,
-		       email_provider, email_api_key_enc
+		       email_provider, email_api_key_enc, email_api_secret_enc, email_api_region, email_api_url
 		FROM server_settings WHERE id = 1`).
 		Scan(&host, &port, &user, &passEnc, &smtpTLS, &startTLS, &from, &fromName, &resendEnc,
 			&rsvpAddr, &webhookSecretEnc,
-			&provider, &apiKeyEnc)
+			&provider, &apiKeyEnc, &apiSecretEnc, &apiRegion, &apiURL)
 	if err != nil && err != sql.ErrNoRows {
 		h.logger.ErrorContext(r.Context(), "email settings: query", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
@@ -199,9 +205,12 @@ func (h *Handler) GetEmailSettings(w http.ResponseWriter, r *http.Request) {
 		"transport":          string(transport),
 		"enabled":            h.isEmailEnabled(),
 		// Delivery through an email service's API, and the services to choose from.
-		"email_provider":    provider,
-		"email_api_key_set": apiKeyEnc != "",
-		"email_providers":   mailer.APIProviders,
+		"email_provider":       provider,
+		"email_api_key_set":    apiKeyEnc != "",
+		"email_api_secret_set": apiSecretEnc != "",
+		"email_api_region":     apiRegion,
+		"email_api_url":        apiURL,
+		"email_providers":      mailer.APIProviders,
 		// RSVP tracking for Calnode-sent invites (Resend inbound). Active only with all
 		// three of the address, the webhook secret and a Resend API key.
 		"rsvp_address":              rsvpAddr,
@@ -222,6 +231,7 @@ const (
 	secretResendAPIKey
 	secretResendWebhook
 	secretEmailAPIKey
+	secretEmailAPISecret
 )
 
 func (s emailSecret) String() string {
@@ -232,6 +242,8 @@ func (s emailSecret) String() string {
 		return "resend_webhook_secret_enc"
 	case secretEmailAPIKey:
 		return "email_api_key_enc"
+	case secretEmailAPISecret:
+		return "email_api_secret_enc"
 	}
 	return "smtp_pass_enc"
 }
@@ -263,6 +275,8 @@ func (h *Handler) storeEmailSecret(ctx context.Context, db execer, which emailSe
 		q = `UPDATE server_settings SET resend_webhook_secret_enc = ?, updated_at = datetime('now') WHERE id = 1`
 	case secretEmailAPIKey:
 		q = `UPDATE server_settings SET email_api_key_enc = ?, updated_at = datetime('now') WHERE id = 1`
+	case secretEmailAPISecret:
+		q = `UPDATE server_settings SET email_api_secret_enc = ?, updated_at = datetime('now') WHERE id = 1`
 	case secretSMTPPass:
 		q = `UPDATE server_settings SET smtp_pass_enc = ?, updated_at = datetime('now') WHERE id = 1`
 	default:
@@ -275,60 +289,85 @@ func (h *Handler) storeEmailSecret(ctx context.Context, db execer, which emailSe
 	return nil
 }
 
-// emailAPIPatch is the part of the settings request that selects an email service. Pointers:
-// omitted keeps what is stored, "" clears it.
+// emailAPIPatch is the part of the settings request that selects and configures an email
+// service's API. Pointers: omitted keeps what is stored, "" clears it.
 type emailAPIPatch struct {
 	Provider *string `json:"email_provider"`
 	Key      *string `json:"email_api_key"`
+	Secret   *string `json:"email_api_secret"`
+	Region   *string `json:"email_api_region"`
+	URL      *string `json:"email_api_url"`
 }
 
-// resolve completes p against the stored settings: Provider is set and says what to store, a
-// nil Key still means "keep". The returned problem is what the admin has to fix; it is empty
-// when the result is usable or nothing changes, since the form submits the provider on every
-// save. resendKey comes from the same request.
+// resolve completes p against the stored settings, so every field is set and says what to
+// store, except that a nil Key or Secret still means "keep". The returned problem is what
+// the admin has to fix; it is empty when the result is usable or nothing changes, since the
+// form submits these fields on every save. resendKey comes from the same request.
 func (p *emailAPIPatch) resolve(ctx context.Context, db *sql.DB, resendKey *string) (problem string, err error) {
-	var stored, keyEnc, resendEnc string
+	var provider, keyEnc, secretEnc, region, apiURL, resendEnc string
 	if err := db.QueryRowContext(ctx, `
-		SELECT email_provider, email_api_key_enc, resend_api_key_enc
+		SELECT email_provider, email_api_key_enc, email_api_secret_enc, email_api_region, email_api_url,
+		       resend_api_key_enc
 		FROM server_settings WHERE id = 1`).
-		Scan(&stored, &keyEnc, &resendEnc); err != nil && err != sql.ErrNoRows {
+		Scan(&provider, &keyEnc, &secretEnc, &region, &apiURL, &resendEnc); err != nil && err != sql.ErrNoRows {
 		return "", err
 	}
-	if p.Provider == nil {
-		p.Provider = &stored
-	}
-	if p.Key != nil {
-		*p.Key = strings.TrimSpace(*p.Key)
-	}
-	service := mailer.FindAPIProvider(*p.Provider) // nil for Resend and SMTP
-	changed := *p.Provider != stored
-	if changed {
-		// The stored key belongs to the previous service and must never reach another one.
-		keyEnc = ""
-		if p.Key == nil || service == nil {
-			p.Key = new(string)
+	for _, f := range []*string{p.Provider, p.Key, p.Secret, p.Region, p.URL} {
+		if f != nil {
+			*f = strings.TrimSpace(*f)
 		}
 	}
-	missing := func(v *string, storedEnc string) bool {
+	if p.Provider == nil {
+		p.Provider = &provider
+	}
+	service := mailer.FindAPIProvider(*p.Provider) // nil for Resend and SMTP
+	if *p.Provider != provider {
+		// Another service: nothing stored for the previous one applies, least of all its key.
+		keyEnc, secretEnc = "", ""
+		for _, f := range []**string{&p.Key, &p.Secret, &p.Region, &p.URL} {
+			if *f == nil || service == nil {
+				*f = new(string)
+			}
+		}
+	}
+	if p.Region == nil {
+		p.Region = &region
+	}
+	if p.URL == nil {
+		p.URL = &apiURL
+	}
+	missing := func(v *string, stored string) bool {
 		if v == nil {
-			return storedEnc == ""
+			return stored == ""
 		}
 		return *v == ""
 	}
-	switch {
-	case *p.Provider == "", *p.Provider == providerSMTP:
+	switch *p.Provider {
+	case "", providerSMTP:
 		return "", nil
-	case *p.Provider == providerResend:
+	case providerResend:
 		if missing(resendKey, resendEnc) {
 			return "Resend needs an API key", nil
 		}
 		return "", nil
-	case !changed && p.Key == nil:
+	}
+	if *p.Provider == provider && p.Key == nil && p.Secret == nil && *p.Region == region && *p.URL == apiURL {
 		return "", nil
+	}
+	switch {
 	case service == nil:
 		return "email_provider is not a supported email service", nil
 	case missing(p.Key, keyEnc):
 		return service.Name + " needs an API key", nil
+	case service.NeedsSecret && missing(p.Secret, secretEnc):
+		return service.Name + " needs a secret key as well as the API key", nil
+	case service.NeedsRegion && *p.Region == "":
+		return service.Name + " needs a region", nil
+	}
+	if *p.URL != "" {
+		if err := validateBYOServerURL(ctx, *p.URL, "email_api_url", "http", "https"); err != nil {
+			return err.Error(), nil
+		}
 	}
 	return "", nil
 }
@@ -430,13 +469,13 @@ func (h *Handler) PatchEmailSettings(w http.ResponseWriter, r *http.Request) {
 		  smtp_host = ?, smtp_port = ?, smtp_user = ?,
 		  smtp_tls = ?, smtp_starttls = ?,
 		  email_from = ?, email_from_name = ?,
-		  email_provider = ?,
+		  email_provider = ?, email_api_region = ?, email_api_url = ?,
 		  updated_at = datetime('now')
 		WHERE id = 1`,
 		req.SMTPHost, req.SMTPPort, req.SMTPUser,
 		boolToInt(req.SMTPTLS), boolToInt(req.SMTPStartTLS),
 		req.EmailFrom, req.EmailFromName,
-		*req.Provider); err != nil {
+		*req.Provider, *req.Region, *req.URL); err != nil {
 		h.logger.ErrorContext(r.Context(), "email settings: update", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
 		return
@@ -458,9 +497,12 @@ func (h *Handler) PatchEmailSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if req.Key != nil {
-		if err := h.storeEmailSecret(r.Context(), tx, secretEmailAPIKey, *req.Key); err != nil {
-			h.logger.ErrorContext(r.Context(), "email settings: api key", "error", err)
+	for which, value := range map[emailSecret]*string{secretEmailAPIKey: req.Key, secretEmailAPISecret: req.Secret} {
+		if value == nil {
+			continue
+		}
+		if err := h.storeEmailSecret(r.Context(), tx, which, *value); err != nil {
+			h.logger.ErrorContext(r.Context(), "email settings: api credentials", "error", err)
 			h.writeError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
@@ -544,8 +586,8 @@ func testEmailErrorMessage(err error, transport EmailTransport) string {
 
 	case errors.Is(err, mailer.ErrUnreachable) && service != "":
 		return "Could not reach " + address + ". Delivery is set to the " + service + " API over " +
-			"HTTPS, so this is a network or provider problem rather than a settings one. " +
-			"Check that outbound HTTPS is allowed and try again."
+			"HTTPS, so this is usually a network or provider problem. Check that outbound HTTPS " +
+			"is allowed, and the API address or region if you entered one, then try again."
 
 	case errors.Is(err, mailer.ErrUnreachable):
 		return "Could not reach the SMTP server: the connection timed out or was refused. " +

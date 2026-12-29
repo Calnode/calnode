@@ -1328,6 +1328,11 @@
 				"serviceHint": "Envoie en HTTPS : fonctionne donc aussi chez les hébergeurs qui bloquent SMTP.",
 				"switchHint": "L'enregistrement supprime la clé d'API enregistrée pour le service précédent.",
 				"key": "Clé d'API",
+				"accessKey": "Clé d'API / ID de clé d'accès",
+				"secret": "Clé secrète",
+				"region": "Région",
+				"urlOptional": "Adresse de l'API (facultatif)",
+				"alternateUrls": "Laissez vide pour la valeur par défaut. Autres régions : {urls}",
 				"plainInvites": "{service} ne permet pas de signaler une invitation de calendrier comme telle : elle peut arriver sous forme de simple fichier .ics, sans boutons Accepter et Refuser. Cela ne concerne que les types de rendez-vous dont Calnode envoie les invitations."
 			}
 		},

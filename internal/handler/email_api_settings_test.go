@@ -59,6 +59,45 @@ func TestPatchEmailSettings_apiProvider(t *testing.T) {
 	}
 }
 
+// The secret and the region are kept and dropped like the key.
+func TestPatchEmailSettings_secretAndRegion(t *testing.T) {
+	h, key := setupEmailHandler(t)
+	resp := patchEmail(t, h, key, `{"email_provider":"ses","email_api_key":"AKIA1","email_api_secret":" s3cr3t ",
+		"email_api_region":"eu-west-1","email_from":"a@example.com"}`)
+	if resp["transport"] != "ses" || resp["email_api_secret_set"] != true {
+		t.Errorf("not stored: %v", resp)
+	}
+	if raw, _ := json.Marshal(resp); strings.Contains(string(raw), "s3cr3t") {
+		t.Error("the secret came back out")
+	}
+	resp = patchEmail(t, h, key, `{"email_provider":"ses","email_api_region":"us-east-1","email_api_url":""}`)
+	if resp["email_api_key_set"] != true || resp["email_api_secret_set"] != true || resp["email_api_region"] != "us-east-1" {
+		t.Errorf("changing the region must keep the stored credentials: %v", resp)
+	}
+	if msg := refuseEmailPatch(t, h, key, `{"email_provider":"brevo"}`); !strings.Contains(msg, "Brevo needs an API key") {
+		t.Errorf("message = %s", msg)
+	}
+	resp = patchEmail(t, h, key, `{"email_provider":"brevo","email_api_key":"xkeysib"}`)
+	if resp["transport"] != "brevo" || resp["email_api_secret_set"] != false || resp["email_api_region"] != "" {
+		t.Errorf("settings of the previous provider survived: %v", resp)
+	}
+}
+
+func TestPatchEmailSettings_apiProviderValidation(t *testing.T) {
+	h, key := setupEmailHandler(t)
+	const ses = `"email_provider":"ses","email_api_key":"k"`
+	for body, want := range map[string]string{
+		`{` + ses + `}`:                        "secret key",
+		`{` + ses + `,"email_api_secret":"s"}`: "needs a region",
+		`{` + ses + `,"email_api_secret":"s","email_api_region":"r","email_api_url":"ftp://x"}`:                       "email_api_url",
+		`{` + ses + `,"email_api_secret":"s","email_api_region":"r","email_api_url":"http://169.254.169.254/latest"}`: "metadata",
+	} {
+		if msg := refuseEmailPatch(t, h, key, body); !strings.Contains(msg, want) {
+			t.Errorf("%s\n  message = %s, want it to mention %q", body, msg, want)
+		}
+	}
+}
+
 // Resend and SMTP are explicit choices too: with SMTP chosen, a Resend key that is only
 // there for RSVP tracking must not take over the sending.
 func TestPatchEmailSettings_explicitChoice(t *testing.T) {

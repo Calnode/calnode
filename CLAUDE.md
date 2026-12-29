@@ -209,8 +209,9 @@ SMTP host selects SMTP. Nothing usable is `Noop`.
   explicitly; if invites ever arrive as plain attachments, look there first
   (`TestICSAttachmentKeepsItsMethodParameter`).
 - **Adding an email service = one entry in `APIProviders`** plus a request test. The settings
-  page reads the list from the API, so it needs no change there. If the API
-  cannot keep the invite's `method=REQUEST`, set `PlainInvites`.
+  page reads the list from the API, so it needs no change there. Prefer an endpoint that takes
+  raw MIME: then the invite's `method=REQUEST` arrives as built. If the attachment type field
+  cannot keep it, set `PlainInvites`.
 - Adding a secret to email settings: use `storeEmailSecret`, and make the JSON field a
   **pointer** so "omitted" (keep) stays distinguishable from `""` (clear).
 
