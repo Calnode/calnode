@@ -232,6 +232,18 @@ export type GoogleSettings = {
 	base_url: string;
 };
 
+export type MicrosoftSettings = {
+	client_id: string;
+	client_secret_set: boolean;
+	/** "common", or a directory ID / domain that limits sign-in to one organization. */
+	tenant: string;
+	configured: boolean;
+	/** Running on the MICROSOFT_* environment variables, with nothing stored here. */
+	from_env: boolean;
+	/** Identity host the server builds OAuth redirect URIs from. */
+	base_url: string;
+};
+
 export type ZoomSettings = {
 	client_id: string;
 	client_secret_set: boolean;

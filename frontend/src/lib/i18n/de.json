@@ -323,7 +323,7 @@
 		"noProvider": {
 			"title": "Kein Kalenderanbieter konfiguriert",
 			"body": "Hinterlegen Sie Google-OAuth-Zugangsdaten unter {google} oder legen Sie die Microsoft-Zugangsdaten (Outlook) über Umgebungsvariablen fest und starten Sie anschließend den Server neu.",
-			"googleLink": "Einstellungen → Google OAuth"
+			"googleLink": "Einstellungen → Google"
 		},
 		"provider": {
 			"google": "Google Kalender",
@@ -331,8 +331,8 @@
 			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)"
 		},
 		"setup": {
-			"google": "Einrichtung unter Einstellungen → Google OAuth",
-			"microsoft": "Siehe Einrichtungsanleitung"
+			"google": "Einrichtung unter Einstellungen → Google",
+			"microsoft": "Einrichtung unter Einstellungen → Microsoft 365"
 		},
 		"checkedForConflicts": "auf Konflikte geprüft",
 		"reconnectNeeded": "Neue Verbindung erforderlich — trennen Sie die Verbindung und verbinden Sie den Kalender erneut.",
@@ -1015,7 +1015,8 @@
 			"notifications": "Benachrichtigungen",
 			"branding": "Erscheinungsbild",
 			"email": "E-Mail",
-			"google": "Google OAuth",
+			"google": "Google",
+			"microsoft": "Microsoft 365",
 			"zoom": "Zoom",
 			"video": "Video",
 			"storage": "Speicher",
@@ -1343,7 +1344,7 @@
 				"step6": "Fügen Sie beides in das Formular unten ein und speichern Sie."
 			},
 			"oauth": {
-				"title": "Google OAuth",
+				"title": "Google",
 				"subtitle": "Ermöglicht die Anmeldung mit Google und die Integration von Google Kalender."
 			},
 			"clientId": "Client ID",
@@ -1361,6 +1362,35 @@
 			"error": {
 				"load": "Google-Einstellungen konnten nicht geladen werden",
 				"save": "Google-Einstellungen konnten nicht gespeichert werden"
+			}
+		},
+		"microsoft": {
+			"setup": {
+				"title": "Einrichtungsanleitung",
+				"step1": "Öffnen Sie {console} und gehen Sie zu „App registrations“ → „New registration“.",
+				"console": "entra.microsoft.com",
+				"step2": "Wählen Sie unter „Supported account types“ Konten in beliebigen Organisationsverzeichnissen und persönliche Microsoft-Konten. Soll nur Ihre eigene Organisation Zugriff haben, wählen Sie die Option für einen einzelnen Mandanten und tragen Sie unten Ihre „Directory (tenant) ID“ ein.",
+				"step3": "Wählen Sie unter „Redirect URI“ den Typ „Web“ und fügen Sie beide unten angezeigten URLs hinzu. Die zweite können Sie nach der Registrierung unter „Authentication“ ergänzen.",
+				"step4": "Gehen Sie zu „API permissions“ → „Add a permission“ → „Microsoft Graph“ → „Delegated permissions“ und fügen Sie openid, profile, email, offline_access, User.Read und Calendars.ReadWrite hinzu.",
+				"step5": "Gehen Sie zu „Certificates & secrets“ → „New client secret“. Kopieren Sie sofort den Wert unter „Value“, nicht die „Secret ID“: Microsoft zeigt ihn nur einmal an.",
+				"step6": "Kopieren Sie die „Application (client) ID“ aus „Overview“, fügen Sie beides in das Formular unten ein und speichern Sie."
+			},
+			"title": "Microsoft 365",
+			"subtitle": "Ermöglicht die Anmeldung mit Microsoft und die Integration von Outlook-Kalendern.",
+			"fromEnv": "Derzeit werden die Umgebungsvariablen MICROSOFT_* verwendet. Hier gespeicherte Zugangsdaten haben Vorrang.",
+			"clientId": "Application (client) ID",
+			"clientSecret": "Client Secret (Value)",
+			"tenant": "Mandant (Tenant)",
+			"tenantHint": "Lassen Sie „common“ für beliebige Geschäfts-, Schul- oder private Konten stehen, oder geben Sie Ihre „Directory (tenant) ID“ ein, um nur eine Organisation zuzulassen.",
+			"redirectHint": "Diese müssen in Microsoft Entra bei Ihrer App eingetragen sein („Authentication“ → „Web“ → „Redirect URIs“).",
+			"expires": "Client Secrets laufen ab. Erstellen Sie vorher in Microsoft Entra ein neues und fügen Sie es hier ein.",
+			"toast": {
+				"saved": "Gespeichert. Verbinden Sie Ihr Konto jetzt auf der Seite „Kalender“",
+				"cleared": "Gespeichert"
+			},
+			"error": {
+				"load": "Microsoft-Einstellungen konnten nicht geladen werden",
+				"save": "Microsoft-Einstellungen konnten nicht gespeichert werden"
 			}
 		},
 		"zoom": {

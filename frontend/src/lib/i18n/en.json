@@ -323,7 +323,7 @@
 		"noProvider": {
 			"title": "No calendar provider configured",
 			"body": "Add Google OAuth credentials in {google}, or set the Microsoft (Outlook) credentials via environment variables, then restart the server.",
-			"googleLink": "Settings → Google OAuth"
+			"googleLink": "Settings → Google"
 		},
 		"provider": {
 			"google": "Google Calendar",
@@ -331,8 +331,8 @@
 			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)"
 		},
 		"setup": {
-			"google": "Set up in Settings → Google OAuth",
-			"microsoft": "See setup docs"
+			"google": "Set up in Settings → Google",
+			"microsoft": "Set up in Settings → Microsoft 365"
 		},
 		"checkedForConflicts": "checked for conflicts",
 		"reconnectNeeded": "Reconnect needed — disconnect and connect again.",
@@ -1015,7 +1015,8 @@
 			"notifications": "Notifications",
 			"branding": "Branding",
 			"email": "Email",
-			"google": "Google OAuth",
+			"google": "Google",
+			"microsoft": "Microsoft 365",
 			"zoom": "Zoom",
 			"video": "Video",
 			"storage": "Storage",
@@ -1343,7 +1344,7 @@
 				"step6": "Paste them into the form below and save."
 			},
 			"oauth": {
-				"title": "Google OAuth",
+				"title": "Google",
 				"subtitle": "Enables Google sign-in and Google Calendar integration."
 			},
 			"clientId": "Client ID",
@@ -1361,6 +1362,35 @@
 			"error": {
 				"load": "Could not load Google settings",
 				"save": "Could not save Google settings"
+			}
+		},
+		"microsoft": {
+			"setup": {
+				"title": "Setup instructions",
+				"step1": "Go to {console} and open App registrations → New registration.",
+				"console": "entra.microsoft.com",
+				"step2": "Under Supported account types, choose accounts in any organizational directory and personal Microsoft accounts. If only your own organization may connect, choose the single-tenant option and enter your Directory (tenant) ID below.",
+				"step3": "Under Redirect URI, choose Web and add both URLs shown below. You can add the second one under Authentication after registering.",
+				"step4": "Go to API permissions → Add a permission → Microsoft Graph → Delegated permissions and add openid, profile, email, offline_access, User.Read and Calendars.ReadWrite.",
+				"step5": "Go to Certificates & secrets → New client secret. Copy the Value right away, not the Secret ID: Microsoft shows it only once.",
+				"step6": "Copy the Application (client) ID from Overview, paste both into the form below and save."
+			},
+			"title": "Microsoft 365",
+			"subtitle": "Enables Microsoft sign-in and Outlook calendar integration.",
+			"fromEnv": "Currently using the MICROSOFT_* environment variables. Credentials saved here take precedence.",
+			"clientId": "Application (client) ID",
+			"clientSecret": "Client secret (Value)",
+			"tenant": "Tenant",
+			"tenantHint": "Keep \"common\" for any work, school or personal account, or enter your Directory (tenant) ID to allow one organization only.",
+			"redirectHint": "These must be registered on your app in Microsoft Entra (Authentication → Web → Redirect URIs).",
+			"expires": "Client secrets expire. Create a new one in Microsoft Entra before that date and paste it here.",
+			"toast": {
+				"saved": "Saved. Go to Calendar to connect your account",
+				"cleared": "Saved"
+			},
+			"error": {
+				"load": "Could not load Microsoft settings",
+				"save": "Could not save Microsoft settings"
 			}
 		},
 		"zoom": {
