@@ -10,7 +10,7 @@ import (
 )
 
 // OAuthEnv holds the Google and Microsoft app credentials set through environment
-// variables. Google credentials saved in Settings take precedence over them.
+// variables. Credentials saved in Settings take precedence over them.
 type OAuthEnv struct {
 	GoogleClientID, GoogleClientSecret                        string
 	MicrosoftClientID, MicrosoftClientSecret, MicrosoftTenant string
@@ -23,8 +23,8 @@ func (h *Handler) SetOAuthEnv(env OAuthEnv) { h.oauthEnv = env }
 
 // ReloadCalendarProviders builds the calendar service and the Google and Microsoft sign-in
 // from the current settings. It is the only place that decides which providers exist: boot
-// and the Google settings page both call it, so that saving one provider's credentials
-// cannot drop the others.
+// and the Google and Microsoft settings pages all call it, so that saving one provider's
+// credentials cannot drop the others.
 func (h *Handler) ReloadCalendarProviders() {
 	env := h.oauthEnv
 	encKeyHex := hex.EncodeToString(h.encKey[:])
@@ -49,6 +49,11 @@ func (h *Handler) ReloadCalendarProviders() {
 		h.authMu.Unlock()
 	}
 
+	if stored, err := LoadMicrosoftSettingsFromDB(h.db, h.encKey); err != nil {
+		h.logger.Warn("microsoft settings: could not load from database", "error", err)
+	} else if stored != nil {
+		env.MicrosoftClientID, env.MicrosoftClientSecret, env.MicrosoftTenant = stored.ClientID, stored.ClientSecret, stored.Tenant
+	}
 	if env.MicrosoftClientID != "" && env.MicrosoftClientSecret != "" {
 		h.SetMicrosoftAuth(env.MicrosoftClientID, env.MicrosoftClientSecret, env.MicrosoftTenant, h.baseURL+"/v1/auth/microsoft/callback", env.CookieSecure)
 		if mc, err := microsoft.New(h.db, env.MicrosoftClientID, env.MicrosoftClientSecret, env.MicrosoftTenant, calRedirect, encKeyHex); err != nil {
@@ -56,6 +61,10 @@ func (h *Handler) ReloadCalendarProviders() {
 		} else {
 			svc.Register(mc)
 		}
+	} else {
+		h.authMu.Lock()
+		h.microsoftAuth = nil
+		h.authMu.Unlock()
 	}
 
 	// CalDAV needs no instance-level app: each host connects their own server with an app

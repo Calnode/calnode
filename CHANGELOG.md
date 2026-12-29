@@ -43,6 +43,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Microsoft 365 can be set up in Settings.** Settings → Microsoft 365 takes the Entra
+  client ID, secret and tenant, shows the redirect URIs to register and applies without a
+  restart, like Google. The `MICROSOFT_*` environment variables keep working as the fallback.
+  The Google OAuth page next to it is now called Google.
 - **Booking colours can be themed with CSS custom properties.** Every colour on the booking
   page, the manage page, the directory and the embed widget now reads a `--booking-*`
   property (`--booking-bg`, `--booking-text`, `--booking-border`, ...) whose fallback is

@@ -196,15 +196,18 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		logger.Info("webhook worker started")
 	}
 
-	// Same silent-override trap as SMTP above (#238): stored Google settings win over the
-	// environment.
-	if dbGoogle, err := handler.LoadGoogleSettingsFromDB(db, encKey); err == nil && dbGoogle != nil {
-		if ignored := shadowedEnv([]envEntry{
-			{"GOOGLE_CLIENT_ID", cfg.GoogleClientID, dbGoogle.ClientID},
-		}); len(ignored) > 0 {
-			logger.Warn("Google OAuth: ignoring environment settings — the database configuration takes precedence; change it in Settings → Google, or clear the stored settings there to fall back to the environment",
-				"ignored", ignored)
-		}
+	// Same silent-override trap as SMTP above (#238), for the two OAuth apps whose stored
+	// settings win over the environment.
+	var stored []envEntry
+	if g, err := handler.LoadGoogleSettingsFromDB(db, encKey); err == nil && g != nil {
+		stored = append(stored, envEntry{"GOOGLE_CLIENT_ID", cfg.GoogleClientID, g.ClientID})
+	}
+	if ms, err := handler.LoadMicrosoftSettingsFromDB(db, encKey); err == nil && ms != nil {
+		stored = append(stored, envEntry{"MICROSOFT_CLIENT_ID", cfg.MicrosoftClientID, ms.ClientID})
+	}
+	if ignored := shadowedEnv(stored); len(ignored) > 0 {
+		logger.Warn("OAuth: ignoring environment settings — the database configuration takes precedence; change it in Settings → Google or Microsoft 365, or clear the stored settings there to fall back to the environment",
+			"ignored", ignored)
 	}
 
 	h.SetOAuthEnv(handler.OAuthEnv{
@@ -396,6 +399,8 @@ func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logge
 	mux.HandleFunc("POST /v1/settings/email/rsvp-webhook", settingsRL(h.RequireAuth(h.SetupRSVPWebhook)))
 	mux.HandleFunc("GET /v1/settings/google", h.RequireAuth(h.GetGoogleSettings))
 	mux.HandleFunc("PATCH /v1/settings/google", settingsRL(h.RequireAuth(h.PatchGoogleSettings)))
+	mux.HandleFunc("GET /v1/settings/microsoft", h.RequireAuth(h.GetMicrosoftSettings))
+	mux.HandleFunc("PATCH /v1/settings/microsoft", settingsRL(h.RequireAuth(h.PatchMicrosoftSettings)))
 	mux.HandleFunc("GET /v1/settings/zoom", h.RequireAuth(h.GetZoomSettings))
 	mux.HandleFunc("PATCH /v1/settings/zoom", settingsRL(h.RequireAuth(h.PatchZoomSettings)))
 	mux.HandleFunc("GET /v1/settings/livekit", h.RequireAuth(h.GetLiveKitSettings))

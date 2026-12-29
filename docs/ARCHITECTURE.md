@@ -50,14 +50,15 @@ app you must `pnpm build` in `frontend/` **and** rebuild/restart the Go binary
   - `BASE_URL` — identity host (OAuth callbacks, admin UI, invites)
   - `PUBLIC_BASE_URL` — booker-facing host (booking links, emails); defaults to BASE_URL. The split lets a tenant put the team on a custom domain (`book.acme.com`) while OAuth/admin stay on the identity host (see §16).
   - `CALNODE_ENCRYPTION_KEY` (platform secret / KEK input), `CALNODE_RECOVERY_SECRET` (escrow)
-  - `SMTP_*` and `GOOGLE_CLIENT_ID/SECRET` (also settable at runtime in DB settings, which take priority)
-  - `MICROSOFT_CLIENT_ID/SECRET` and `MICROSOFT_TENANT` (default `common`; use the
-    multi-tenant `common` so any work/personal Microsoft account can connect/sign in)
+  - `SMTP_*`, `GOOGLE_CLIENT_ID/SECRET`, and `MICROSOFT_CLIENT_ID/SECRET` with
+    `MICROSOFT_TENANT` (also settable at runtime in DB settings, which take priority; the
+    tenant defaults to the multi-tenant `common`, so any work/personal Microsoft account can
+    connect/sign in)
   - `COOKIE_SECURE` (defaults true when BASE_URL is https)
 - Startup (`internal/server/server.go: New`): open DB → run goose migrations →
   open keyvault (unwrap DEK) → configure mailer (DB settings override env) → start
-  webhook/reminder **worker** → `ReloadCalendarProviders`: load Google creds (DB > env),
-  build one `calendar.Service`, **register every configured provider** and wire up the
+  webhook/reminder **worker** → `ReloadCalendarProviders`: load Google and Microsoft
+  creds (DB > env), build one `calendar.Service`, **register every configured provider** and wire up the
   matching **OAuth login** (Google and/or Microsoft) → **start the calendar reconciler** →
   register routes → return handler + a `drain` func.
 - Ops endpoints: `GET /healthz`, `GET /readyz` (readiness gate), `GET /version`
@@ -128,8 +129,8 @@ partial unique index covers) — no TOCTOU between concurrent bookings.
 - **Integrations/secrets:** `calendar_connections` (per-user OAuth tokens, encrypted;
   `provider` = `google`|`microsoft`, `is_destination`/`check_conflicts` roles, and
   `account_kind` work|personal from migration 00032),
-  `server_settings` (a **singleton** row id=1 holding SMTP + Google creds —
-  encrypted `smtp_pass_enc`, `google_client_secret_enc`), `crypto_keystore` (wrapped
+  `server_settings` (a **singleton** row id=1 holding SMTP + OAuth app creds —
+  encrypted `smtp_pass_enc`, `google_client_secret_enc`, `microsoft_client_secret_enc`), `crypto_keystore` (wrapped
   DEK + recovery escrow), `webhooks` + `webhook_deliveries`, `jobs` (worker queue).
 
 All timestamps are **UTC**. Times are rendered in the host's / booker's local tz
@@ -170,7 +171,8 @@ in a new path.
   `google_client_secret_enc`, `zoom_client_secret_enc`, `llm_api_key_enc`,
   `stripe_secret_key_enc`, `stripe_webhook_secret_enc`, `livekit_api_secret_enc`,
   `stt_api_key_enc` (Deepgram). Migration `00083` adds a fifth table,
-  `user_totp.secret_enc` (two-factor secrets, §6). Grep `_enc` across `internal/db/migrations/*.sql` for
+  `user_totp.secret_enc` (two-factor secrets, §6), and `00088` adds
+  `server_settings.microsoft_client_secret_enc`. Grep `_enc` across `internal/db/migrations/*.sql` for
   the current authoritative list — new integrations keep adding columns here.
 - The DEK is stored **wrapped** in `crypto_keystore`, encrypted by a **KEK** =
   `Argon2id(CALNODE_ENCRYPTION_KEY)` — params **64 MiB / 3 iterations / 2 lanes**,
@@ -603,8 +605,8 @@ Calnode talks to calendars through a **provider abstraction**, not a single vend
 - **Providers:** `internal/gcal` (Google) and `internal/calendar/microsoft`
   (Microsoft 365 / Outlook via Graph). Both implement `Provider`.
   **`Handler.ReloadCalendarProviders` is the only place that decides which are
-  `Register`ed**: boot and the Google settings page both call it, so saving one provider's
-  credentials cannot drop another.
+  `Register`ed**: boot and the Google and Microsoft settings pages all call it, so saving one
+  provider's credentials cannot drop another.
 - **One calendar per user.** On a successful connect the callback calls
   `Service.RetainOnly(userID, provider)`, deleting any prior connection on a
   different provider — so connecting Microsoft replaces a previous Google connection
