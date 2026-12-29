@@ -56,11 +56,10 @@ app you must `pnpm build` in `frontend/` **and** rebuild/restart the Go binary
   - `COOKIE_SECURE` (defaults true when BASE_URL is https)
 - Startup (`internal/server/server.go: New`): open DB → run goose migrations →
   open keyvault (unwrap DEK) → configure mailer (DB settings override env) → start
-  webhook/reminder **worker** → load Google creds (DB > env) → build one
-  `calendar.Service` and **register every configured provider** (Google, Microsoft) →
-  wire up the matching **OAuth login** providers (Google and/or Microsoft) → if any
-  calendar is configured, **start the calendar reconciler** → register routes →
-  return handler + a `drain` func.
+  webhook/reminder **worker** → `ReloadCalendarProviders`: load Google creds (DB > env),
+  build one `calendar.Service`, **register every configured provider** and wire up the
+  matching **OAuth login** (Google and/or Microsoft) → **start the calendar reconciler** →
+  register routes → return handler + a `drain` func.
 - Ops endpoints: `GET /healthz`, `GET /readyz` (readiness gate), `GET /version`
   (build stamp from `internal/buildinfo`).
 - Graceful shutdown drains the worker and in-flight requests before `db.Close()`.
@@ -602,8 +601,10 @@ Calnode talks to calendars through a **provider abstraction**, not a single vend
   right backend. Booking/slot/reconciler code talks only to `*calendar.Service` —
   never a concrete provider.
 - **Providers:** `internal/gcal` (Google) and `internal/calendar/microsoft`
-  (Microsoft 365 / Outlook via Graph). Both implement `Provider`. One `Service` is
-  built at startup (`internal/server`) and each configured backend is `Register`ed.
+  (Microsoft 365 / Outlook via Graph). Both implement `Provider`.
+  **`Handler.ReloadCalendarProviders` is the only place that decides which are
+  `Register`ed**: boot and the Google settings page both call it, so saving one provider's
+  credentials cannot drop another.
 - **One calendar per user.** On a successful connect the callback calls
   `Service.RetainOnly(userID, provider)`, deleting any prior connection on a
   different provider — so connecting Microsoft replaces a previous Google connection
@@ -715,7 +716,7 @@ can fix. Hosts' calendar events are not updated with the answer: no provider has
 event" write op yet.
 
 **Adding another provider (Apple/iCloud, CalDAV):** implement `calendar.Provider`,
-register it in `internal/server`, set `InvitesGuests()` correctly (drives the `.ics`
+register it in `Handler.ReloadCalendarProviders`, set `InvitesGuests()` correctly (drives the `.ics`
 gate above), and extend `providerMintsPlatform`/`CanAutoGenerate` if it offers a
 native meeting platform.
 

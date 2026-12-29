@@ -2,13 +2,10 @@ package handler
 
 import (
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 
-	"github.com/calnode/calnode/internal/calendar"
-	"github.com/calnode/calnode/internal/gcal"
 	"github.com/calnode/calnode/internal/secret"
 )
 
@@ -103,10 +100,7 @@ func (h *Handler) PatchGoogleSettings(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
-		h.SetCalendar(nil)
-		h.authMu.Lock()
-		h.googleAuth = nil
-		h.authMu.Unlock()
+		h.ReloadCalendarProviders()
 		h.GetGoogleSettings(w, r)
 		return
 	}
@@ -139,43 +133,6 @@ func (h *Handler) PatchGoogleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Hot-reload: resolve the active secret and reinitialise gcal + Google auth
-	// so changes take effect without a server restart.
-	resolvedSecret := req.ClientSecret
-	if resolvedSecret == "" {
-		var secretEnc string
-		if err := h.db.QueryRowContext(r.Context(),
-			`SELECT google_client_secret_enc FROM server_settings WHERE id = 1`).
-			Scan(&secretEnc); err != nil {
-			h.logger.ErrorContext(r.Context(), "google settings: re-read secret", "error", err)
-			h.writeError(w, http.StatusInternalServerError, "internal error")
-			return
-		}
-		if secretEnc != "" {
-			var decErr error
-			resolvedSecret, decErr = secret.Decrypt(h.encKey, secretEnc)
-			if decErr != nil {
-				h.logger.ErrorContext(r.Context(), "google settings: decrypt existing secret", "error", decErr)
-				h.writeError(w, http.StatusInternalServerError, "internal error")
-				return
-			}
-		}
-	}
-
-	if resolvedSecret != "" {
-		encKeyHex := hex.EncodeToString(h.encKey[:])
-		gc, err := gcal.New(h.db, req.ClientID, resolvedSecret, h.baseURL+"/v1/calendar/callback", encKeyHex)
-		if err != nil {
-			h.logger.ErrorContext(r.Context(), "google settings: hot-reload gcal failed", "error", err)
-			h.writeError(w, http.StatusInternalServerError, "failed to initialize calendar client")
-			return
-		}
-		svc := calendar.NewService(h.db)
-		svc.Register(gc)
-		h.SetCalendar(svc)
-		h.SetGoogleAuth(req.ClientID, resolvedSecret, h.baseURL+"/v1/auth/callback", h.secureCookie)
-		h.logger.Info("google settings: credentials updated and gcal hot-reloaded")
-	}
-
+	h.ReloadCalendarProviders()
 	h.GetGoogleSettings(w, r)
 }

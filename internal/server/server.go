@@ -9,12 +9,8 @@ import (
 	"time"
 
 	"github.com/calnode/calnode/frontend"
-	"github.com/calnode/calnode/internal/caldav"
-	"github.com/calnode/calnode/internal/calendar"
-	"github.com/calnode/calnode/internal/calendar/microsoft"
 	"github.com/calnode/calnode/internal/config"
 	"github.com/calnode/calnode/internal/demo"
-	"github.com/calnode/calnode/internal/gcal"
 	"github.com/calnode/calnode/internal/handler"
 	"github.com/calnode/calnode/internal/livekit"
 	"github.com/calnode/calnode/internal/llm"
@@ -200,16 +196,9 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		logger.Info("webhook worker started")
 	}
 
-	// DB Google settings take priority over env vars.
-	googleClientID := cfg.GoogleClientID
-	googleClientSecret := cfg.GoogleClientSecret
-	if dbGoogle, dbGoogleErr := handler.LoadGoogleSettingsFromDB(db, encKey); dbGoogleErr != nil {
-		logger.Warn("google settings: could not load from database", "error", dbGoogleErr)
-	} else if dbGoogle != nil {
-		googleClientID = dbGoogle.ClientID
-		googleClientSecret = dbGoogle.ClientSecret
-		logger.Info("Google OAuth: credentials loaded from database")
-		// Same silent-override trap as SMTP above (#238).
+	// Same silent-override trap as SMTP above (#238): stored Google settings win over the
+	// environment.
+	if dbGoogle, err := handler.LoadGoogleSettingsFromDB(db, encKey); err == nil && dbGoogle != nil {
 		if ignored := shadowedEnv([]envEntry{
 			{"GOOGLE_CLIENT_ID", cfg.GoogleClientID, dbGoogle.ClientID},
 		}); len(ignored) > 0 {
@@ -218,55 +207,13 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		}
 	}
 
-	// Build one calendar Service and register every configured provider into it.
-	calSvc := calendar.NewService(db)
-	calRedirect := cfg.BaseURL + "/v1/calendar/callback"
-
-	if googleClientID != "" {
-		authRedirect := cfg.BaseURL + "/v1/auth/callback"
-		h.SetGoogleAuth(googleClientID, googleClientSecret, authRedirect, cfg.CookieSecure)
-		logger.Info("Google OAuth login configured", "redirect_url", authRedirect)
-
-		gc, err := gcal.New(db, googleClientID, googleClientSecret, calRedirect, cfg.EncryptionKey)
-		if err != nil {
-			logger.Error("gcal: init failed", "error", err)
-		} else {
-			calSvc.Register(gc)
-			logger.Info("Google Calendar configured", "redirect_url", calRedirect)
-		}
-	} else {
-		logger.Info("Google OAuth not configured — add credentials in Settings or set GOOGLE_CLIENT_ID")
-	}
-
-	if cfg.MicrosoftClientID != "" && cfg.MicrosoftClientSecret != "" {
-		msAuthRedirect := cfg.BaseURL + "/v1/auth/microsoft/callback"
-		h.SetMicrosoftAuth(cfg.MicrosoftClientID, cfg.MicrosoftClientSecret, cfg.MicrosoftTenant, msAuthRedirect, cfg.CookieSecure)
-		logger.Info("Microsoft OAuth login configured", "redirect_url", msAuthRedirect)
-
-		mc, err := microsoft.New(db, cfg.MicrosoftClientID, cfg.MicrosoftClientSecret, cfg.MicrosoftTenant, calRedirect, cfg.EncryptionKey)
-		if err != nil {
-			logger.Error("microsoft: init failed", "error", err)
-		} else {
-			calSvc.Register(mc)
-			logger.Info("Microsoft 365 calendar configured", "tenant", cfg.MicrosoftTenant)
-		}
-	}
-
-	// CalDAV (Apple iCloud / Fastmail / Nextcloud / generic): unlike Google/Microsoft it
-	// needs no instance-level OAuth app — each host connects their own server with an
-	// app-specific password — so it's always available. Registered last so it never displaces
-	// Google/Microsoft as the OAuth-callback primary.
-	if cdav, err := caldav.New(db, cfg.EncryptionKey); err != nil {
-		logger.Error("caldav: init failed", "error", err)
-	} else {
-		calSvc.Register(cdav)
-		logger.Info("CalDAV calendar configured")
-	}
-
-	if calSvc.Any() {
-		h.SetCalendar(calSvc)
-		h.StartCalendarReconciler(ctx)
-	}
+	h.SetOAuthEnv(handler.OAuthEnv{
+		GoogleClientID: cfg.GoogleClientID, GoogleClientSecret: cfg.GoogleClientSecret,
+		MicrosoftClientID: cfg.MicrosoftClientID, MicrosoftClientSecret: cfg.MicrosoftClientSecret,
+		MicrosoftTenant: cfg.MicrosoftTenant, CookieSecure: cfg.CookieSecure,
+	})
+	h.ReloadCalendarProviders()
+	h.StartCalendarReconciler(ctx)
 
 	// Optional LLM layer (PRD §8.11) — off unless configured + enabled in Settings.
 	if llmCfg, err := handler.LoadLLMSettingsFromDB(db, encKey); err != nil {
