@@ -1246,19 +1246,17 @@
 			"title": "Email",
 			"subtitle": "How Calnode sends booking emails.",
 			"transport": {
-				"resend": "Sending via Resend API",
 				"smtp": "Sending via SMTP",
-				"none": "Not configured"
+				"none": "Not configured",
+				"api": "Sending via {service}"
 			},
 			"resend": {
 				"title": "Resend API key",
-				"hint": "Sends over HTTPS instead of SMTP. Use this if your host blocks SMTP.",
 				"removeKey": "Remove key",
-				"willRemove": "Will be removed on save; SMTP will be used instead.",
-				"railwayHint": "Many hosts (including Railway below Pro) block outbound SMTP entirely, which looks identical to a wrong password. An API key avoids that path."
+				"willRemove": "Will be removed on save.",
+				"stored": "A Resend API key is still stored."
 			},
 			"smtp": {
-				"dimmedHint": "Mail is being sent through the Resend API, so these SMTP settings are not in use. They are kept so you can switch back by removing the key above.",
 				"host": "SMTP host",
 				"hostPlaceholder": "smtp.gmail.com",
 				"port": "Port",
@@ -1275,7 +1273,9 @@
 				"starttls": "STARTTLS",
 				"starttlsHint": "Recommended for port 587",
 				"implicitTls": "Implicit TLS",
-				"implicitTlsHint": "For port 465 (SSL)"
+				"implicitTlsHint": "For port 465 (SSL)",
+				"option": "SMTP (your own mail server)",
+				"blockedHint": "Many hosts (including Railway below Pro) block outbound SMTP, which looks identical to a wrong password. If that happens, choose an email service instead."
 			},
 			"sendTest": "Send test email",
 			"rsvp": {
@@ -1283,7 +1283,7 @@
 				"subtitle": "For event types whose invites Calnode sends. Bookers' Yes / No / Maybe comes back through Resend and shows on the booking.",
 				"on": "On",
 				"off": "Off",
-				"fullAccessKey": "Needs a Full access Resend API key above: Calnode uses it to set up the webhook and to read replies. A sending-only key can't do either.",
+				"fullAccessKey": "Needs a Full access Resend API key: Calnode uses it to set up the webhook and to read replies. A sending-only key can't do either.",
 				"address": {
 					"label": "RSVP address",
 					"placeholder": "rsvp@reply.example.com",
@@ -1322,6 +1322,18 @@
 				"webhook": "Could not set up the webhook in Resend.",
 				"testSaveFirst": "Save your settings first, then try again.",
 				"test": "Could not send test email"
+			},
+			"api": {
+				"service": "Send email with",
+				"serviceHint": "Sends over HTTPS, so it also works on hosts that block SMTP.",
+				"switchHint": "Saving removes the API key stored for the previous service.",
+				"key": "API key",
+				"accessKey": "API key / access key ID",
+				"secret": "Secret key",
+				"region": "Region",
+				"urlOptional": "API address (optional)",
+				"alternateUrls": "Leave blank for the default. Other regions: {urls}",
+				"plainInvites": "{service} can't mark a calendar invite as an invitation, so it may arrive as a plain .ics file without Accept and Decline buttons. This only affects event types whose invites Calnode sends."
 			}
 		},
 		"google": {

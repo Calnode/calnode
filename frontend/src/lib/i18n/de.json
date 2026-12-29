@@ -1246,19 +1246,17 @@
 			"title": "E-Mail",
 			"subtitle": "So versendet Calnode Buchungs-E-Mails.",
 			"transport": {
-				"resend": "Versand über die Resend-API",
 				"smtp": "Versand über SMTP",
-				"none": "Nicht konfiguriert"
+				"none": "Nicht konfiguriert",
+				"api": "Versand über {service}"
 			},
 			"resend": {
 				"title": "Resend-API-Schlüssel",
-				"hint": "Versendet über HTTPS statt über SMTP. Nutzen Sie diese Option, wenn Ihr Hosting-Anbieter SMTP blockiert.",
 				"removeKey": "Schlüssel entfernen",
-				"willRemove": "Wird beim Speichern entfernt; danach wird SMTP verwendet.",
-				"railwayHint": "Viele Hosting-Anbieter (darunter Railway unterhalb des Pro-Tarifs) blockieren ausgehendes SMTP vollständig — das sieht genauso aus wie ein falsches Passwort. Mit einem API-Schlüssel umgehen Sie dieses Problem."
+				"willRemove": "Wird beim Speichern entfernt.",
+				"stored": "Es ist noch ein Resend-API-Schlüssel gespeichert."
 			},
 			"smtp": {
-				"dimmedHint": "E-Mails werden über die Resend-API versendet, daher sind diese SMTP-Einstellungen nicht aktiv. Sie bleiben erhalten, damit Sie durch Entfernen des Schlüssels oben wieder zurückwechseln können.",
 				"host": "SMTP-Server",
 				"hostPlaceholder": "smtp.gmail.com",
 				"port": "Port",
@@ -1275,7 +1273,9 @@
 				"starttls": "STARTTLS",
 				"starttlsHint": "Empfohlen für Port 587",
 				"implicitTls": "Implizites TLS",
-				"implicitTlsHint": "Für Port 465 (SSL)"
+				"implicitTlsHint": "Für Port 465 (SSL)",
+				"option": "SMTP (eigener Mailserver)",
+				"blockedHint": "Viele Hosting-Anbieter (darunter Railway unterhalb des Pro-Tarifs) blockieren ausgehendes SMTP — das sieht genauso aus wie ein falsches Passwort. Wählen Sie in diesem Fall einen E-Mail-Dienst."
 			},
 			"sendTest": "Test-E-Mail senden",
 			"rsvp": {
@@ -1283,7 +1283,7 @@
 				"subtitle": "Für Terminarten, deren Einladungen Calnode versendet. Die Antworten der Teilnehmer (Ja / Nein / Vielleicht) gelangen über Resend zurück und werden bei der Buchung angezeigt.",
 				"on": "Aktiv",
 				"off": "Inaktiv",
-				"fullAccessKey": "Erfordert oben einen Resend-API-Schlüssel mit der Berechtigung „Full access“: Calnode nutzt ihn, um den Webhook einzurichten und Antworten abzurufen. Ein Schlüssel, der nur zum Versenden berechtigt ist, kann beides nicht.",
+				"fullAccessKey": "Erfordert einen Resend-API-Schlüssel mit der Berechtigung „Full access“: Calnode nutzt ihn, um den Webhook einzurichten und Antworten abzurufen. Ein Schlüssel, der nur zum Versenden berechtigt ist, kann beides nicht.",
 				"address": {
 					"label": "RSVP-Adresse",
 					"placeholder": "rsvp@reply.example.com",
@@ -1322,6 +1322,18 @@
 				"webhook": "Der Webhook konnte nicht in Resend eingerichtet werden.",
 				"testSaveFirst": "Speichern Sie zuerst Ihre Einstellungen und versuchen Sie es dann erneut.",
 				"test": "Test-E-Mail konnte nicht gesendet werden"
+			},
+			"api": {
+				"service": "E-Mails versenden mit",
+				"serviceHint": "Versendet über HTTPS und funktioniert daher auch bei Hosting-Anbietern, die SMTP blockieren.",
+				"switchHint": "Beim Speichern wird der für den bisherigen Dienst gespeicherte API-Schlüssel entfernt.",
+				"key": "API-Schlüssel",
+				"accessKey": "API-Schlüssel / Zugriffsschlüssel-ID",
+				"secret": "Geheimer Schlüssel",
+				"region": "Region",
+				"urlOptional": "API-Adresse (optional)",
+				"alternateUrls": "Leer lassen für den Standard. Andere Regionen: {urls}",
+				"plainInvites": "{service} kann eine Kalendereinladung nicht als Einladung kennzeichnen. Sie kommt daher möglicherweise als einfache .ics-Datei ohne Schaltflächen zum Zusagen und Ablehnen an. Das betrifft nur Terminarten, deren Einladungen Calnode versendet."
 			}
 		},
 		"google": {

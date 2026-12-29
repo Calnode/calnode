@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, type User, type EmailSettings } from '$lib/api';
+	import { api, type User, type EmailProvider, type EmailSettings } from '$lib/api';
 	import { currentUser } from '$lib/stores';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
+	import * as Select from '$lib/components/ui/select';
 	import { Switch } from '$lib/components/ui/switch';
 	import { toast } from 'svelte-sonner';
 	import { saveOnCmdS } from '$lib/save-shortcut';
@@ -24,9 +25,15 @@
 	let smtpStartTLS = $state(true);
 	let emailFrom = $state('');
 	let emailFromName = $state('Calnode');
+	// 'smtp', 'resend' or the id of one of the server's email_providers.
+	let apiProvider = $state('smtp');
+	let apiKey = $state('');
+	let apiSecret = $state('');
+	let apiRegion = $state('');
+	let apiUrl = $state('');
 	let resendApiKey = $state('');
 	// Distinct from "the field is blank": blank means keep the stored key, this means
-	// deliberately remove it and go back to SMTP.
+	// deliberately remove it.
 	let clearResendKey = $state(false);
 	// RSVP tracking (Resend inbound) for invites Calnode sends itself.
 	let rsvpAddress = $state('');
@@ -39,14 +46,31 @@
 
 	let userEmail = $state('');
 
-	// The server decides the transport; mirror its answer rather than re-deriving it here,
-	// so the page can never claim one path while another is delivering.
-	// clearResendKey has to win over the server's answer: once the admin has chosen to
-	// remove the key, the SMTP fields are about to become live again and must stop being
-	// dimmed, even though the server still reports transport === 'resend_api'.
-	const usingResend = $derived(
-		!clearResendKey && (emailSettings?.transport === 'resend_api' || !!resendApiKey),
+	// Resend is listed with the others here. The server keeps its key in a field of its own.
+	const RESEND: EmailProvider = { id: 'resend', name: 'Resend', default_url: '', needs_secret: false, needs_region: false, plain_invites: false };
+	const services = $derived(
+		[RESEND, ...(emailSettings?.email_providers ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
 	);
+	const service = $derived(services.find((p) => p.id === apiProvider)); // undefined for SMTP
+	const isResend = $derived(apiProvider === 'resend');
+	// Stored credentials belong to the saved service only; the server drops them on a switch.
+	const isSavedService = $derived(apiProvider === emailSettings?.email_provider);
+
+	function chooseService(id: string) {
+		apiProvider = id;
+		resendApiKey = '';
+		clearResendKey = false;
+		apiKey = '';
+		apiSecret = '';
+		const saved = emailSettings?.email_provider === id;
+		apiRegion = saved ? emailSettings!.email_api_region : '';
+		apiUrl = saved ? emailSettings!.email_api_url : '';
+	}
+
+	// Installs from before the choice existed store none; show what the server uses for them.
+	function savedService(s: EmailSettings) {
+		return s.email_provider || (s.transport === 'resend_api' ? 'resend' : 'smtp');
+	}
 
 	onMount(() => loadingFlag.run(async () => {
 		const [me, email] = await Promise.all([
@@ -63,6 +87,7 @@
 		emailFrom = email.email_from;
 		emailFromName = email.email_from_name || 'Calnode';
 		rsvpAddress = email.rsvp_address ?? '';
+		chooseService(savedService(email));
 	}, tr('settings.email.error.load')));
 
 	async function save() {
@@ -74,7 +99,10 @@
 				smtp_host: smtpHost, smtp_port: smtpPort, smtp_user: smtpUser,
 				smtp_tls: smtpTLS, smtp_starttls: smtpStartTLS,
 				email_from: emailFrom, email_from_name: emailFromName,
+				email_provider: apiProvider, email_api_region: apiRegion, email_api_url: apiUrl,
 			};
+			if (apiKey) body.email_api_key = apiKey;
+			if (apiSecret) body.email_api_secret = apiSecret;
 			if (smtpPass) body.smtp_pass = smtpPass;
 			// Omit the key entirely to keep the stored one; send "" only to clear it.
 			if (resendApiKey) body.resend_api_key = resendApiKey;
@@ -84,10 +112,9 @@
 			if (webhookSecret) body.resend_webhook_secret = webhookSecret.trim();
 			else if (clearWebhookSecret) body.resend_webhook_secret = '';
 			emailSettings = await api.patch<EmailSettings>('/v1/settings/email', body);
+			chooseService(savedService(emailSettings));
 			smtpPass = '';
-			resendApiKey = '';
 			webhookSecret = '';
-			clearResendKey = false;
 			clearWebhookSecret = false;
 			if (emailSettings.resend_webhook_secret_set) {
 				webhookSetupError = '';
@@ -133,13 +160,11 @@
 		}, tr('settings.email.error.test'));
 	}
 
-	const transportLabel = $derived(
-		emailSettings?.transport === 'resend_api'
-			? $t('settings.email.transport.resend')
-			: emailSettings?.transport === 'smtp'
-				? $t('settings.email.transport.smtp')
-				: $t('settings.email.transport.none')
-	);
+	const transportLabel = $derived.by(() => {
+		if (!emailSettings?.enabled) return $t('settings.email.transport.none');
+		const name = services.find((p) => p.id === savedService(emailSettings!))?.name;
+		return name ? $t('settings.email.transport.api', { service: name }) : $t('settings.email.transport.smtp');
+	});
 </script>
 
 <svelte:window onkeydown={saveOnCmdS(save, () => !savingFlag.active)} />
@@ -167,39 +192,98 @@
 			</div>
 
 			<div class="space-y-4">
-				<div class="space-y-2 rounded-md border p-3">
-					<div class="flex items-center justify-between gap-4">
-						<div>
-							<p class="text-xs font-medium">{$t('settings.email.resend.title')}</p>
-							<p class="text-xs text-muted-foreground">{$t('settings.email.resend.hint')}</p>
-						</div>
-					</div>
-					<Input id="resend-key" type="password"
-						placeholder={emailSettings?.resend_api_key_set ? $t('common.storedSecretPlaceholder') : 're_...'}
-						bind:value={resendApiKey}
-						disabled={clearResendKey} />
-					{#if emailSettings?.resend_api_key_set && !resendApiKey && !clearResendKey}
-						<div class="flex items-center justify-between gap-2">
-							<p class="text-xs text-muted-foreground">{$t('common.leaveBlankKeep')}</p>
-							<Button variant="ghost" size="sm" class="h-6 px-2 text-xs"
-								onclick={() => (clearResendKey = true)}>{$t('settings.email.resend.removeKey')}</Button>
-						</div>
-					{:else if clearResendKey}
-						<div class="flex items-center justify-between gap-2">
-							<p class="text-xs text-amber-700">{$t('settings.email.resend.willRemove')}</p>
-							<Button variant="ghost" size="sm" class="h-6 px-2 text-xs"
-								onclick={() => (clearResendKey = false)}>{$t('common.undo')}</Button>
-						</div>
-					{/if}
-					<p class="text-xs text-muted-foreground">{$t('settings.email.resend.railwayHint')}</p>
+				<div class="space-y-1.5">
+					<Label for="email-service">{$t('settings.email.api.service')}</Label>
+					<Select.Root type="single" value={apiProvider} onValueChange={(v) => { if (v) chooseService(v); }}>
+						<Select.Trigger id="email-service" class="w-full">
+							{service?.name ?? $t('settings.email.smtp.option')}
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="smtp" label={$t('settings.email.smtp.option')}>{$t('settings.email.smtp.option')}</Select.Item>
+							{#each services as p (p.id)}
+								<Select.Item value={p.id} label={p.name}>{p.name}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					<p class="text-xs text-muted-foreground">
+						{service ? $t('settings.email.api.serviceHint') : $t('settings.email.smtp.blockedHint')}
+					</p>
 				</div>
 
-				<div class="space-y-4" class:opacity-60={usingResend}>
-					{#if usingResend}
-						<p class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-							{$t('settings.email.smtp.dimmedHint')}
+				{#if emailSettings?.email_api_key_set && !isSavedService}
+					<p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+						{$t('settings.email.api.switchHint')}
+					</p>
+				{/if}
+
+				{#if emailSettings?.resend_api_key_set && !isResend}
+					<div class="flex items-center justify-between gap-2">
+						<p class="text-xs {clearResendKey ? 'text-amber-700' : 'text-muted-foreground'}">
+							{clearResendKey ? $t('settings.email.resend.willRemove') : $t('settings.email.resend.stored')}
 						</p>
-					{/if}
+						<Button variant="ghost" size="sm" class="h-6 px-2 text-xs"
+							onclick={() => { clearResendKey = !clearResendKey; resendApiKey = ''; }}>
+							{clearResendKey ? $t('common.undo') : $t('settings.email.resend.removeKey')}
+						</Button>
+					</div>
+				{/if}
+
+				{#if service}
+					<div class="space-y-4 rounded-md border p-3">
+						{#if isResend}
+							<div class="space-y-1.5">
+								<Label for="resend-key">{$t('settings.email.api.key')}</Label>
+								<Input id="resend-key" type="password" autocomplete="off"
+									placeholder={emailSettings?.resend_api_key_set ? $t('common.storedSecretPlaceholder') : 're_...'}
+									bind:value={resendApiKey} />
+								{#if emailSettings?.resend_api_key_set && !resendApiKey}
+									<p class="text-xs text-muted-foreground">{$t('common.leaveBlankKeep')}</p>
+								{/if}
+							</div>
+						{:else}
+						<div class="space-y-1.5">
+							<Label for="email-api-key">{service.needs_secret ? $t('settings.email.api.accessKey') : $t('settings.email.api.key')}</Label>
+							<Input id="email-api-key" type="password" autocomplete="off"
+								placeholder={isSavedService && emailSettings?.email_api_key_set ? $t('common.storedSecretPlaceholder') : ''}
+								bind:value={apiKey} />
+							{#if isSavedService && emailSettings?.email_api_key_set && !apiKey}
+								<p class="text-xs text-muted-foreground">{$t('common.leaveBlankKeep')}</p>
+							{/if}
+						</div>
+						{#if service.needs_secret}
+							<div class="space-y-1.5">
+								<Label for="email-api-secret">{$t('settings.email.api.secret')}</Label>
+								<Input id="email-api-secret" type="password" autocomplete="off"
+									placeholder={isSavedService && emailSettings?.email_api_secret_set ? $t('common.storedSecretPlaceholder') : ''}
+									bind:value={apiSecret} />
+								{#if isSavedService && emailSettings?.email_api_secret_set && !apiSecret}
+									<p class="text-xs text-muted-foreground">{$t('common.leaveBlankKeep')}</p>
+								{/if}
+							</div>
+						{/if}
+						{#if service.needs_region}
+							<div class="space-y-1.5">
+								<Label for="email-api-region">{$t('settings.email.api.region')}</Label>
+								<Input id="email-api-region" type="text" placeholder="eu-west-1" bind:value={apiRegion} />
+							</div>
+						{/if}
+						<div class="space-y-1.5">
+							<Label for="email-api-url">{$t('settings.email.api.urlOptional')}</Label>
+							<Input id="email-api-url" type="url" placeholder={service.default_url.replace('{region}', apiRegion || 'eu-west-1')} bind:value={apiUrl} />
+							{#if service.alternate_urls}
+								<p class="text-xs text-muted-foreground">{$t('settings.email.api.alternateUrls', { urls: service.alternate_urls.join(', ') })}</p>
+							{/if}
+						</div>
+						{/if}
+						{#if service.plain_invites}
+							<p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+								{$t('settings.email.api.plainInvites', { service: service.name })}
+							</p>
+						{/if}
+					</div>
+				{/if}
+
+				{#if !service}
 				<div class="grid grid-cols-3 gap-3">
 					<div class="col-span-2 space-y-1.5">
 						<Label for="smtp-host">{$t('settings.email.smtp.host')}</Label>
@@ -227,17 +311,6 @@
 					</div>
 				</div>
 
-				<div class="grid grid-cols-2 gap-3">
-					<div class="space-y-1.5">
-						<Label for="email-from">{$t('settings.email.smtp.fromAddress')}</Label>
-						<Input id="email-from" type="email" placeholder={$t('settings.email.smtp.fromAddressPlaceholder')} bind:value={emailFrom} />
-					</div>
-					<div class="space-y-1.5">
-						<Label for="email-from-name">{$t('settings.email.smtp.fromName')}</Label>
-						<Input id="email-from-name" type="text" placeholder={$t('settings.email.smtp.fromNamePlaceholder')} bind:value={emailFromName} />
-					</div>
-				</div>
-
 				<div class="space-y-2 rounded-md border p-3">
 					<p class="text-xs font-medium text-muted-foreground">{$t('settings.email.smtp.tlsSection')}</p>
 					<div class="flex items-center justify-between gap-4">
@@ -255,6 +328,17 @@
 						<Switch id="smtp-tls" bind:checked={smtpTLS} />
 					</div>
 				</div>
+				{/if}
+
+				<div class="grid grid-cols-2 gap-3">
+					<div class="space-y-1.5">
+						<Label for="email-from">{$t('settings.email.smtp.fromAddress')}</Label>
+						<Input id="email-from" type="email" placeholder={$t('settings.email.smtp.fromAddressPlaceholder')} bind:value={emailFrom} />
+					</div>
+					<div class="space-y-1.5">
+						<Label for="email-from-name">{$t('settings.email.smtp.fromName')}</Label>
+						<Input id="email-from-name" type="text" placeholder={$t('settings.email.smtp.fromNamePlaceholder')} bind:value={emailFromName} />
+					</div>
 				</div>
 			</div>
 
@@ -287,6 +371,14 @@
 			</p>
 
 			<div class="space-y-4">
+				{#if !isResend}
+				<div class="space-y-1.5">
+					<Label for="rsvp-resend-key">{$t('settings.email.resend.title')}</Label>
+					<Input id="rsvp-resend-key" type="password" autocomplete="off" disabled={clearResendKey}
+						placeholder={emailSettings?.resend_api_key_set ? $t('common.storedSecretPlaceholder') : 're_...'}
+						bind:value={resendApiKey} />
+				</div>
+				{/if}
 				<div class="space-y-1.5">
 					<Label for="rsvp-address">{$t('settings.email.rsvp.address.label')}</Label>
 					<Input id="rsvp-address" type="email" placeholder={$t('settings.email.rsvp.address.placeholder')} bind:value={rsvpAddress} />
