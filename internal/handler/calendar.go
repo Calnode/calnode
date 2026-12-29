@@ -52,8 +52,8 @@ func (h *Handler) ConnectCalendar(w http.ResponseWriter, r *http.Request) {
 // CalendarCallback handles GET /v1/calendar/callback (public — browser redirect from the provider).
 // Validates the encrypted state, exchanges the auth code, and persists tokens.
 //
-// Phase 1 resolves to the primary provider (Google). When a second provider is added,
-// the provider will be encoded in the state and resolved here.
+// The provider is encoded in the state. Zoom Calendar returns to ZoomCallback instead, the
+// redirect URL its app already has.
 func (h *Handler) CalendarCallback(w http.ResponseWriter, r *http.Request) {
 	svc := h.getCal()
 	if svc == nil || !svc.Any() {
@@ -184,6 +184,9 @@ func unconfiguredProviders(svc *calendar.Service) []string {
 	}
 	if svc == nil || svc.Provider("microsoft") == nil {
 		out = append(out, "microsoft")
+	}
+	if svc == nil || svc.Provider("zoom") == nil {
+		out = append(out, "zoom")
 	}
 	return out
 }

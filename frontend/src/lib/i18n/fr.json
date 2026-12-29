@@ -328,11 +328,13 @@
 		"provider": {
 			"google": "Google Calendar",
 			"microsoft": "Microsoft 365 (Outlook)",
-			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)"
+			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)",
+			"zoom": "Zoom Calendar"
 		},
 		"setup": {
 			"google": "Configurer dans Paramètres → Google",
-			"microsoft": "Configurer dans Paramètres → Microsoft 365"
+			"microsoft": "Configurer dans Paramètres → Microsoft 365",
+			"zoom": "Configurer dans Paramètres → Zoom"
 		},
 		"checkedForConflicts": "vérifié pour les conflits",
 		"reconnectNeeded": "Reconnexion nécessaire — déconnectez puis reconnectez.",
@@ -360,7 +362,7 @@
 		},
 		"confirmZoomDisconnect": {
 			"title": "Déconnecter Zoom ?",
-			"description": "Les nouvelles réservations dont le lieu est Zoom et qui vous sont attribuées n'obtiendront plus de lien de réunion généré automatiquement."
+			"description": "Les nouvelles réservations avec un lieu Zoom qui vous sont attribuées n'auront plus de lien de réunion généré automatiquement. Si vous avez aussi connecté Zoom Calendar, il sera également déconnecté."
 		},
 		"demoDisabled": "La connexion de calendrier est désactivée dans la démo.",
 		"connectAnother": "Connecter un autre calendrier",
@@ -1422,7 +1424,8 @@
 			"error": {
 				"load": "Impossible de charger les paramètres Zoom",
 				"save": "Impossible d'enregistrer les paramètres Zoom"
-			}
+			},
+			"calendarScopes": "Pour que les hôtes puissent aussi connecter Zoom Calendar, ajoutez également ces scopes : {scopes}. Les hôtes déjà connectés devront se reconnecter."
 		},
 		"video": {
 			"setup": {

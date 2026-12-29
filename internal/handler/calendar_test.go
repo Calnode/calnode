@@ -114,9 +114,9 @@ func TestCalendarStatus_unconfiguredProviders_freshInstall(t *testing.T) {
 	var resp map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &resp) //nolint:errcheck
 	got, _ := resp["unconfigured_providers"].([]any)
-	want := map[string]bool{"google": true, "microsoft": true}
+	want := map[string]bool{"google": true, "microsoft": true, "zoom": true}
 	if len(got) != len(want) {
-		t.Fatalf("unconfigured_providers = %v; want google + microsoft", got)
+		t.Fatalf("unconfigured_providers = %v; want google + microsoft + zoom", got)
 	}
 	for _, p := range got {
 		if !want[p.(string)] { //nolint:errcheck
@@ -137,8 +137,8 @@ func TestCalendarStatus_unconfiguredProviders_googleConfigured(t *testing.T) {
 	var resp map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &resp) //nolint:errcheck
 	unconf, _ := resp["unconfigured_providers"].([]any)
-	if len(unconf) != 1 || unconf[0] != "microsoft" {
-		t.Errorf("unconfigured_providers = %v; want exactly [microsoft] (google is configured)", unconf)
+	if len(unconf) != 2 || unconf[0] != "microsoft" || unconf[1] != "zoom" {
+		t.Errorf("unconfigured_providers = %v; want exactly [microsoft zoom] (google is configured)", unconf)
 	}
 	configured, _ := resp["providers"].([]any)
 	for _, p := range configured {

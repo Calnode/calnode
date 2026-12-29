@@ -328,11 +328,13 @@
 		"provider": {
 			"google": "Google Calendar",
 			"microsoft": "Microsoft 365 (Outlook)",
-			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)"
+			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)",
+			"zoom": "Zoom Calendar"
 		},
 		"setup": {
 			"google": "Set up in Settings → Google",
-			"microsoft": "Set up in Settings → Microsoft 365"
+			"microsoft": "Set up in Settings → Microsoft 365",
+			"zoom": "Set up in Settings → Zoom"
 		},
 		"checkedForConflicts": "checked for conflicts",
 		"reconnectNeeded": "Reconnect needed — disconnect and connect again.",
@@ -360,7 +362,7 @@
 		},
 		"confirmZoomDisconnect": {
 			"title": "Disconnect Zoom?",
-			"description": "New Zoom-located bookings assigned to you won't get an auto-generated meeting link."
+			"description": "New Zoom-located bookings assigned to you won't get an auto-generated meeting link. If you also connected Zoom Calendar, it is disconnected too."
 		},
 		"demoDisabled": "Calendar connect is disabled in the demo.",
 		"connectAnother": "Connect another calendar",
@@ -1422,7 +1424,8 @@
 			"error": {
 				"load": "Could not load Zoom settings",
 				"save": "Could not save Zoom settings"
-			}
+			},
+			"calendarScopes": "To let hosts connect Zoom Calendar as well, add these scopes too: {scopes}. Hosts who connected before that need to connect again."
 		},
 		"video": {
 			"setup": {

@@ -422,7 +422,8 @@ Full setup guide, including recording consent, the AI notetaker, and host contro
 Optional. With a Zoom app configured in **Settings → Zoom**, each host connects their own
 Zoom account (Calendar page) and a Zoom-located booking gets a meeting minted under the
 assigned host's account. The settings page shows the exact **Redirect URL** to register
-(`https://<your-domain>/v1/zoom/callback`).
+(`https://<your-domain>/v1/zoom/callback`). With a few extra scopes hosts can connect their
+**Zoom Calendar** through the same app; see [docs/ZOOM.md](docs/ZOOM.md).
 
 **Who can connect depends on how the Zoom app is distributed, and that is Zoom's rule,
 not Calnode's.** A Zoom **General app** that is not published to the Zoom App Marketplace

@@ -127,7 +127,7 @@ partial unique index covers) — no TOCTOU between concurrent bookings.
   clause** (NO ACTION), and `users.archived_by` is a bare TEXT column (no FK) —
   which is *why* member offboarding is archive, not delete.
 - **Integrations/secrets:** `calendar_connections` (per-user OAuth tokens, encrypted;
-  `provider` = `google`|`microsoft`, `is_destination`/`check_conflicts` roles, and
+  `provider` = `google`|`microsoft`|`caldav`|`zoom`, `is_destination`/`check_conflicts` roles, and
   `account_kind` work|personal from migration 00032),
   `server_settings` (a **singleton** row id=1 holding SMTP + OAuth app creds —
   encrypted `smtp_pass_enc`, `google_client_secret_enc`, `microsoft_client_secret_enc`), `crypto_keystore` (wrapped
@@ -165,8 +165,8 @@ in a new path.
   12-byte nonce). The encrypted columns have grown with each integration — as of
   migration `00045`, that's **13 column instances across 4 tables**:
   `calendar_connections.access_token_enc` + `refresh_token_enc`,
-  `zoom_connections.access_token_enc` + `refresh_token_enc` (its own table — Zoom is
-  a meeting-link provider, not a calendar), `webhooks.secret_enc` (webhook signing
+  `zoom_connections.access_token_enc` + `refresh_token_enc` (its own table: these
+  tokens mint meeting links and also serve Zoom Calendar, §10), `webhooks.secret_enc` (webhook signing
   secret), and eight `server_settings` columns: `smtp_pass_enc`,
   `google_client_secret_enc`, `zoom_client_secret_enc`, `llm_api_key_enc`,
   `stripe_secret_key_enc`, `stripe_webhook_secret_enc`, `livekit_api_secret_enc`,
@@ -603,10 +603,11 @@ Calnode talks to calendars through a **provider abstraction**, not a single vend
   right backend. Booking/slot/reconciler code talks only to `*calendar.Service` —
   never a concrete provider.
 - **Providers:** `internal/gcal` (Google) and `internal/calendar/microsoft`
-  (Microsoft 365 / Outlook via Graph). Both implement `Provider`.
+  (Microsoft 365 / Outlook via Graph), `internal/caldav` and `internal/zoom` (`zoom.Calendar`).
+  All implement `Provider`.
   **`Handler.ReloadCalendarProviders` is the only place that decides which are
-  `Register`ed**: boot and the Google and Microsoft settings pages all call it, so saving one
-  provider's credentials cannot drop another.
+  `Register`ed**: boot and the Google, Microsoft and Zoom settings pages all call it, so
+  saving one provider's credentials cannot drop another.
 - **One calendar per user.** On a successful connect the callback calls
   `Service.RetainOnly(userID, provider)`, deleting any prior connection on a
   different provider — so connecting Microsoft replaces a previous Google connection
@@ -628,6 +629,15 @@ Calnode talks to calendars through a **provider abstraction**, not a single vend
   added via the `openid` scope. A blanket `404 MailboxNotEnabledForRESTAPI` on every
   `/me/*` call means the account has **no Exchange Online mailbox** (not an auth error).
   Graph errors log their response body to make this self-evident.
+
+- *Zoom Calendar* (`internal/zoom/calendar.go`): Zoom's Calendar REST API, a near copy of
+  Google's (one difference: the free/busy answer is a list, not a map). **It has no tokens
+  of its own.** Zoom keeps one valid token pair per user and app, so a second authorization
+  would invalidate the pair that mints meeting links; both use `zoom_connections`, and the
+  `calendar_connections` row has an empty `access_token_enc`. Hence one Zoom Calendar
+  account per user, consent returns to `/v1/zoom/callback` (the state says it is for the
+  calendar), and disconnecting Zoom disconnects the calendar too, but not the reverse. A
+  missing token or calendar is an error, never "free".
 
 **Online-meeting links are provider-matched (`booking_handler.go`).** A
 `google_meet`/`teams` event type auto-mints a link **only when the primary host's
@@ -718,7 +728,7 @@ can fix. Hosts' calendar events are not updated with the answer: no provider has
 event" write op yet.
 
 **Adding another provider (Apple/iCloud, CalDAV):** implement `calendar.Provider`,
-register it in `Handler.ReloadCalendarProviders`, set `InvitesGuests()` correctly (drives the `.ics`
+register it in `Handler.ReloadCalendarProviders`, widen the `provider` CHECK (00089), set `InvitesGuests()` correctly (drives the `.ics`
 gate above), and extend `providerMintsPlatform`/`CanAutoGenerate` if it offers a
 native meeting platform.
 

@@ -206,6 +206,7 @@ domains, Resend email, Google & Microsoft OAuth, Litestream backups, troubleshoo
   behind one provider abstraction; auto **Google Meet / Teams** links, minted only
   when the host's connected calendar matches the platform (else a manual link is used)
 - **Sign in with Google or Microsoft** (OAuth), email + password, or **passwordless magic-link**
+- **Zoom Calendar** — free/busy + event write-back through the same Zoom app as meeting links
 - **CalDAV calendars** — iCloud / Fastmail / Nextcloud via app-password (free/busy + event write-back)
 - Public booking + self-serve **reschedule/cancel** via signed manage links
 - HTML branded email (logo, banner, business name, size/opacity) with add-to-calendar links

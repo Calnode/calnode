@@ -210,14 +210,6 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 			"ignored", ignored)
 	}
 
-	h.SetOAuthEnv(handler.OAuthEnv{
-		GoogleClientID: cfg.GoogleClientID, GoogleClientSecret: cfg.GoogleClientSecret,
-		MicrosoftClientID: cfg.MicrosoftClientID, MicrosoftClientSecret: cfg.MicrosoftClientSecret,
-		MicrosoftTenant: cfg.MicrosoftTenant, CookieSecure: cfg.CookieSecure,
-	})
-	h.ReloadCalendarProviders()
-	h.StartCalendarReconciler(ctx)
-
 	// Optional LLM layer (PRD §8.11) — off unless configured + enabled in Settings.
 	if llmCfg, err := handler.LoadLLMSettingsFromDB(db, encKey); err != nil {
 		logger.Warn("llm: could not load settings from database", "error", err)
@@ -250,6 +242,16 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 	} else {
 		logger.Info("Zoom not configured — add credentials in Settings → Zoom")
 	}
+
+	// Calendars and Google/Microsoft sign-in. After Zoom, whose calendar shares the
+	// meeting-link client.
+	h.SetOAuthEnv(handler.OAuthEnv{
+		GoogleClientID: cfg.GoogleClientID, GoogleClientSecret: cfg.GoogleClientSecret,
+		MicrosoftClientID: cfg.MicrosoftClientID, MicrosoftClientSecret: cfg.MicrosoftClientSecret,
+		MicrosoftTenant: cfg.MicrosoftTenant, CookieSecure: cfg.CookieSecure,
+	})
+	h.ReloadCalendarProviders()
+	h.StartCalendarReconciler(ctx)
 
 	// Optional Stripe payments — paid bookings. Off unless configured in Settings → Payments.
 	if dbStripe, dbStripeErr := handler.LoadStripeSettingsFromDB(db, encKey); dbStripeErr != nil {

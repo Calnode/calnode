@@ -14,6 +14,7 @@
 	const PROVIDER_LABELS = $derived<Record<string, string>>({
 		google: $t('calendar.provider.google'),
 		microsoft: $t('calendar.provider.microsoft'),
+		zoom: $t('calendar.provider.zoom'),
 		caldav: $t('calendar.provider.caldav')
 	});
 
@@ -21,7 +22,8 @@
 	// been given credentials for.
 	const UNCONFIGURED_SETUP = $derived<Record<string, { text: string; href: string }>>({
 		google: { text: $t('calendar.setup.google'), href: '/admin/settings/google' },
-		microsoft: { text: $t('calendar.setup.microsoft'), href: '/admin/settings/microsoft' }
+		microsoft: { text: $t('calendar.setup.microsoft'), href: '/admin/settings/microsoft' },
+		zoom: { text: $t('calendar.setup.zoom'), href: '/admin/settings/zoom' }
 	});
 
 	// CalDAV is credential-based (no OAuth redirect): an inline form collects a server + an

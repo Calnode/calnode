@@ -328,11 +328,13 @@
 		"provider": {
 			"google": "Google Agenda",
 			"microsoft": "Microsoft 365 (Outlook)",
-			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)"
+			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)",
+			"zoom": "Zoom Calendar"
 		},
 		"setup": {
 			"google": "Instellen via Instellingen → Google",
-			"microsoft": "Instellen via Instellingen → Microsoft 365"
+			"microsoft": "Instellen via Instellingen → Microsoft 365",
+			"zoom": "Instellen via Instellingen → Zoom"
 		},
 		"checkedForConflicts": "op conflicten gecontroleerd",
 		"reconnectNeeded": "Opnieuw koppelen nodig: ontkoppel het account en koppel het daarna weer.",
@@ -360,7 +362,7 @@
 		},
 		"confirmZoomDisconnect": {
 			"title": "Zoom ontkoppelen?",
-			"description": "Nieuwe boekingen met Zoom als locatie die aan jou zijn toegewezen, krijgen dan geen automatisch aangemaakte meetinglink."
+			"description": "Nieuwe boekingen met Zoom als locatie die aan jou zijn toegewezen, krijgen dan geen automatisch aangemaakte meetinglink. Heb je ook Zoom Calendar gekoppeld, dan wordt die ook ontkoppeld."
 		},
 		"demoDisabled": "Een agenda koppelen is uitgeschakeld in de demo.",
 		"connectAnother": "Nog een agenda koppelen",
@@ -1422,7 +1424,8 @@
 			"error": {
 				"load": "De Zoom-instellingen konden niet worden geladen",
 				"save": "De Zoom-instellingen konden niet worden opgeslagen"
-			}
+			},
+			"calendarScopes": "Wil je dat hosts ook Zoom Calendar kunnen koppelen, voeg dan ook deze scopes toe: {scopes}. Hosts die al eerder hebben gekoppeld, moeten dat opnieuw doen."
 		},
 		"video": {
 			"setup": {

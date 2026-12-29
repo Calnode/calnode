@@ -7,6 +7,7 @@ import (
 	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/calendar/microsoft"
 	"github.com/calnode/calnode/internal/gcal"
+	"github.com/calnode/calnode/internal/zoom"
 )
 
 // OAuthEnv holds the Google and Microsoft app credentials set through environment
@@ -23,8 +24,8 @@ func (h *Handler) SetOAuthEnv(env OAuthEnv) { h.oauthEnv = env }
 
 // ReloadCalendarProviders builds the calendar service and the Google and Microsoft sign-in
 // from the current settings. It is the only place that decides which providers exist: boot
-// and the Google and Microsoft settings pages all call it, so that saving one provider's
-// credentials cannot drop the others.
+// and the Google, Microsoft and Zoom settings pages all call it, so that saving one
+// provider's credentials cannot drop the others. Call it after SetZoom.
 func (h *Handler) ReloadCalendarProviders() {
 	env := h.oauthEnv
 	encKeyHex := hex.EncodeToString(h.encKey[:])
@@ -65,6 +66,10 @@ func (h *Handler) ReloadCalendarProviders() {
 		h.authMu.Lock()
 		h.microsoftAuth = nil
 		h.authMu.Unlock()
+	}
+
+	if zc := h.getZoom(); zc != nil {
+		svc.Register(zoom.NewCalendar(zc))
 	}
 
 	// CalDAV needs no instance-level app: each host connects their own server with an app
