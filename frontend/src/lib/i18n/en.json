@@ -1251,6 +1251,7 @@
 				"api": "Sending via {service}"
 			},
 			"resend": {
+				"title": "Resend API key",
 				"removeKey": "Remove key",
 				"willRemove": "Will be removed on save.",
 				"stored": "A Resend API key is still stored."

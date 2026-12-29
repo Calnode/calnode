@@ -1251,6 +1251,7 @@
 				"api": "Envoi via {service}"
 			},
 			"resend": {
+				"title": "Clé d'API Resend",
 				"removeKey": "Retirer la clé",
 				"willRemove": "Sera retirée à l'enregistrement.",
 				"stored": "Une clé d'API Resend est encore enregistrée."

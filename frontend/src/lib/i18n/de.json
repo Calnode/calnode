@@ -1251,6 +1251,7 @@
 				"api": "Versand über {service}"
 			},
 			"resend": {
+				"title": "Resend-API-Schlüssel",
 				"removeKey": "Schlüssel entfernen",
 				"willRemove": "Wird beim Speichern entfernt.",
 				"stored": "Es ist noch ein Resend-API-Schlüssel gespeichert."

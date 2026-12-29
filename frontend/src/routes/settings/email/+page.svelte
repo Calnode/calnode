@@ -339,6 +339,14 @@
 			</p>
 
 			<div class="space-y-4">
+				{#if !isResend}
+				<div class="space-y-1.5">
+					<Label for="rsvp-resend-key">{$t('settings.email.resend.title')}</Label>
+					<Input id="rsvp-resend-key" type="password" autocomplete="off" disabled={clearResendKey}
+						placeholder={emailSettings?.resend_api_key_set ? $t('common.storedSecretPlaceholder') : 're_...'}
+						bind:value={resendApiKey} />
+				</div>
+				{/if}
 				<div class="space-y-1.5">
 					<Label for="rsvp-address">{$t('settings.email.rsvp.address.label')}</Label>
 					<Input id="rsvp-address" type="email" placeholder={$t('settings.email.rsvp.address.placeholder')} bind:value={rsvpAddress} />

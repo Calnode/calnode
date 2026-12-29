@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -525,6 +526,13 @@ func testEmailErrorMessage(err error, transport EmailTransport) string {
 		service, address = "Resend", "api.resend.com"
 	} else if p := mailer.FindAPIProvider(string(transport)); p != nil {
 		service, address = p.Name, p.Name
+	}
+	// The failed request names the host it was for, which is what a firewall rule needs.
+	var failed *url.Error
+	if errors.As(err, &failed) {
+		if u, parseErr := url.Parse(failed.URL); parseErr == nil && u.Host != "" {
+			address = u.Host
+		}
 	}
 
 	switch {
