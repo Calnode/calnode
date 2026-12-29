@@ -225,6 +225,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Fixed
 
+- **Saving Google settings no longer switches off other calendars.** Until the next restart it
+  left only Google available: Microsoft 365 and CalDAV calendars were not checked for
+  conflicts and could not be connected.
 - **Browser autofill can no longer get a real attendee rejected as a bot.** The hidden
   honeypot field on the booking page and in the embed widget is now read-only, which
   browsers skip when they autofill a form. (#33)
