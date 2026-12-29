@@ -163,12 +163,22 @@ provider. With **Resend**:
 
 1. Verify your domain in Resend (add the SPF/DKIM/MX records it shows; **DNS-only** on Cloudflare).
 2. Create an API key.
-3. Settings → Email. Pick **one** of:
-   - **Resend API key** (recommended): paste the key into the "Resend API key" field and
-     set From `bookings@yourdomain`. Delivery goes over HTTPS. Leave the SMTP fields empty.
+3. Settings → Email → **Send email with**. Pick **one** of:
+   - **Resend** (recommended): paste the API key and set From `bookings@yourdomain`. Delivery
+     goes over HTTPS.
    - **SMTP**: host `smtp.resend.com`, port `587`, username `resend`, password = the API
      key, **STARTTLS on**, From `bookings@yourdomain`.
 4. Send a test email.
+
+With **Amazon SES**: choose it under **Send email with**, enter an IAM access key with
+`ses:SendEmail` and `ses:SendRawEmail`, its secret key and the region, and set a From address
+SES has verified. The API address is only needed for a non-standard endpoint.
+
+With **Brevo**, **Hyvor Relay** or **SendGrid**: choose it, paste its API key and set a From
+address the service has verified. The API address is only needed for SendGrid's EU region or a
+self-hosted Hyvor Relay. Brevo cannot mark a calendar invite as an invitation: for event types
+whose invite is sent by Calnode it may arrive as a plain `.ics` file, without Accept and
+Decline buttons.
 
 ### If SMTP does not work, it may not be your fault
 
@@ -178,22 +188,22 @@ rather than refusing the connection, so from inside the container it looks exact
 hang, and then exactly like a wrong password. No SMTP setting can work around it: ports 25,
 465, 587 and 2525 all behave identically, and it is not specific to Resend.
 
-The fix is the **Resend API key** field above, which sends over HTTPS on port 443. That is
-never blocked, and it is what Resend itself recommends regardless of platform.
+The fix is an **email service** above, which sends over HTTPS on port 443. That is never
+blocked, and for Resend it is what they recommend regardless of platform.
 
 Which path is actually in use is shown as a badge at the top of Settings → Email, so
-"SMTP fields are filled in" is never mistaken for "mail is going out over SMTP". Setting an
-API key takes precedence over the SMTP fields; clearing it ("Remove key") switches back.
+"SMTP fields are filled in" is never mistaken for "mail is going out over SMTP". Only the
+choice under **Send email with** decides; keys and SMTP fields you saved earlier do not.
 
 > Email settings are stored **per instance** in that instance's DB — staging/prod/local each need their own.
 
-### RSVP tracking (optional, Resend only)
+### RSVP tracking (optional)
 
 For event types whose calendar invite is **sent by Calnode** (event type → Calendar invite),
 Calnode can record whether the booker accepted, declined or said maybe. The answer shows on
 the booking and fires a `booking.rsvp` webhook.
 
-It needs a **Full access** Resend API key (Settings → Email): Calnode uses it to set up the
+**Resend** needs a **Full access** API key (Settings → Email): Calnode uses it to set up the
 webhook and to read the replies. A sending-only key can do neither.
 
 1. In Resend → Domains, enable **receiving** on a subdomain, e.g. `reply.yourdomain` (one MX
@@ -208,10 +218,23 @@ If automatic setup fails, the page says why and shows the manual steps: in Resen
 add `https://<your-domain>/v1/email/inbound/resend` for `email.received`, then paste its
 signing secret (`whsec_…`) into the RSVP tracking section.
 
-Each invite is organized by its own private variant of that address, so no mailbox has to
-exist. An answer only counts when Resend verified the sender (DKIM or DMARC pass) and the
-sender is that booking's booker. Bookings made before you switch it on keep the organizer
-they were invited with.
+**Amazon SES or SendGrid**, when you send with it: receive email for a subdomain there as well,
+enter an address on it under RSVP tracking, and give the service the webhook URL the page
+shows. That URL holds a secret key, so treat it like a password (and keep query strings out of
+your proxy's access log). The instance must be reachable at a public `https://` `BASE_URL`.
+Calnode cannot see whether the service has the URL, so send yourself a test invite. If a Resend
+webhook is still set up, that one stays in use until you remove its secret.
+
+**SMTP, or a service that cannot receive** (Brevo, Hyvor Relay): Calnode reads the answers from
+a mailbox: IMAP over TLS (port 993), every 2 minutes, `INBOX` only, without changing anything in
+it. With SMTP the server name and login default to the SMTP ones; with a service, enter them.
+The mail server must support **plus addressing** (`rsvp+anything@…` delivered to `rsvp@…`) and
+password login; Google needs an app password, and Microsoft 365 no longer accepts passwords for
+IMAP. Saving tests the login.
+
+Each invite is organized by its own private variant of the RSVP address. An answer only counts when the sender is verified (DKIM or DMARC pass, reported by the
+service or checked by Calnode) and is that booking's booker. Bookings made before you switch
+it on keep the organizer they were invited with.
 
 ---
 

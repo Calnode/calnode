@@ -268,6 +268,10 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		h.StartCalendarReconciler(ctx)
 	}
 
+	if !cfg.DemoMode {
+		h.StartRSVPMailboxReader(ctx)
+	}
+
 	// Optional LLM layer (PRD §8.11) — off unless configured + enabled in Settings.
 	if llmCfg, err := handler.LoadLLMSettingsFromDB(db, encKey); err != nil {
 		logger.Warn("llm: could not load settings from database", "error", err)
@@ -447,6 +451,7 @@ func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logge
 	mux.HandleFunc("PATCH /v1/settings/email", settingsRL(h.RequireAuth(h.PatchEmailSettings)))
 	mux.HandleFunc("POST /v1/settings/email/test", settingsRL(h.RequireAuth(h.TestEmailConnection)))
 	mux.HandleFunc("POST /v1/settings/email/rsvp-webhook", settingsRL(h.RequireAuth(h.SetupRSVPWebhook)))
+	mux.HandleFunc("POST /v1/settings/email/rsvp-mailbox", settingsRL(h.RequireAuth(h.CheckRSVPMailbox)))
 	mux.HandleFunc("GET /v1/settings/google", h.RequireAuth(h.GetGoogleSettings))
 	mux.HandleFunc("PATCH /v1/settings/google", settingsRL(h.RequireAuth(h.PatchGoogleSettings)))
 	mux.HandleFunc("GET /v1/settings/zoom", h.RequireAuth(h.GetZoomSettings))
@@ -603,6 +608,8 @@ func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logge
 	// Resend inbound email (email.received): RSVPs to Calnode-sent invites. Public,
 	// authenticated by the webhook signature.
 	mux.HandleFunc("POST /v1/email/inbound/resend", h.InboundEmailResend)
+	// The same for the other email services, authenticated by the key in the URL.
+	mux.HandleFunc("POST /v1/email/inbound/{service}", h.InboundEmailService)
 
 	// API keys
 	mux.HandleFunc("GET /v1/api-keys", h.RequireAuth(h.ListAPIKeys))

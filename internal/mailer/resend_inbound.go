@@ -87,21 +87,23 @@ func (e ResendInboundEvent) Recipients() []string {
 // pathological message from being read into memory whole.
 const maxRawEmail = 5 << 20
 
-// ReceivedEmail is a message Resend received: its original bytes plus what Resend itself
-// established about the sender. From is the header From address; the authentication
-// results are computed by Resend's receiving server, so the sender cannot forge them.
+// ReceivedEmail is a message an email service or mailbox received: its original bytes plus
+// what was established about the sender. From is the header From address. The authentication
+// results come from Resend's receiving server or from VerifySender, so the sender cannot
+// forge them.
 type ReceivedEmail struct {
-	Raw  []byte
-	From string
-	SPF  string // "pass", "fail", "gray", ...; "" when Resend reported none
-	DKIM string
+	Raw        []byte
+	Recipients []string // who it was delivered to; not set by FetchReceived
+	From       string
+	SPF        string // "pass", "fail", "gray", ...; "" when none was reported
+	DKIM       string
 	// DMARC "pass" means SPF or DKIM passed aligned with the From domain.
 	DMARC string
 }
 
-// SenderAuthenticated reports whether Resend verified the From domain: DMARC passed, or
-// DKIM passed (Resend's DKIM pass requires the signing domain to match From). A header
-// From that nothing vouches for is just text anyone can type.
+// SenderAuthenticated reports whether the From domain was verified: DMARC passed, or DKIM
+// passed for a signing domain that matches From. A header From that nothing vouches for is
+// just text anyone can type.
 func (e ReceivedEmail) SenderAuthenticated() bool {
 	return e.DMARC == "pass" || e.DKIM == "pass"
 }

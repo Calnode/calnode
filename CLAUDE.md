@@ -184,12 +184,15 @@ arguments) and nothing else; it is not a printf and must not become one.
 **If you are building a plural form, a duration or a date format in JavaScript, you have
 crossed the line** - move it into `book.go` and send the result.
 
-## Email - two transports, and the SMTP trap
+## Email - three transports, and the SMTP trap
 
-`internal/mailer` has **two** real transports behind one `Mailer` interface: `smtp.go` and
-`resend.go` (HTTPS to `api.resend.com`). **`handler.BuildMailer` is the ONLY place the
-choice is made** - boot (`server.go`) and settings-save both call it, so they cannot drift.
-The rule: a Resend API key selects HTTPS, else an SMTP host selects SMTP, else `Noop`.
+`internal/mailer` has **three** real transports behind one `Mailer` interface: `smtp.go`,
+`resend.go` (HTTPS to `api.resend.com`) and `api.go` (HTTPS to any service in the
+`APIProviders` table). **`handler.BuildMailer` is the ONLY place the choice is made** - boot
+(`server.go`) and settings-save both call it, so they cannot drift.
+The rule: `email_provider` is the admin's choice (`smtp`, `resend` or an `APIProviders` ID).
+Empty means an install from before that choice existed: a Resend API key selects HTTPS, else an
+SMTP host selects SMTP. Nothing usable is `Noop`.
 
 - **Do not turn this into probe-and-fallback.** It was considered and rejected: a probe
   tests reachability at boot rather than at send time, an open TCP port is not a working
@@ -205,6 +208,15 @@ The rule: a Resend API key selects HTTPS, else an SMTP host selects SMTP, else `
   makes clients show RSVP instead of a file. The Resend path sets `content_type`
   explicitly; if invites ever arrive as plain attachments, look there first
   (`TestICSAttachmentKeepsItsMethodParameter`).
+- **Adding an email service = one entry in `APIProviders`** plus a request test. The settings
+  page reads the list from the API, so it needs no change there. Prefer an endpoint that takes
+  raw MIME: then the invite's `method=REQUEST` arrives as built. If the attachment type field
+  cannot keep it, set `PlainInvites`.
+- **RSVP answers** arrive through Resend's webhook when it is set up, else through the inbound
+  webhook of the sending service, else from a mailbox over IMAP (`rsvpRoute`). A service that hands over the original
+  message gets `Receives` + `receive` in `APIProviders`, a case in
+  `TestReceive_everyWebhookService` and its setup steps on the settings page (`inboundSteps`).
+  Never trust an `Authentication-Results` header in a message: the sender can write it.
 - Adding a secret to email settings: use `storeEmailSecret`, and make the JSON field a
   **pointer** so "omitted" (keep) stays distinguishable from `""` (clear).
 

@@ -45,6 +45,7 @@ type SMTP struct {
 	startTLS    bool // port 587 — upgrade with STARTTLS
 	from        string
 	fromName    string
+	base64Body  bool // buildRaw output is 7-bit; set when it goes to an HTTP API
 }
 
 // NewSMTP constructs an SMTP sender. implicitTLS selects port-465 mode;
@@ -333,7 +334,7 @@ func (s *SMTP) buildRaw(msg Message) ([]byte, error) {
 	hasAtt := len(msg.Attachments) > 0
 
 	// Simplest case: plain text, no attachments — a single text/plain message.
-	if !hasHTML && !hasAtt {
+	if !hasHTML && !hasAtt && !s.base64Body {
 		buf.WriteString("Content-Type: text/plain; charset=utf-8\r\n\r\n")
 		buf.WriteString(msg.Text)
 		return buf.Bytes(), nil
@@ -344,24 +345,27 @@ func (s *SMTP) buildRaw(msg Message) ([]byte, error) {
 	// container holding the text fallback first and the HTML second (clients pick the
 	// richest they support, which is the last). Boundaries are random to avoid
 	// colliding with body content.
+	writeText := func(b *bytes.Buffer, mediaType, body string) {
+		encoding := "8bit"
+		if s.base64Body {
+			encoding, body = "base64", base64Wrap([]byte(body))
+		}
+		fmt.Fprintf(b, "Content-Type: %s; charset=utf-8\r\n", mediaType)
+		fmt.Fprintf(b, "Content-Transfer-Encoding: %s\r\n\r\n", encoding)
+		b.WriteString(body)
+	}
 	writeBody := func(b *bytes.Buffer) {
 		if !hasHTML {
-			b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
-			b.WriteString("Content-Transfer-Encoding: 8bit\r\n\r\n")
-			b.WriteString(msg.Text)
+			writeText(b, "text/plain", msg.Text)
 			return
 		}
 		alt := "alt-" + uid.New()
 		fmt.Fprintf(b, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", alt)
 		fmt.Fprintf(b, "--%s\r\n", alt)
-		b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
-		b.WriteString("Content-Transfer-Encoding: 8bit\r\n\r\n")
-		b.WriteString(msg.Text)
+		writeText(b, "text/plain", msg.Text)
 		b.WriteString("\r\n")
 		fmt.Fprintf(b, "--%s\r\n", alt)
-		b.WriteString("Content-Type: text/html; charset=utf-8\r\n")
-		b.WriteString("Content-Transfer-Encoding: 8bit\r\n\r\n")
-		b.WriteString(msg.HTML)
+		writeText(b, "text/html", msg.HTML)
 		b.WriteString("\r\n")
 		fmt.Fprintf(b, "--%s--\r\n", alt)
 	}
