@@ -328,7 +328,7 @@
 		"provider": {
 			"google": "Google Agenda",
 			"microsoft": "Microsoft 365 (Outlook)",
-			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)"
+			"caldav": "CalDAV"
 		},
 		"setup": {
 			"google": "Instellen via Instellingen → Google OAuth",
@@ -372,14 +372,21 @@
 			"provider": "Provider",
 			"icloud": "Apple iCloud",
 			"fastmail": "Fastmail",
-			"custom": "Nextcloud / anders (eigen URL)",
+			"yahoo": "Yahoo Calendar",
+			"zoho": "Zoho Calendar",
+			"zohoDomain": "Zoho-domein",
+			"zohoDomainHint": "Het domein waarop je bij Zoho inlogt.",
+			"zohoIndiaHint": "Zoho biedt agendasynchronisatie voor zoho.in alleen aan via poort 543, en die is niet vanaf elk netwerk bereikbaar. Lukt het koppelen niet terwijl je gegevens kloppen, dan ligt het waarschijnlijk aan die poort.",
+			"custom": "Eigen URL (Nextcloud en andere)",
 			"serverUrl": "Server-URL",
 			"serverPlaceholder": "https://cloud.voorbeeld.nl/remote.php/dav",
 			"username": "Gebruikersnaam / e-mailadres",
-			"usernamePlaceholder": "jij@icloud.com",
+			"usernamePlaceholder": "jij@voorbeeld.nl",
 			"appPassword": "App-specifiek wachtwoord",
 			"icloudHelp": "Maak een app-specifiek wachtwoord aan op appleid.apple.com",
 			"fastmailHelp": "Maak een app-wachtwoord aan in de instellingen van Fastmail",
+			"yahooHelp": "Maak een app-wachtwoord aan in je Yahoo-account",
+			"zohoHelp": "Maak een app-wachtwoord aan in je Zoho-account",
 			"passwordHint": "Gebruik een app-wachtwoord van je provider, niet je inlogwachtwoord.",
 			"passwordSuffix": "— je gewone wachtwoord werkt niet.",
 			"err": {

@@ -142,6 +142,10 @@ func (h *Handler) ConnectCalDAV(w http.ResponseWriter, r *http.Request) {
 	if server == "" {
 		if p, okp := caldav.Presets[strings.ToLower(strings.TrimSpace(req.Preset))]; okp {
 			server = p
+			if strings.EqualFold(strings.TrimSpace(req.Preset), "yahoo") {
+				// Yahoo shows its app passwords in groups of four and rejects the spaces.
+				req.Password = strings.ReplaceAll(req.Password, " ", "")
+			}
 		}
 	}
 	if server == "" {

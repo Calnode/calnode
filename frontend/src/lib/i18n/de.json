@@ -328,7 +328,7 @@
 		"provider": {
 			"google": "Google Kalender",
 			"microsoft": "Microsoft 365 (Outlook)",
-			"caldav": "CalDAV (Apple iCloud, Fastmail, Nextcloud)"
+			"caldav": "CalDAV"
 		},
 		"setup": {
 			"google": "Einrichtung unter Einstellungen → Google OAuth",
@@ -372,14 +372,21 @@
 			"provider": "Anbieter",
 			"icloud": "Apple iCloud",
 			"fastmail": "Fastmail",
-			"custom": "Nextcloud / andere (eigene URL)",
+			"yahoo": "Yahoo Calendar",
+			"zoho": "Zoho Calendar",
+			"zohoDomain": "Zoho-Domain",
+			"zohoDomainHint": "Die Domain, unter der Sie sich bei Zoho anmelden.",
+			"zohoIndiaHint": "Zoho bietet die Kalendersynchronisierung für zoho.in nur über Port 543 an, der nicht aus jedem Netzwerk erreichbar ist. Schlägt die Verbindung trotz richtiger Angaben fehl, liegt es wahrscheinlich an diesem Port.",
+			"custom": "Eigene URL (Nextcloud und andere)",
 			"serverUrl": "Server-URL",
 			"serverPlaceholder": "https://cloud.example.com/remote.php/dav",
 			"username": "Benutzername / E-Mail",
-			"usernamePlaceholder": "name@icloud.com",
+			"usernamePlaceholder": "name@example.com",
 			"appPassword": "App-spezifisches Passwort",
 			"icloudHelp": "App-spezifisches Passwort unter appleid.apple.com erstellen",
 			"fastmailHelp": "App-Passwort in den Fastmail-Einstellungen erstellen",
+			"yahooHelp": "App-Passwort in Ihrem Yahoo-Konto erstellen",
+			"zohoHelp": "App-Passwort in Ihrem Zoho-Konto erstellen",
 			"passwordHint": "Verwenden Sie ein App-Passwort Ihres Anbieters, nicht Ihr Anmeldepasswort.",
 			"passwordSuffix": "— Ihr normales Passwort funktioniert nicht.",
 			"err": {

@@ -43,6 +43,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **Yahoo Calendar and Zoho Calendar.** New choices in the CalDAV form; both connect with an app
+  password. A Zoho account exists in one data centre only, so the form also asks for the
+  domain you sign in at.
 - **Booking colours can be themed with CSS custom properties.** Every colour on the booking
   page, the manage page, the directory and the embed widget now reads a `--booking-*`
   property (`--booking-bg`, `--booking-text`, `--booking-border`, ...) whose fallback is
