@@ -21,13 +21,15 @@ import (
 //
 // A booker's Yes/No/Maybe is an iTIP REPLY their mail client emails to the invite's
 // ORGANIZER. When RSVP tracking is set up, that organizer is a private per-booking address
-// (rsvp+<token>@reply.example.com) on a domain an email service receives for: Resend, or the
-// service email is sent with (rsvp_service.go). Resend calls POST /v1/email/inbound/resend
+// (rsvp+<token>@reply.example.com). The reply reaches Calnode through Resend, through the
+// service email is sent with (rsvp_service.go), or from a mailbox (rsvp_mailbox.go;
+// rsvpRoute picks). Resend calls POST /v1/email/inbound/resend
 // with the message's metadata; Calnode checks the signature, fetches the message, reads the
 // REPLY and records the answer on the booking.
 //
 // An answer is recorded only when all of these hold:
-//   - the webhook carries a valid Resend signature, or the key in the service's URL;
+//   - the delivery is authentic: Resend's signature, the key in the service's URL, or a
+//     mailbox Calnode logged in to;
 //   - it is addressed to the unguessable per-booking reply address of a booking that is
 //     still confirmed and upcoming;
 //   - the message's From domain is authenticated (DMARC or DKIM pass) and that From is
@@ -46,17 +48,15 @@ var rsvpStatuses = map[string]bool{"accepted": true, "declined": true, "tentativ
 // tracking can actually work: an address, and a way for the answers to arrive. "" otherwise,
 // and invites fall back to the plain sender, which is what they would get anyway.
 func (h *Handler) rsvpAddress(ctx context.Context) string {
-	var addr, secretEnc, apiKeyEnc, provider string
-	if err := h.db.QueryRowContext(ctx,
-		`SELECT rsvp_address, resend_webhook_secret_enc, resend_api_key_enc, email_provider FROM server_settings WHERE id = 1`).
-		Scan(&addr, &secretEnc, &apiKeyEnc, &provider); err != nil {
+	s, err := h.loadRSVP(ctx)
+	if err != nil {
 		h.logger.ErrorContext(ctx, "load rsvp settings", "error", err)
 		return ""
 	}
-	if !h.rsvpTracking(provider, secretEnc != "" && apiKeyEnc != "") {
+	if !s.ready {
 		return ""
 	}
-	return addr
+	return s.addr
 }
 
 // replyToken is 128 bits of randomness, lower-case base32 so it survives case-folding
@@ -64,8 +64,8 @@ func (h *Handler) rsvpAddress(ctx context.Context) string {
 var replyToken = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // newReplyAddress derives a private per-booking address from the RSVP inbox:
-// rsvp@reply.example.com → rsvp+<token>@reply.example.com. The service receives every local
-// part at its domain, so no mailbox has to exist for it.
+// rsvp@reply.example.com → rsvp+<token>@reply.example.com. A service receives every local
+// part at its domain, and mail servers deliver a +tag to the mailbox before it, so no mailbox has to exist for it.
 func newReplyAddress(base string) (string, error) {
 	local, domain, ok := strings.Cut(base, "@")
 	if !ok || local == "" || domain == "" {

@@ -197,7 +197,7 @@ choice under **Send email with** decides; keys and SMTP fields you saved earlier
 
 > Email settings are stored **per instance** in that instance's DB — staging/prod/local each need their own.
 
-### RSVP tracking (optional: Resend, Amazon SES or SendGrid)
+### RSVP tracking (optional)
 
 For event types whose calendar invite is **sent by Calnode** (event type → Calendar invite),
 Calnode can record whether the booker accepted, declined or said maybe. The answer shows on
@@ -225,8 +225,14 @@ your proxy's access log). The instance must be reachable at a public `https://` 
 Calnode cannot see whether the service has the URL, so send yourself a test invite. If a Resend
 webhook is still set up, that one stays in use until you remove its secret.
 
-Each invite is organized by its own private variant of that address, so no mailbox has to
-exist. An answer only counts when the sender is verified (DKIM or DMARC pass, reported by the
+**SMTP, or a service that cannot receive** (Brevo, Hyvor Relay): Calnode reads the answers from
+a mailbox: IMAP over TLS (port 993), every 2 minutes, `INBOX` only, without changing anything in
+it. With SMTP the server name and login default to the SMTP ones; with a service, enter them.
+The mail server must support **plus addressing** (`rsvp+anything@…` delivered to `rsvp@…`) and
+password login; Google needs an app password, and Microsoft 365 no longer accepts passwords for
+IMAP. Saving tests the login.
+
+Each invite is organized by its own private variant of the RSVP address. An answer only counts when the sender is verified (DKIM or DMARC pass, reported by the
 service or checked by Calnode) and is that booking's booker. Bookings made before you switch
 it on keep the organizer they were invited with.
 

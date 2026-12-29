@@ -87,7 +87,7 @@ func (e ResendInboundEvent) Recipients() []string {
 // pathological message from being read into memory whole.
 const maxRawEmail = 5 << 20
 
-// ReceivedEmail is a message an email service received: its original bytes plus
+// ReceivedEmail is a message an email service or mailbox received: its original bytes plus
 // what was established about the sender. From is the header From address. The authentication
 // results come from Resend's receiving server or from VerifySender, so the sender cannot
 // forge them.

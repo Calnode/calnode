@@ -240,12 +240,17 @@ export type EmailSettings = {
 	 *  (e.g. rsvp@reply.example.com). */
 	rsvp_address: string;
 	resend_webhook_secret_set: boolean; // never returned directly
-	/** True when there is an address and a service that passes the answers on. */
+	/** True when there is an address and the way answers arrive is set up. */
 	rsvp_tracking: boolean;
 	/** Where Resend must deliver email.received: this instance's BASE_URL + the inbound path. */
 	rsvp_webhook_url: string;
 	/** Where the other receiving services must deliver email, by service id. */
 	rsvp_inbound_urls: Record<string, string>;
+	/** The mailbox answers are read from when no service passes them on. With SMTP and no user
+	 *  of its own it is opened with the SMTP username and password. */
+	rsvp_imap_host: string;
+	rsvp_imap_user: string;
+	rsvp_imap_pass_set: boolean;
 };
 
 export type GoogleSettings = {

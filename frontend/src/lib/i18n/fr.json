@@ -1288,7 +1288,8 @@
 					"label": "Adresse RSVP",
 					"placeholder": "rsvp@reply.example.com",
 					"hint": "Une adresse sur un sous-domaine pour lequel vous recevez des e-mails dans Resend (Resend → Domains → activer la réception, puis ajouter son enregistrement MX). Chaque invitation reçoit sa propre variante privée, afin que les réponses retrouvent leur réservation.",
-					"hintService": "Une adresse sur un sous-domaine pour lequel {service} reçoit les e-mails. N'utilisez pas votre domaine principal : l'enregistrement MX détourne tous ses e-mails."
+					"hintService": "Une adresse sur un sous-domaine pour lequel {service} reçoit les e-mails. N'utilisez pas votre domaine principal : l'enregistrement MX détourne tous ses e-mails.",
+					"hintMailbox": "Une adresse livrée dans la boîte ci-dessous. Les réponses vont à des variantes comme {example} ; votre serveur doit donc prendre en charge les adresses avec « + »."
 				},
 				"webhook": {
 					"title": "Webhook Resend",
@@ -1318,20 +1319,33 @@
 						"ses": "Dans Amazon SES → Email receiving, ajoutez une règle de réception pour votre sous-domaine avec l'action « Publish to Amazon SNS topic » (encodage Base64). Abonnez ensuite cette URL à ce topic en HTTPS ; Calnode confirme lui-même l'abonnement.",
 						"sendgrid": "Dans SendGrid → Settings → Inbound Parse, ajoutez votre sous-domaine et cette URL, puis cochez « POST the raw, full MIME message »."
 					}
+				},
+				"mailbox": {
+					"why": "{service} ne peut pas transmettre les réponses à Calnode. Calnode les lit donc dans une boîte de réception (IMAP).",
+					"title": "Boîte e-mail",
+					"host": "Serveur IMAP",
+					"user": "Nom d'utilisateur",
+					"pass": "Mot de passe",
+					"sameLogin": "Laissez le nom d'utilisateur et le mot de passe vides pour utiliser ceux de SMTP.",
+					"tls": "Se connecte en TLS (port 993) toutes les 2 minutes. Calnode n'ouvre que les réponses à ses invitations et ne modifie rien dans la boîte.",
+					"check": "Vérifier la boîte",
+					"saveFirst": "Des modifications ne sont pas enregistrées. L'enregistrement vérifie aussi la boîte."
 				}
 			},
 			"toast": {
 				"saved": "Paramètres e-mail enregistrés",
 				"webhookCreated": "Webhook créé dans Resend",
 				"webhookExisting": "Connecté à votre webhook Resend existant",
-				"testSent": "E-mail de test envoyé à {email}"
+				"testSent": "E-mail de test envoyé à {email}",
+				"mailboxOpened": "Boîte e-mail ouverte"
 			},
 			"error": {
 				"load": "Impossible de charger les paramètres e-mail",
 				"save": "Impossible d'enregistrer les paramètres e-mail",
 				"webhook": "Impossible de configurer le webhook dans Resend.",
 				"testSaveFirst": "Enregistrez d'abord vos paramètres, puis réessayez.",
-				"test": "Impossible d'envoyer l'e-mail de test"
+				"test": "Impossible d'envoyer l'e-mail de test",
+				"mailbox": "Impossible d'ouvrir la boîte e-mail"
 			},
 			"api": {
 				"service": "Envoyer les e-mails avec",

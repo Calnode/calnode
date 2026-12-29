@@ -213,7 +213,7 @@ SMTP host selects SMTP. Nothing usable is `Noop`.
   raw MIME: then the invite's `method=REQUEST` arrives as built. If the attachment type field
   cannot keep it, set `PlainInvites`.
 - **RSVP answers** arrive through Resend's webhook when it is set up, else through the inbound
-  webhook of the sending service (`rsvpTracking`). A service that hands over the original
+  webhook of the sending service, else from a mailbox over IMAP (`rsvpRoute`). A service that hands over the original
   message gets `Receives` + `receive` in `APIProviders`, a case in
   `TestReceive_everyWebhookService` and its setup steps on the settings page (`inboundSteps`).
   Never trust an `Authentication-Results` header in a message: the sender can write it.

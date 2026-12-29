@@ -15,14 +15,6 @@ import (
 // RSVP tracking through the inbound webhook of an email service in mailer.APIProviders.
 // rsvp_inbound.go has the rules an answer has to meet, and Resend's own webhook.
 
-// rsvpTracking reports whether answers can reach Calnode: through Resend when its webhook is
-// set up, otherwise through the service email is sent with. A service only delivers to a
-// public address. Whether it was given the webhook URL is something Calnode cannot see.
-func (h *Handler) rsvpTracking(provider string, resendReady bool) bool {
-	p := mailer.FindAPIProvider(provider)
-	return resendReady || (p != nil && p.Receives && strings.HasPrefix(h.baseURL, "https://"))
-}
-
 // rsvpInboundKey authenticates the webhooks of a service without a signature Calnode checks.
 // Each service has its own: some payloads carry the DMARC verdict, so a key that leaked from
 // one service must not open another's. Derived rather than stored, so it is there before the
@@ -78,15 +70,15 @@ func (h *Handler) InboundEmailService(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// receiveReply handles an original message. The booking comes first, so nothing is looked up
+// receiveReply handles an original message from a webhook or the mailbox. The booking comes first, so nothing is looked up
 // in DNS for mail that is not about one.
 func (h *Handler) receiveReply(ctx context.Context, msg mailer.ReceivedEmail) (status, ignored string, err error) {
-	var addr string
-	if err := h.db.QueryRowContext(ctx, `SELECT rsvp_address FROM server_settings WHERE id = 1`).Scan(&addr); err != nil {
-		h.logger.ErrorContext(ctx, "inbound email: load rsvp address", "error", err)
+	s, err := h.loadRSVP(ctx)
+	if err != nil {
+		h.logger.ErrorContext(ctx, "inbound email: load rsvp settings", "error", err)
 		return "", "", err
 	}
-	bookingID, bookerEmail := h.bookingForReplyAddress(ctx, msg.Recipients, addr)
+	bookingID, bookerEmail := h.bookingForReplyAddress(ctx, msg.Recipients, s.addr)
 	if bookingID == "" {
 		return "", "not addressed to a booking's reply address", nil
 	}

@@ -75,25 +75,3 @@ func TestRSVP_throughAnEmailServicesWebhook(t *testing.T) {
 		t.Errorf("the booker's answer: %d — %s, status %q", rec.Code, rec.Body.String(), f.rsvpStatus(t, id))
 	}
 }
-
-// A Resend webhook that is set up stays in use, whatever sends the email.
-func TestRSVPTracking(t *testing.T) {
-	h := &Handler{baseURL: "https://book.team.example"}
-	for _, c := range []struct {
-		provider    string
-		resendReady bool
-		want        bool
-	}{
-		{"ses", false, true},
-		{"sendgrid", false, true},
-		{"brevo", false, false}, // cannot receive
-		{"brevo", true, true},
-		{"smtp", false, false},
-		{"smtp", true, true},
-		{"", false, false},
-	} {
-		if got := h.rsvpTracking(c.provider, c.resendReady); got != c.want {
-			t.Errorf("rsvpTracking(%q, %v) = %v; want %v", c.provider, c.resendReady, got, c.want)
-		}
-	}
-}

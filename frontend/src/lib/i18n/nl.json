@@ -1288,7 +1288,8 @@
 					"label": "RSVP-adres",
 					"placeholder": "rsvp@reply.voorbeeld.nl",
 					"hint": "Een adres op een subdomein waarop je e-mail ontvangt in Resend (Resend → Domains → schakel ontvangen in en voeg het MX-record toe). Elke uitnodiging krijgt een eigen privévariant van dit adres, zodat antwoorden bij de juiste boeking terechtkomen.",
-					"hintService": "Een adres op een subdomein waarvoor {service} e-mail ontvangt. Gebruik niet je hoofddomein: het MX-record neemt alle e-mail daarvan over."
+					"hintService": "Een adres op een subdomein waarvoor {service} e-mail ontvangt. Gebruik niet je hoofddomein: het MX-record neemt alle e-mail daarvan over.",
+					"hintMailbox": "Een adres dat in de onderstaande mailbox aankomt. Antwoorden gaan naar varianten ervan, zoals {example}, dus je mailserver moet plusadressering ondersteunen."
 				},
 				"webhook": {
 					"title": "Resend-webhook",
@@ -1318,20 +1319,33 @@
 						"ses": "Voeg in Amazon SES → Email receiving een receipt rule toe voor je subdomein, met de actie “Publish to Amazon SNS topic” (codering Base64). Abonneer deze URL daarna via HTTPS op dat topic; Calnode bevestigt het abonnement zelf.",
 						"sendgrid": "Voeg in SendGrid → Settings → Inbound Parse je subdomein en deze URL toe en vink “POST the raw, full MIME message” aan."
 					}
+				},
+				"mailbox": {
+					"why": "{service} kan antwoorden niet aan Calnode doorgeven. Daarom leest Calnode ze uit een mailbox (IMAP).",
+					"title": "Mailbox",
+					"host": "IMAP-server",
+					"user": "Gebruikersnaam",
+					"pass": "Wachtwoord",
+					"sameLogin": "Laat de gebruikersnaam en het wachtwoord leeg om die van SMTP te gebruiken.",
+					"tls": "Maakt elke 2 minuten verbinding via TLS (poort 993). Calnode opent alleen antwoorden op zijn uitnodigingen en verandert niets in de mailbox.",
+					"check": "Mailbox controleren",
+					"saveFirst": "Je hebt niet-opgeslagen wijzigingen. Bij het opslaan wordt de mailbox ook gecontroleerd."
 				}
 			},
 			"toast": {
 				"saved": "E-mailinstellingen opgeslagen",
 				"webhookCreated": "Webhook aangemaakt in Resend",
 				"webhookExisting": "Verbonden met je bestaande Resend-webhook",
-				"testSent": "Testmail verstuurd naar {email}"
+				"testSent": "Testmail verstuurd naar {email}",
+				"mailboxOpened": "Mailbox geopend"
 			},
 			"error": {
 				"load": "De e-mailinstellingen konden niet worden geladen",
 				"save": "De e-mailinstellingen konden niet worden opgeslagen",
 				"webhook": "De webhook kon niet worden ingesteld in Resend.",
 				"testSaveFirst": "Sla eerst je instellingen op en probeer het daarna opnieuw.",
-				"test": "De testmail kon niet worden verstuurd"
+				"test": "De testmail kon niet worden verstuurd",
+				"mailbox": "De mailbox kon niet worden geopend"
 			},
 			"api": {
 				"service": "E-mail versturen met",

@@ -37,6 +37,10 @@
 	let clearResendKey = $state(false);
 	// RSVP tracking for invites Calnode sends itself.
 	let rsvpAddress = $state('');
+	let imapHost = $state('');
+	let imapUser = $state('');
+	let imapPass = $state('');
+	const mailboxFlag = createAsyncFlag();
 	let webhookSecret = $state('');
 	let clearWebhookSecret = $state(false);
 	// Automatic webhook setup in Resend; its error, when it fails, opens the manual steps.
@@ -56,10 +60,18 @@
 	// Stored credentials belong to the saved service only; the server drops them on a switch.
 	const isSavedService = $derived(apiProvider === emailSettings?.email_provider);
 
-	// The service answers to invites arrive through, or undefined for Resend's webhook, which
-	// stays in use while it is set up. Like rsvpTracking on the server.
-	const rsvpService = $derived(
-		service?.receives && !(emailSettings?.resend_webhook_secret_set && emailSettings.resend_api_key_set) ? service : undefined,
+	// How answers to invites arrive, like rsvpRoute on the server. A Resend webhook that is set
+	// up stays in use.
+	const viaResend = $derived(isResend || (!!emailSettings?.resend_webhook_secret_set && emailSettings.resend_api_key_set));
+	const rsvpService = $derived(!viaResend && service?.receives ? service : undefined);
+	const viaMailbox = $derived(!viaResend && !rsvpService);
+	const rsvpParts = $derived((rsvpAddress.trim() || 'rsvp@example.com').split('@'));
+	// The server checks the mailbox with what is stored, so not while something else is on screen.
+	const mailboxSaved = $derived(
+		!!emailSettings && !imapPass && !smtpPass && apiProvider === savedService(emailSettings) &&
+			imapHost.trim() === emailSettings.rsvp_imap_host && imapUser.trim() === emailSettings.rsvp_imap_user &&
+			smtpHost === emailSettings.smtp_host && smtpUser === emailSettings.smtp_user &&
+			rsvpAddress.trim() === emailSettings.rsvp_address,
 	);
 	const inboundUrl = $derived(emailSettings?.rsvp_inbound_urls[apiProvider] ?? '');
 	const inboundSteps: Record<string, Parameters<typeof tr>[0]> = {
@@ -98,6 +110,8 @@
 		emailFrom = email.email_from;
 		emailFromName = email.email_from_name || 'Calnode';
 		rsvpAddress = email.rsvp_address ?? '';
+		imapHost = email.rsvp_imap_host;
+		imapUser = email.rsvp_imap_user;
 		chooseService(savedService(email));
 	}, tr('settings.email.error.load')));
 
@@ -105,6 +119,7 @@
 		// A save that removes the secret is the admin turning RSVP tracking off; it must not
 		// immediately set the webhook back up below.
 		const removingSecret = clearWebhookSecret;
+		let saved = false;
 		await savingFlag.run(async () => {
 			const body: Record<string, unknown> = {
 				smtp_host: smtpHost, smtp_port: smtpPort, smtp_user: smtpUser,
@@ -119,12 +134,17 @@
 			if (resendApiKey) body.resend_api_key = resendApiKey;
 			else if (clearResendKey) body.resend_api_key = '';
 			body.rsvp_address = rsvpAddress.trim();
+			body.rsvp_imap_host = imapHost;
+			body.rsvp_imap_user = imapUser;
+			if (imapPass) body.rsvp_imap_pass = imapPass;
 			// Like the API key: omit to keep the stored secret.
 			if (webhookSecret) body.resend_webhook_secret = webhookSecret.trim();
 			else if (clearWebhookSecret) body.resend_webhook_secret = '';
 			emailSettings = await api.patch<EmailSettings>('/v1/settings/email', body);
 			chooseService(savedService(emailSettings));
 			smtpPass = '';
+			imapPass = '';
+			saved = true;
 			webhookSecret = '';
 			clearWebhookSecret = false;
 			if (emailSettings.resend_webhook_secret_set) {
@@ -133,12 +153,22 @@
 			}
 			toast.success(tr('settings.email.toast.saved'));
 		}, tr('settings.email.error.save'));
+		// RSVP tracking over a mailbox is on once the server has opened it.
+		if (saved && viaMailbox && emailSettings?.rsvp_address) return checkMailbox();
 		// First time RSVP tracking has everything but the webhook: try to set that up too,
 		// so the admin only falls back to the manual steps when Resend says no.
 		const s = emailSettings;
-		if (!rsvpService && !removingSecret && s?.rsvp_address && s.resend_api_key_set && !s.resend_webhook_secret_set) {
+		if (viaResend && !removingSecret && s?.rsvp_address && s.resend_api_key_set && !s.resend_webhook_secret_set) {
 			await setupWebhook();
 		}
+	}
+
+	async function checkMailbox() {
+		await mailboxFlag.run(async () => {
+			await api.post('/v1/settings/email/rsvp-mailbox');
+			emailSettings = await api.get<EmailSettings>('/v1/settings/email');
+			toast.success(tr('settings.email.toast.mailboxOpened'));
+		}, tr('settings.email.error.mailbox'));
 	}
 
 	async function setupWebhook() {
@@ -377,14 +407,14 @@
 				{/if}
 			</div>
 
-			{#if !rsvpService}
+			{#if viaResend}
 			<p class="mb-4 rounded-md px-3 py-2 text-xs {emailSettings?.resend_api_key_set ? 'bg-muted text-muted-foreground' : 'border border-amber-200 bg-amber-50 text-amber-800'}">
 				{$t('settings.email.rsvp.fullAccessKey')}
 			</p>
 			{/if}
 
 			<div class="space-y-4">
-				{#if !isResend && !rsvpService}
+				{#if viaResend && !isResend}
 				<div class="space-y-1.5">
 					<Label for="rsvp-resend-key">{$t('settings.email.resend.title')}</Label>
 					<Input id="rsvp-resend-key" type="password" autocomplete="off" disabled={clearResendKey}
@@ -396,7 +426,13 @@
 					<Label for="rsvp-address">{$t('settings.email.rsvp.address.label')}</Label>
 					<Input id="rsvp-address" type="email" placeholder={$t('settings.email.rsvp.address.placeholder')} bind:value={rsvpAddress} />
 					<p class="text-xs text-muted-foreground">
-						{rsvpService ? $t('settings.email.rsvp.address.hintService', { service: rsvpService.name }) : $t('settings.email.rsvp.address.hint')}
+						{#if rsvpService}
+							{$t('settings.email.rsvp.address.hintService', { service: rsvpService.name })}
+						{:else if viaMailbox}
+							{$t('settings.email.rsvp.address.hintMailbox', { example: `${rsvpParts[0]}+x7k2@${rsvpParts[1] ?? ''}` })}
+						{:else}
+							{$t('settings.email.rsvp.address.hint')}
+						{/if}
 					</p>
 				</div>
 
@@ -410,6 +446,42 @@
 						<p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
 							{$t('settings.email.rsvp.inbound.notHttps', { service: rsvpService.name })}
 						</p>
+					{/if}
+				</div>
+				{:else if viaMailbox}
+				<div class="space-y-3 rounded-md border p-3">
+					<div>
+						<p class="text-xs font-medium">{$t('settings.email.rsvp.mailbox.title')}</p>
+						<p class="text-xs text-muted-foreground">{$t('settings.email.rsvp.mailbox.why', { service: service?.name ?? 'SMTP' })}</p>
+					</div>
+					<div class="space-y-1.5">
+						<Label for="imap-host">{$t('settings.email.rsvp.mailbox.host')}</Label>
+						<Input id="imap-host" type="text" bind:value={imapHost}
+							placeholder={(!service && smtpHost.replace(/^smtp\./i, 'imap.')) || 'imap.example.com'} />
+					</div>
+					<div class="grid gap-3 sm:grid-cols-2">
+						<div class="space-y-1.5">
+							<Label for="imap-user">{$t('settings.email.rsvp.mailbox.user')}</Label>
+							<Input id="imap-user" type="text" autocomplete="off" placeholder={service ? '' : smtpUser} bind:value={imapUser} />
+						</div>
+						<div class="space-y-1.5">
+							<Label for="imap-pass">{$t('settings.email.rsvp.mailbox.pass')}</Label>
+							<Input id="imap-pass" type="password" autocomplete="new-password" disabled={!imapUser}
+								placeholder={imapUser && imapUser.trim() === emailSettings?.rsvp_imap_user && emailSettings.rsvp_imap_pass_set ? $t('common.storedSecretPlaceholder') : ''}
+								bind:value={imapPass} />
+						</div>
+					</div>
+					<p class="text-xs text-muted-foreground">
+						{#if !service}{$t('settings.email.rsvp.mailbox.sameLogin')}{/if}
+						{$t('settings.email.rsvp.mailbox.tls')}
+					</p>
+					{#if emailSettings?.rsvp_address}
+						<Button variant="outline" size="sm" class="h-7 text-xs" onclick={checkMailbox} disabled={!mailboxSaved || mailboxFlag.active || savingFlag.active}>
+							{mailboxFlag.active ? $t('settings.email.rsvp.webhook.checking') : $t('settings.email.rsvp.mailbox.check')}
+						</Button>
+						{#if !mailboxSaved}
+							<p class="text-xs text-muted-foreground">{$t('settings.email.rsvp.mailbox.saveFirst')}</p>
+						{/if}
 					{/if}
 				</div>
 				{:else}

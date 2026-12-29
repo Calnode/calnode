@@ -171,7 +171,7 @@ in a new path.
   `google_client_secret_enc`, `zoom_client_secret_enc`, `llm_api_key_enc`,
   `stripe_secret_key_enc`, `stripe_webhook_secret_enc`, `livekit_api_secret_enc`,
   `stt_api_key_enc` (Deepgram), `resend_api_key_enc`, `resend_webhook_secret_enc`,
-  `email_api_key_enc`, `email_api_secret_enc`. Migration `00083` adds a fifth table,
+  `email_api_key_enc`, `email_api_secret_enc`, `rsvp_imap_pass_enc`. Migration `00083` adds a fifth table,
   `user_totp.secret_enc` (two-factor secrets, §6). Grep `_enc` across `internal/db/migrations/*.sql` for
   the current authoritative list — new integrations keep adding columns here.
 - The DEK is stored **wrapped** in `crypto_keystore`, encrypted by a **KEK** =
@@ -702,12 +702,16 @@ booking's organizer address is fixed at its first send (`bookings.invite_organiz
 RSVP tracking set up (Settings → Email: an address, and a way for answers to arrive) that
 address is private per booking, `rsvp+<128-bit token>@domain`. Answers arrive through Resend
 when its webhook signing secret and a **full-access** API key are stored, else through the
-service email is sent with if that can receive (`APIProvider.Receives`; `rsvpTracking`):
+service email is sent with if that can receive (`APIProvider.Receives`), else from a mailbox
+(`rsvpRoute`). The service route is
 `POST /v1/email/inbound/{service}?key=…`, parsed per service in `mailer/inbound.go`. The key
 is an HMAC of the vault key and the service's id, compared in constant time, because not every
 service signs its calls. SES reports a DMARC verdict; otherwise `ReceivedEmail.VerifySender`
 checks DKIM on the raw message, aligned with the From domain. An `Authentication-Results`
-header is never trusted. Both ways end in `acceptReply`.
+header is never trusted. For the mailbox, `mailer.Mailbox.Poll` reads `INBOX` over IMAP every
+2 minutes, read-only, from a stored UID cursor (`rsvp_imap_cursor`). It starts at the end of the
+mailbox and downloads only messages addressed to a booking's RSVP variant. All ways end in
+`acceptReply`.
 
 For Resend, `POST /v1/settings/email/rsvp-webhook`
 (`mailer.EnsureResendInboundWebhook`) creates or reuses the Resend webhook and stores its

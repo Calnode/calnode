@@ -153,3 +153,29 @@ func TestTestEmail_throughService(t *testing.T) {
 		t.Errorf("message = %s", msg)
 	}
 }
+
+func TestPatchEmailSettings_rsvpMailbox(t *testing.T) {
+	h, key := setupEmailHandler(t)
+	resp := patchEmail(t, h, key, `{"smtp_host":"smtp.example.com","email_provider":"smtp",
+		"rsvp_imap_host":" mail.example.com ","rsvp_imap_user":"rsvp","rsvp_imap_pass":"s3cr3t"}`)
+	if resp["rsvp_imap_host"] != "mail.example.com" || resp["rsvp_imap_user"] != "rsvp" || resp["rsvp_imap_pass_set"] != true {
+		t.Errorf("mailbox not stored: %v", resp)
+	}
+	resp = patchEmail(t, h, key, `{"smtp_host":"smtp.example.com"}`)
+	if resp["rsvp_imap_user"] != "rsvp" || resp["rsvp_imap_pass_set"] != true {
+		t.Errorf("a save without the mailbox fields changed them: %v", resp)
+	}
+	resp = patchEmail(t, h, key, `{"smtp_host":"smtp.example.com","rsvp_imap_user":"rsvp"}`)
+	if resp["rsvp_imap_pass_set"] != true {
+		t.Error("the same username dropped its password")
+	}
+	resp = patchEmail(t, h, key, `{"smtp_host":"smtp.example.com","rsvp_imap_user":"other"}`)
+	if resp["rsvp_imap_user"] != "other" || resp["rsvp_imap_pass_set"] != false {
+		t.Errorf("another username kept the password of the first: %v", resp)
+	}
+	patchEmail(t, h, key, `{"smtp_host":"smtp.example.com","rsvp_imap_user":"rsvp","rsvp_imap_pass":"s3cr3t"}`)
+	resp = patchEmail(t, h, key, `{"smtp_host":"smtp.example.com","rsvp_imap_user":""}`)
+	if resp["rsvp_imap_pass_set"] != false {
+		t.Error("the password outlived its username")
+	}
+}

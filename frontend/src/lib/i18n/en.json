@@ -1288,7 +1288,8 @@
 					"label": "RSVP address",
 					"placeholder": "rsvp@reply.example.com",
 					"hint": "An address on a subdomain you receive email on in Resend (Resend → Domains → enable receiving, then add its MX record). Each invite gets its own private variant of it, so answers find their booking.",
-					"hintService": "An address on a subdomain {service} receives email for. Don't use your main domain: the MX record takes over all of its mail."
+					"hintService": "An address on a subdomain {service} receives email for. Don't use your main domain: the MX record takes over all of its mail.",
+					"hintMailbox": "An address delivered to the mailbox below. Answers go to variants of it such as {example}, so your mail server must support plus addressing."
 				},
 				"webhook": {
 					"title": "Resend webhook",
@@ -1318,20 +1319,33 @@
 						"ses": "In Amazon SES → Email receiving, add a receipt rule for your subdomain with the action “Publish to Amazon SNS topic” (encoding Base64). Then subscribe this URL to that topic over HTTPS; Calnode confirms the subscription itself.",
 						"sendgrid": "In SendGrid → Settings → Inbound Parse, add your subdomain and this URL, and tick “POST the raw, full MIME message”."
 					}
+				},
+				"mailbox": {
+					"why": "{service} can't pass answers on to Calnode, so Calnode reads them from a mailbox (IMAP).",
+					"title": "Mailbox",
+					"host": "IMAP server",
+					"user": "Username",
+					"pass": "Password",
+					"sameLogin": "Leave the username and password empty to use the SMTP ones.",
+					"tls": "Connects over TLS (port 993) every 2 minutes. Calnode only opens answers to its invites and changes nothing in the mailbox.",
+					"check": "Check mailbox",
+					"saveFirst": "You have unsaved changes. Saving checks the mailbox too."
 				}
 			},
 			"toast": {
 				"saved": "Email settings saved",
 				"webhookCreated": "Webhook created in Resend",
 				"webhookExisting": "Connected to your existing Resend webhook",
-				"testSent": "Test email sent to {email}"
+				"testSent": "Test email sent to {email}",
+				"mailboxOpened": "Mailbox opened"
 			},
 			"error": {
 				"load": "Could not load email settings",
 				"save": "Could not save email settings",
 				"webhook": "Could not set up the webhook in Resend.",
 				"testSaveFirst": "Save your settings first, then try again.",
-				"test": "Could not send test email"
+				"test": "Could not send test email",
+				"mailbox": "Could not open the mailbox"
 			},
 			"api": {
 				"service": "Send email with",

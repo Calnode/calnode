@@ -43,6 +43,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ### Added
 
+- **RSVP tracking from a mailbox.** With SMTP, or a service that cannot receive (Brevo, Hyvor
+  Relay), Calnode can read answers to its invites from a mailbox over IMAP. Off until you enter
+  an RSVP address and Calnode has opened the mailbox.
 - **RSVP tracking through Amazon SES or SendGrid.** When you send with one of these, answers
   to Calnode's invites can come back through that service's inbound webhook, so Resend is not
   needed. A Resend webhook that is already set up stays in use.

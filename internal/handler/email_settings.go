@@ -192,6 +192,12 @@ func (h *Handler) GetEmailSettings(w http.ResponseWriter, r *http.Request) {
 	// path while another is delivering. Secrets are never returned, only whether they exist.
 	_, transport := BuildMailer(SMTPConfig{
 		Host: host, ResendAPIKey: resendEnc, API: mailer.APIConfig{Provider: provider}})
+	rsvp, err := h.loadRSVP(r.Context())
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "email settings: rsvp", "error", err)
+		h.writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
 		"smtp_host":          host,
 		"smtp_port":          port,
@@ -211,13 +217,16 @@ func (h *Handler) GetEmailSettings(w http.ResponseWriter, r *http.Request) {
 		"email_api_region":     apiRegion,
 		"email_api_url":        apiURL,
 		"email_providers":      mailer.APIProviders,
-		// RSVP tracking for Calnode-sent invites. Active with an address and either Resend's
-		// webhook secret and API key, or a sending service that can receive too.
+		// RSVP tracking for Calnode-sent invites. How answers arrive follows from the email
+		// settings (rsvpRoute); rsvp_tracking says whether that is set up.
 		"rsvp_address":              rsvpAddr,
 		"resend_webhook_secret_set": webhookSecretEnc != "",
-		"rsvp_tracking":             rsvpAddr != "" && h.rsvpTracking(provider, webhookSecretEnc != "" && resendEnc != ""),
+		"rsvp_tracking":             rsvp.ready,
 		"rsvp_webhook_url":          h.rsvpWebhookURL(),
 		"rsvp_inbound_urls":         h.rsvpInboundURLs(),
+		"rsvp_imap_host":            rsvp.imapHost,
+		"rsvp_imap_user":            rsvp.imapUser,
+		"rsvp_imap_pass_set":        rsvp.imapPassEnc != "",
 	})
 }
 
@@ -233,6 +242,7 @@ const (
 	secretResendWebhook
 	secretEmailAPIKey
 	secretEmailAPISecret
+	secretRSVPIMAPPass
 )
 
 func (s emailSecret) String() string {
@@ -245,6 +255,8 @@ func (s emailSecret) String() string {
 		return "email_api_key_enc"
 	case secretEmailAPISecret:
 		return "email_api_secret_enc"
+	case secretRSVPIMAPPass:
+		return "rsvp_imap_pass_enc"
 	}
 	return "smtp_pass_enc"
 }
@@ -278,6 +290,8 @@ func (h *Handler) storeEmailSecret(ctx context.Context, db execer, which emailSe
 		q = `UPDATE server_settings SET email_api_key_enc = ?, updated_at = datetime('now') WHERE id = 1`
 	case secretEmailAPISecret:
 		q = `UPDATE server_settings SET email_api_secret_enc = ?, updated_at = datetime('now') WHERE id = 1`
+	case secretRSVPIMAPPass:
+		q = `UPDATE server_settings SET rsvp_imap_pass_enc = ?, updated_at = datetime('now') WHERE id = 1`
 	case secretSMTPPass:
 		q = `UPDATE server_settings SET smtp_pass_enc = ?, updated_at = datetime('now') WHERE id = 1`
 	default:
@@ -400,6 +414,11 @@ func (h *Handler) PatchEmailSettings(w http.ResponseWriter, r *http.Request) {
 		// RSVP tracking (Resend inbound). Pointers for the same keep/clear distinction.
 		RSVPAddress         *string `json:"rsvp_address"`
 		ResendWebhookSecret *string `json:"resend_webhook_secret"`
+		// The mailbox answers are read from when no service passes them on. With SMTP, and no
+		// user of its own, it is opened with the SMTP username and password.
+		RSVPIMAPHost *string `json:"rsvp_imap_host"`
+		RSVPIMAPUser *string `json:"rsvp_imap_user"`
+		RSVPIMAPPass *string `json:"rsvp_imap_pass"`
 		emailAPIPatch
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -513,6 +532,40 @@ func (h *Handler) PatchEmailSettings(w http.ResponseWriter, r *http.Request) {
 			`UPDATE server_settings SET rsvp_address = ?, updated_at = datetime('now') WHERE id = 1`,
 			*req.RSVPAddress); err != nil {
 			h.logger.ErrorContext(r.Context(), "email settings: rsvp address", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+	}
+	if req.RSVPIMAPHost != nil {
+		if _, err := tx.ExecContext(r.Context(),
+			`UPDATE server_settings SET rsvp_imap_host = ? WHERE id = 1`, strings.TrimSpace(*req.RSVPIMAPHost)); err != nil {
+			h.logger.ErrorContext(r.Context(), "email settings: rsvp mailbox", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+	}
+	if req.RSVPIMAPUser != nil {
+		user := strings.TrimSpace(*req.RSVPIMAPUser)
+		var storedUser string
+		if err := tx.QueryRowContext(r.Context(),
+			`SELECT rsvp_imap_user FROM server_settings WHERE id = 1`).Scan(&storedUser); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			h.logger.ErrorContext(r.Context(), "email settings: rsvp mailbox", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		if _, err := tx.ExecContext(r.Context(),
+			`UPDATE server_settings SET rsvp_imap_user = ? WHERE id = 1`, user); err != nil {
+			h.logger.ErrorContext(r.Context(), "email settings: rsvp mailbox", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		if user == "" || (user != storedUser && req.RSVPIMAPPass == nil) {
+			req.RSVPIMAPPass = new(string) // the stored password belongs to the stored user
+		}
+	}
+	if req.RSVPIMAPPass != nil {
+		if err := h.storeEmailSecret(r.Context(), tx, secretRSVPIMAPPass, *req.RSVPIMAPPass); err != nil {
+			h.logger.ErrorContext(r.Context(), "email settings: rsvp mailbox password", "error", err)
 			h.writeError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
