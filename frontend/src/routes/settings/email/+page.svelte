@@ -214,7 +214,7 @@
 							{clearResendKey ? $t('settings.email.resend.willRemove') : $t('settings.email.resend.stored')}
 						</p>
 						<Button variant="ghost" size="sm" class="h-6 px-2 text-xs"
-							onclick={() => (clearResendKey = !clearResendKey)}>
+							onclick={() => { clearResendKey = !clearResendKey; resendApiKey = ''; }}>
 							{clearResendKey ? $t('common.undo') : $t('settings.email.resend.removeKey')}
 						</Button>
 					</div>
