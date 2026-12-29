@@ -24,7 +24,7 @@ func LoadGoogleSettingsFromDB(db *sql.DB, encKey [32]byte) (*GoogleOAuthConfig, 
 		SELECT google_client_id, google_client_secret_enc
 		FROM server_settings WHERE id = 1`).
 		Scan(&clientID, &secretEnc)
-	if err == sql.ErrNoRows || clientID == "" {
+	if err == sql.ErrNoRows || (err == nil && clientID == "") {
 		return nil, nil
 	}
 	if err != nil {
@@ -133,6 +133,13 @@ func (h *Handler) PatchGoogleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The reload only logs credentials it cannot load. Check them first, so that the admin gets
+	// an error instead of a false success and the running calendars stay as they are.
+	if _, err := LoadGoogleSettingsFromDB(h.db, h.encKey); err != nil {
+		h.logger.ErrorContext(r.Context(), "google settings: load saved credentials", "error", err)
+		h.writeError(w, http.StatusInternalServerError, "the saved client secret could not be read; enter it again")
+		return
+	}
 	h.ReloadCalendarProviders()
 	h.GetGoogleSettings(w, r)
 }
