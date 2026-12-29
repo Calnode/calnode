@@ -361,13 +361,15 @@ Booking and rescheduling pages and the embed widget group the displayed starts i
 
 ### Client calendar perf (book.html / manage.html)
 
-- **Optimistic render:** the calendar paints immediately treating every in-window
-  day as available/clickable; when the month's availability returns it re-renders
-  to grey out only days with zero slots. No blocking on the network for first paint.
+- **Loading render:** the calendar paints the month immediately with a loading
+  line, and keeps every day closed until that month's availability returns. Days
+  then open in one update. The earlier optimistic render treated every in-window
+  day as available and redrew when `/slots` landed, which flashed empty days from
+  open to grey.
 - **Month-slot cache:** the month-availability request already returns *every* slot
   for the month — it's cached grouped by day (`slotsByDay`), so clicking a day reads
-  from memory (instant, zero extra requests). Falls back to a single-day fetch if
-  clicked before the month load lands. Timezone change rebuilds the cache.
+  from memory (instant, zero extra requests). Days stay unclickable until that
+  month load lands. Timezone change rebuilds the cache.
 
 ### Showing booked times ("taken" slots)
 

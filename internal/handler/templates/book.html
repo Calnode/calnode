@@ -331,7 +331,7 @@ body {
   let navYear = today.getFullYear(), navMonth = today.getMonth();
   let pickedDate = null, slotsCache = [], pickedSlot = null;
   let availableDates = new Set(); // "YYYY-MM-DD" strings the booker may open this nav month
-  let availabilityLoaded = false; // false = render optimistically (assume all days open)
+  let availabilityLoaded = false; // false = month slots still loading; days stay closed
   let slotsByDay = {};            // "YYYY-MM-DD" -> [slot]; cached from the month fetch
   let noticeDates = new Set();    // days the minimum-notice policy took starts away from
   let slotsDegraded = false;      // an external calendar check failed: busy data is
@@ -544,9 +544,9 @@ body {
   }
 
   async function loadMonthAvailability(y, m) {
-    // Render immediately, treating every in-window day as available, so the
-    // calendar paints without waiting on the (network-bound) slots fetch; refine
-    // once it returns to grey out days that have no slots.
+    // Paint the month immediately with a loading line, and keep every day closed
+    // until /slots returns. Opening every in-window day first made the calendar
+    // flash as empty days greyed out.
     availabilityLoaded = false;
     renderCal();
     const from = toDateStr(y, m, 1);
@@ -612,7 +612,7 @@ body {
       const isSel    = pickedDate && date.toDateString() === pickedDate.toDateString();
 
       const ds = toDateStr(navYear, navMonth, d);
-      const hasSlots = !availabilityLoaded || availableDates.has(ds);
+      const hasSlots = BookingLogic.dayIsAvailable(availabilityLoaded, availableDates, ds);
 
       let cls = 'cd';
       if (!disabled && hasSlots) cls += ' available';
@@ -627,6 +627,9 @@ body {
     }
 
     $('cal').innerHTML = h;
+    $('cal').setAttribute('aria-busy', availabilityLoaded ? 'false' : 'true');
+    const loadingEl = $('cal-loading');
+    if (loadingEl) loadingEl.classList.toggle('hidden', availabilityLoaded);
   }
 
   $('prev-btn').addEventListener('click', () => {

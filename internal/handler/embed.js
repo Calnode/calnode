@@ -278,7 +278,7 @@
       this.root.appendChild(el('style', { text: STYLE }));
       this.wrap = el('div', { class: 'wrap' });
       this.root.appendChild(this.wrap);
-      this.state = { month: startOfMonth(new Date()), slotsByDay: {}, noticeDates: [], degraded: false, day: null, view: 'pick', slot: null };
+      this.state = { month: startOfMonth(new Date()), slotsByDay: {}, noticeDates: [], degraded: false, day: null, view: 'pick', slot: null, monthLoading: false };
       this.narrow = false;
       this.cw = 9999;
       this.descExpanded = false;
@@ -370,7 +370,10 @@
         var p = hit.day.split('-').map(Number);
         self.state.month = new Date(p[0], p[1] - 1, 1);
         self.state.day = hit.day; self.state.view = 'pick';
-        self.loadMonth().then(function () { self.render(); });
+        self.state.monthLoading = true;
+        self.state.slotsByDay = {};
+        self.render();
+        self.loadMonth().then(function () { self.state.monthLoading = false; self.render(); });
       });
       return b;
     }
@@ -620,7 +623,10 @@
         el('span', { class: 'month-label', text: first.toLocaleDateString(this.locale, { month: 'long', year: 'numeric' }) }),
         prev, next,
       ]);
-      return el('section', { class: 'cal-col' }, [this.nextButton(), nav, grid, el('p', { class: 'tz-label', text: t(this.i18n, 'times_shown_in') + TZ })]);
+      var kids = [this.nextButton(), nav, grid];
+      if (st.monthLoading) kids.push(el('p', { class: 'hint cal-loading', 'aria-live': 'polite', text: t(this.i18n, 'loading') }));
+      kids.push(el('p', { class: 'tz-label', text: t(this.i18n, 'times_shown_in') + TZ }));
+      return el('section', { class: 'cal-col' }, kids);
     }
 
     // noticeHint — the minimum-notice explanation, or '' when the event type sets none.
@@ -910,15 +916,21 @@
     bookAnother() {
       this.state.day = null; this.state.slot = null; this.state.bookingId = ''; this.state.view = 'pick';
       var self = this;
-      this.loadMonth().then(function () { self.render(); });
+      this.state.monthLoading = true;
+      this.state.slotsByDay = {};
+      this.render();
+      this.loadMonth().then(function () { self.state.monthLoading = false; self.render(); });
     }
 
     nav(delta) {
       if (this.state.view === 'confirm') return;
       this.state.month = addMonths(this.state.month, delta);
       this.state.day = null; this.state.view = 'pick';
+      this.state.monthLoading = true;
+      this.state.slotsByDay = {};
       var self = this;
-      this.loadMonth().then(function () { self.render(); });
+      this.render();
+      this.loadMonth().then(function () { self.state.monthLoading = false; self.render(); });
     }
 
     // applyStep toggles which panes show when narrow (step-flow). Wide = all visible.
