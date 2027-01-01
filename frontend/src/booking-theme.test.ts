@@ -428,6 +428,24 @@ it('lets a trigger rule win over a themed popup', async () => {
 	expect(cs('.x').color).toBe('rgb(249, 250, 251)'); // not set by the rule: the palette's
 });
 
+it('takes color-scheme from a trigger rule into a themed popup', async () => {
+	await colourScheme('dark');
+	const { widget, sr, card } = await openThemedPopup('auto', `[data-calnode-popup] {
+		--booking-bg: #ffffff; --booking-text: #111827; color-scheme: light;
+	}`);
+	expect(card()).toBe('rgb(255, 255, 255)');
+	expect(scheme(widget)).toBe('light');
+	expect(getComputedStyle(sr.host).colorScheme).toBe('light');
+});
+
+it('leaves a themed popup on the palette’s color-scheme without a trigger rule', async () => {
+	await colourScheme('dark');
+	const { widget, sr } = await openThemedPopup('auto');
+	expect(scheme(widget)).toBe('dark');
+	expect((sr.host as HTMLElement).style.colorScheme).toBe('');
+	expect(widget.style.colorScheme).toBe('');
+});
+
 // The booking, manage and directory pages: ?theme= renders data-calnode-theme on <html>,
 // and booking.css applies the palette from there. The operator's Head HTML comes BEFORE
 // booking.css on those pages, and its :root rule must still win.

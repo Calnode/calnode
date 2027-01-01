@@ -1020,6 +1020,10 @@
   // site styles a popup with the same kind of rule as an inline widget, e.g.
   // `[data-calnode-popup] { --booking-bg: … }`. Empty values are skipped, which leaves
   // the popup on what it inherits from :root, or on its fallbacks.
+  // color-scheme is copied only when a rule on the trigger itself sets it, i.e. when its
+  // value differs from what the trigger inherits from its parent: the same value a host
+  // rule on an inline widget would win with. An inherited value is left alone, so without
+  // such a rule the popup keeps the palette's color-scheme (or none) exactly as before.
   function copyTheme(from, to) {
     if (!from || !from.isConnected) return;
     var cs = getComputedStyle(from);
@@ -1027,6 +1031,11 @@
       var v = cs.getPropertyValue('--booking-' + n).trim();
       if (v) to.style.setProperty('--booking-' + n, v);
     });
+    var parent = from.parentElement;
+    var scheme = cs.colorScheme;
+    if (parent && scheme && scheme !== getComputedStyle(parent).colorScheme) {
+      to.style.colorScheme = scheme;
+    }
   }
 
   // lang: optional explicit language override, same semantics as the inline

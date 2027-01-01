@@ -1126,6 +1126,9 @@ date popups, checkboxes, scrollbars) match. It is written as defaults, with no
 - **Popup:** the popup host carries the theme and links `booking.css` too, so the overlay
   and close button match; the trigger's resolved colours are copied onto the popup host
   and onto its widget, so a `[data-calnode-popup]` or `:root` value wins as before.
+  `color-scheme` is copied too, but only when a rule on the trigger itself sets it (its
+  computed value differs from the parent's), as a host rule on an inline widget would;
+  an inherited value is not copied, so without such a rule the palette's stays.
 - **Pages:** the selector is wrapped in `:where()`, zero specificity, so a `:root` rule
   in the operator Head HTML wins although it comes earlier in the document.
 
