@@ -28,6 +28,8 @@ var manageTmpl = template.Must(template.Must(template.New("manage").Funcs(templa
 type managePageData struct {
 	AccentColor      string
 	AccentForeground string
+	Theme            string // see bookPageData
+	AccentFromTheme  bool   // see bookPageData
 	Token            string
 	BookingID        string
 	EventTypeName    string
@@ -191,6 +193,8 @@ func (h *Handler) renderManage(w http.ResponseWriter, r *http.Request, data mana
 	data.TermsURL = brand.TermsURL
 	data.HidePoweredBy = brand.HidePoweredBy
 	data.CSSVersion = bookingCSSVersion
+	data.Theme = h.pageTheme(w, r)
+	data.AccentFromTheme = themeOwnsAccent(data.Theme, data.AccentColor)
 	data.BookingLogicJS = template.JS(bookingLogicJS) // #nosec G203 -- our own bundled JS source constant, not user input
 	data.DemoMode = h.demoMode
 	data.Locale = loc.Code

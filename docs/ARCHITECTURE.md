@@ -1022,10 +1022,11 @@ Each account can set `booking_accent` in its profile. The default preserves the 
 **Booking colours are custom properties.** Every colour on the booking page, the manage
 page, the directory and the embed widget reads a `--booking-*` property, written as
 `var(--booking-<name>, <value>)`. The fallback is the colour the rule had before the
-properties existed, and Calnode sets none of them except the accent pair, so an
-installation that sets nothing looks exactly as before. Where one property stands for
-several of the old shades, each rule keeps its own shade as the fallback (the table
-lists them); a site that sets the property gets one colour for all of them.
+properties existed, and Calnode sets none of them except the accent pair (and the
+opt-in dark theme below), so an installation that sets nothing looks exactly as before.
+Where one property stands for several of the old shades, each rule keeps its own shade
+as the fallback (the table lists them); a site that sets the property gets one colour
+for all of them.
 
 | Property | Paints | Fallbacks |
 |---|---|---|
@@ -1052,13 +1053,17 @@ any background). Icons stroke in
 `--booking-success`, `--booking-warning` and `--booking-text-muted`.
 
 An embedder themes the inline widget with one rule; custom properties inherit into the
-shadow root although `:host` resets everything else with `all: initial`:
+shadow root although `:host` resets everything else with `all: initial`. The values below
+are the built-in dark palette, which `theme="dark"` applies without any rule (see
+"Built-in dark theme" below, with its contrast table); a rule like this is the starting
+point for a palette of one's own, and overriding single properties works with or without
+`theme`:
 
 ```css
 calnode-booking {
-  --booking-bg: #0b1220; --booking-surface: #1f2937; --booking-surface-muted: #1f2937;
-  --booking-text: #f9fafb; --booking-text-muted: #9ca3af; --booking-text-subtle: #6b7280;
-  --booking-border: #374151; --booking-overlay: rgba(0, 0, 0, .7);
+  --booking-bg: #111827; --booking-surface: #1f2937; --booking-surface-muted: #1f2937;
+  --booking-text: #f9fafb; --booking-text-muted: #b4bbc6; --booking-text-subtle: #8b93a1;
+  --booking-border: #4b5563; --booking-overlay: rgba(0, 0, 0, .7);
   --booking-danger: #f87171;  --booking-danger-bg: #450a0a;
   --booking-success: #4ade80; --booking-success-bg: #052e16;
   --booking-warning: #fbbf24; --booking-warning-bg: #451a03;
@@ -1070,7 +1075,8 @@ A dark card needs a light accent: the default accent `#111827` would leave the s
 day, the selected time and the primary button almost invisible on it, and no dark card
 colour fixes that. The accent is not a page rule but the account's **Booking accent color**
 (Settings -> Profile, `booking_accent`, e.g. `#60a5fa`); `embed.js` sets it inline on the
-host element and Calnode picks the text colour on it by luminance.
+host element and Calnode picks the text colour on it by luminance. The built-in dark theme
+(next paragraphs) handles the default accent itself.
 
 The popup (`data-calnode-popup`) renders its widget inside its own shadow root, which no
 page rule reaches, so `openPopup` copies every `--booking-*` colour the trigger resolves
@@ -1086,6 +1092,71 @@ from `/public`, and the pages set it on `<body>`, so it stays per account.
 `var(--booking-*)` in `booking.css`, the widget's style layer and icons, and the page
 templates; `frontend/src/booking-theme.test.ts` checks the computed colours in a real
 browser, with and without a host rule.
+
+**Built-in dark theme (opt-in).** `theme` on the widget selects a palette that ships with
+Calnode: `light` (the default, today's look), `dark`, or `auto`, which follows the
+visitor's `prefers-color-scheme`. A popup trigger takes it as `data-calnode-theme`
+(`window.Calnode.openPopup(slug, lang, trigger, theme)`); the booking, manage and
+directory pages take `?theme=light|dark|auto`, which Go renders as `data-calnode-theme`
+on `<html>` (`pageTheme`, `booking_theme.go`) and keeps in the `calnode_theme` cookie,
+the way `?lang=` is kept in `calnode_lang`. A query parameter rather than a setting,
+because it is the linking site that knows whether it is dark: it can link the hosted page
+with the same value it gives the widget, and the cookie carries that onto the Stripe
+return and onto the manage page reached from the confirmation email, neither of which
+carries the parameter.
+Values are exact and lower case; anything else is ignored.
+
+```html
+<calnode-booking slug="intro-call" theme="auto"></calnode-booking>
+<button data-calnode-popup="intro-call" data-calnode-theme="auto">Book a call</button>
+<a href="https://booking.example.com/book/intro-call?theme=auto">Book a call</a>
+```
+
+The palette is one rule in `booking.css` (repeated inside `@media (prefers-color-scheme:
+dark)` for `auto`; `TestBookingThemeAutoMatchesDark` keeps the copies equal) that sets
+every property in the table, plus `color-scheme: dark` so native controls (select and
+date popups, checkboxes, scrollbars) match. It is written as defaults, with no
+`!important`, so a site's own values still win:
+
+- **Widget:** the rule is `:host([theme="dark"])` inside the shadow root, and a page
+  rule on the element, `calnode-booking { --booking-bg: … }`, wins over it (the outer
+  tree wins the cascade for normal declarations). That includes `color-scheme`. A value
+  the widget would only *inherit*, from `:root` or another ancestor, is replaced by the
+  palette: with `theme`, set overrides on the element.
+- **Popup:** the popup host carries the theme and links `booking.css` too, so the overlay
+  and close button match; the trigger's resolved colours are copied onto the popup host
+  and onto its widget, so a `[data-calnode-popup]` or `:root` value wins as before.
+- **Pages:** the selector is wrapped in `:where()`, zero specificity, so a `:root` rule
+  in the operator Head HTML wins although it comes earlier in the document.
+
+The accent pair belongs to the account, so the palette's accent (`#f9fafb` on `#111827`)
+applies only to an account on the default accent, `#111827` (`accentFallback`): `embed.js`
+(`applyAccent`, `DEFAULT_ACCENT`) and the pages (`themeOwnsAccent`) then leave it off the
+element, and the light half of `auto` restores the default. A chosen accent stays on every
+theme. The widget follows a later change of the attribute, so a site that switches its
+own theme at runtime can flip it.
+
+| Property | Dark value | Contrast (WCAG 2.x) |
+|---|---|---|
+| `--booking-bg` | `#111827` | |
+| `--booking-surface` / `--booking-surface-muted` | `#1f2937` | |
+| `--booking-text` | `#f9fafb` | 17.0 on bg, 14.1 on surface |
+| `--booking-text-muted` | `#b4bbc6` | 9.2 on bg, 7.6 on surface |
+| `--booking-text-subtle` | `#8b93a1` | 5.7 on bg, 4.7 on surface |
+| `--booking-accent` / `--booking-accent-text` | `#f9fafb` / `#111827` | 17.0 |
+| `--booking-border` | `#4b5563` | 2.4 on bg (dividers, like the light palette's 1.2) |
+| `--booking-overlay` | `rgba(0,0,0,.7)` | |
+| `--booking-danger` / `-bg` | `#f87171` / `#450a0a` | 6.4 on bg, 5.8 on its tint |
+| `--booking-success` / `-bg` | `#4ade80` / `#052e16` | 10.2 on bg, 8.6 on its tint |
+| `--booking-warning` / `-bg` | `#fbbf24` / `#451a03` | 10.6 on bg, 9.0 on its tint |
+| `--booking-info` / `-bg` | `#38bdf8` / `#082f49` | 8.3 on bg, 6.5 on its tint |
+
+All text pairs meet AA (4.5:1), including the subtle hints and weekday headers, which the
+light palette does not (`#9ca3af` on white is 2.5:1). Borders stay below 3:1, as in the
+light palette; inputs are also marked by their label and focus border (`--booking-text`).
+`frontend/src/booking-theme.test.ts` asserts the palette, the AA ratios, `auto` under an
+emulated `prefers-color-scheme`, that a host rule wins over `auto`, and that without the
+attribute (or with `light`) nothing changes; `booking_theme_test.go` covers the page side.
 
 - Svelte 5, SvelteKit 2 (adapter-static SPA), Vite 8 (Rolldown), Tailwind v4
   (`@tailwindcss/vite`), shadcn-svelte (nova style) + bits-ui, tailwind-variants 3,

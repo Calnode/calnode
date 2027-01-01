@@ -46,6 +46,12 @@ behaviour or markup must usually be made in all three, or they drift:
 - **Styling is shared:** all three load `internal/handler/templates/booking.css`
   (served at `GET /booking.css`; the widget injects it into its shadow root). Change
   visuals **there**, once — don't re-style per surface.
+- **Colours are `var(--booking-*, <fallback>)`**, and the opt-in dark theme (`theme`
+  attribute, `?theme=` on the pages) is a block of those properties at the top of
+  `booking.css`, written twice (`dark`, and `auto` inside `prefers-color-scheme`). Keep it
+  a set of defaults: no `!important`, page selectors inside `:where()`, so a site's own
+  values win. A new colour property needs a dark value there too
+  (`TestBookingThemeCoversEveryProperty`). See ARCHITECTURE §15.
 - **Markup + JS are NOT shared** (Go template vs web component): the calendar render,
   slot picking, and the **mobile step-flow** (calendar → slots → form, with Back) are
   implemented separately in each. If you change calendar *behaviour*, update all three.

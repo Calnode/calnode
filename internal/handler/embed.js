@@ -28,6 +28,14 @@
  * warns once in the console and books without it.
  *
  *   <calnode-booking slug="intro-call" metadata='{"utm_source":"linkedin","utm_campaign":"q1"}'></calnode-booking>
+ *
+ * Optional theme: "light" (the default, today's look), "dark", or "auto" (follows the
+ * visitor's prefers-color-scheme). dark and auto apply the built-in dark palette from
+ * booking.css as defaults, so any --booking-* the page sets on the element still wins
+ * (docs/ARCHITECTURE.md §15). A popup trigger takes it as data-calnode-theme.
+ *
+ *   <calnode-booking slug="intro-call" theme="auto"></calnode-booking>
+ *   <button data-calnode-popup="intro-call" data-calnode-theme="auto">Book a call</button>
  */
 (function () {
   'use strict';
@@ -40,6 +48,12 @@
   // Max host faces drawn in the info panel; mirrors maxHostFaces in book.go.
   var MAX_HOST_FACES = 3;
   var STEP_BP = 560; // below this width → step-flow (one view at a time)
+  // DEFAULT_ACCENT is the accent of an account that never picked one; mirrors
+  // accentFallback in booking_accent.go (TestEmbedDefaultAccentMatchesGo).
+  var DEFAULT_ACCENT = '#111827';
+  // themed: whether a theme attribute value selects the built-in dark palette. Matches
+  // the :host([theme="…"]) selectors in booking.css exactly, case included.
+  function themed(theme) { return theme === 'dark' || theme === 'auto'; }
 
   // i18n — the server resolves locale from the browser's own Accept-Language header
   // automatically (fetch() always sends it; not CORS-blocked), so no client-side
@@ -295,6 +309,31 @@
       this.load();
     }
     disconnectedCallback() { if (this._ro) this._ro.disconnect(); }
+    static get observedAttributes() { return ['theme']; }
+    // A site that switches its own theme at runtime can flip the attribute; the palette
+    // follows by CSS, the accent by applyAccent.
+    attributeChangedCallback(name) { if (name === 'theme') this.applyAccent(); }
+
+    // applyAccent sets the account's accent pair on the host element, where it beats any
+    // page rule (it is per account). With theme="dark"/"auto" and the default accent it
+    // is left off instead: #111827 would vanish on the dark card, and booking.css carries
+    // the matching accent for each half of the theme. Only a value this method set is
+    // removed, never one the page wrote into the element's style attribute itself.
+    applyAccent() {
+      if (!this.info) return;
+      var accent = this.info.booking_accent || DEFAULT_ACCENT;
+      if (themed(this.getAttribute('theme')) && accent.toLowerCase() === DEFAULT_ACCENT) {
+        if (this._accentSet) {
+          this.style.removeProperty('--booking-accent');
+          this.style.removeProperty('--booking-accent-text');
+          this._accentSet = false;
+        }
+        return;
+      }
+      this.style.setProperty('--booking-accent', accent);
+      this.style.setProperty('--booking-accent-text', this.info.booking_accent_foreground || '#ffffff');
+      this._accentSet = true;
+    }
 
     async load() {
       this.wrap.innerHTML = '';
@@ -309,8 +348,7 @@
           api('/v1/event-types/' + encodeURIComponent(this.slug) + '/questions'),
         ]);
         this.info = r[0];
-        this.style.setProperty('--booking-accent', this.info.booking_accent || '#111827');
-        this.style.setProperty('--booking-accent-text', this.info.booking_accent_foreground || '#ffffff');
+        this.applyAccent();
         this.locale = this.info.locale || '';
         this.i18n = this.info.i18n || {};
         this.dow = dowLabels(this.locale);
@@ -999,16 +1037,29 @@
   // data-calnode-popup button.
   // trigger: optional element whose --booking-* colours the popup takes over (the button
   // for data-calnode-popup; callers of window.Calnode.openPopup may pass their own).
-  function openPopup(slug, lang, trigger) {
+  // theme: optional "dark" or "auto", the inline widget's theme attribute (read off the
+  // trigger's data-calnode-theme). The popup host carries it too, with booking.css linked
+  // into its shadow root, so the overlay and close button take the same built-in palette.
+  // The trigger's colours are copied onto the widget as well: its own :host([theme]) rule
+  // would otherwise replace the values it inherits from the popup host.
+  function openPopup(slug, lang, trigger, theme) {
     var hostEl = el('div', {});
     hostEl.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;');
     copyTheme(trigger, hostEl);
     var sr = hostEl.attachShadow({ mode: 'open' });
+    if (themed(theme)) {
+      hostEl.setAttribute('theme', theme);
+      sr.appendChild(el('link', { rel: 'stylesheet', href: BASE + '/booking.css' }));
+    }
     sr.appendChild(el('style', { text: POPUP_STYLE }));
     var widget = document.createElement('calnode-booking');
     widget.setAttribute('slug', slug);
     widget.setAttribute('data-modal', '');
     if (lang) widget.setAttribute('lang', lang);
+    if (themed(theme)) {
+      widget.setAttribute('theme', theme);
+      copyTheme(trigger, widget);
+    }
     // This popup-chrome close button is created synchronously, before the inner
     // <calnode-booking> has fetched /public and resolved a locale, so it starts English.
     // The widget sets its own lang attribute once loaded (and has populated .i18n by
@@ -1034,7 +1085,7 @@
   function wirePopups(scope) {
     (scope || document).querySelectorAll('[data-calnode-popup]:not([data-calnode-wired])').forEach(function (b) {
       b.setAttribute('data-calnode-wired', '1');
-      b.addEventListener('click', function (e) { e.preventDefault(); openPopup(b.getAttribute('data-calnode-popup'), b.getAttribute('lang'), b); });
+      b.addEventListener('click', function (e) { e.preventDefault(); openPopup(b.getAttribute('data-calnode-popup'), b.getAttribute('lang'), b, b.getAttribute('data-calnode-theme')); });
     });
   }
   if (document.readyState !== 'loading') wirePopups();

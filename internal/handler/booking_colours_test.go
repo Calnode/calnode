@@ -77,12 +77,24 @@ func unwrapBookingVars(css string) (string, []string) {
 
 // hardcodedColours returns each declaration in css that paints a colour without going
 // through a --booking-* property. Box shadows are exempt: they are translucent black
-// and read on any background, so they are not part of the theme.
+// and read on any background, so they are not part of the theme. So is a declaration
+// OF a listed --booking-* property (the built-in dark palette in booking.css): it paints
+// nothing itself, it is the value the var() reads.
 func hardcodedColours(css string) []string {
+	known := map[string]bool{}
+	for _, p := range bookingColourProps {
+		known[p] = true
+	}
 	css, problems := unwrapBookingVars(cssCommentRE.ReplaceAllString(css, ""))
 	for _, m := range declRE.FindAllStringSubmatch(css, -1) {
 		prop, val := strings.ToLower(m[1]), m[2]
 		if prop == "box-shadow" {
+			continue
+		}
+		if name, ok := strings.CutPrefix(prop, "--booking-"); ok {
+			if !known[name] {
+				problems = append(problems, "unknown property "+prop)
+			}
 			continue
 		}
 		if hexColourRE.MatchString(val) || colourFuncRE.MatchString(val) || namedColourRE.MatchString(val) || systemColourRE.MatchString(val) {
@@ -178,6 +190,8 @@ func TestColourGuardCatchesHardcodedColours(t *testing.T) {
 		`.a { color: var(--booking-txt, #111827); }`,
 		`.a { outline: 2px solid hsl(0 0% 0%); }`,
 		`.a { background-color: Field; }`,
+		`:host([theme="dark"]) { --booking-txt: #111827; }`,
+		`:host([theme="dark"]) { --calnode-bg: #111827; }`,
 	}
 	for _, css := range bad {
 		if len(hardcodedColours(css)) == 0 {
@@ -191,6 +205,7 @@ func TestColourGuardCatchesHardcodedColours(t *testing.T) {
 		`.a { background-color: var(--booking-bg, Field); }`,
 		`#month-label { white-space: nowrap; color: currentColor; background: transparent; }`,
 		`/* #e5e7eb in a comment */ .a { border-color: inherit; }`,
+		`:host([theme="dark"]) { color-scheme: dark; --booking-bg: #111827; --booking-overlay: rgba(0, 0, 0, .7); }`,
 	}
 	for _, css := range good {
 		if p := hardcodedColours(css); len(p) != 0 {

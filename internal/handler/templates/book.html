@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{.Locale}}">
+<html lang="{{.Locale}}"{{if .Theme}} data-calnode-theme="{{.Theme}}"{{end}}>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -83,7 +83,7 @@ body {
 }
 </style>
 </head>
-<body style="--booking-accent:{{.AccentColor}};--booking-accent-text:{{.AccentForeground}}">
+<body{{if not .AccentFromTheme}} style="--booking-accent:{{.AccentColor}};--booking-accent-text:{{.AccentForeground}}"{{end}}>
 {{template "demoBanner" .}}
 {{/* GTM <noscript> fallback intentionally omitted — it would load GTM without consent for no-JS visitors, bypassing the cookie gate. */}}
 

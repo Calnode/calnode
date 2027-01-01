@@ -40,6 +40,8 @@ type directoryPageData struct {
 	Items      []directoryItem
 	CSSVersion string
 	T          func(string) string
+	// Theme is "dark" or "auto" for the built-in dark palette, "" for light (pageTheme).
+	Theme string
 
 	HeadHTML         template.HTML
 	GTMContainerID   string
@@ -96,6 +98,7 @@ func (h *Handler) renderDirectory(w http.ResponseWriter, r *http.Request, data d
 	data.Locale = loc.Code
 	data.T = loc.T
 	data.CSSVersion = bookingCSSVersion
+	data.Theme = h.pageTheme(w, r)
 	data.HeadHTML = template.HTML(track.HeadHTML) // #nosec G203 -- admin-only code injection, intentionally raw, gated by requireAdmin
 	data.GTMContainerID = track.GTMContainerID
 	data.GA4MeasurementID = track.GA4MeasurementID
