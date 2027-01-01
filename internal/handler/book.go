@@ -58,6 +58,8 @@ type bookPageData struct {
 	PhoneRequired    bool
 	AccentColor      string
 	AccentForeground string
+	Theme            string // "dark" or "auto": the built-in dark palette; "" = light (pageTheme)
+	AccentFromTheme  bool   // leave the accent pair off <body> for the theme's (themeOwnsAccent)
 	Slug             string
 	Name             string
 	Description      template.HTML
@@ -570,7 +572,10 @@ func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
 	i18nJSON, _ := loc.JSON()
 
 	redirectURL := h.servedRedirectURL(r, slug, redirectRaw)
+	theme := h.pageTheme(w, r)
 	data := bookPageData{
+		Theme:                 theme,
+		AccentFromTheme:       themeOwnsAccent(theme, accentColor),
 		RedirectURL:           redirectURL,
 		RedirectWithBookingID: redirectWithID && redirectURL != "",
 		PhoneChoice:           allowPhoneCall && offersPhoneChoice(locType),

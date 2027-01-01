@@ -51,6 +51,16 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   the colours of its trigger (`[data-calnode-popup]`) or `:root`, the hosted pages read
   them from `:root`. List and fallbacks in
   `docs/ARCHITECTURE.md` §15 (#321).
+- **Built-in dark theme for the widget and the hosted pages (opt-in).**
+  `<calnode-booking theme="dark">` or `theme="auto"` (follows the visitor's
+  `prefers-color-scheme`) applies a dark palette that meets WCAG AA and sets
+  `color-scheme` for native controls; `light` stays the default and nothing changes
+  without the attribute. Popups take `data-calnode-theme` on the trigger, the booking,
+  manage and directory pages `?theme=light|dark|auto` (kept in a cookie like `?lang=`).
+  The palette is a set of defaults: any `--booking-*` a site sets on the element, on the
+  popup trigger or, for the hosted pages, on `:root` in the Head HTML still wins. An
+  account on the default accent gets a light accent on the dark card; a chosen accent is
+  kept. Details in `docs/ARCHITECTURE.md` §15 (#321).
 - **Two-factor authentication (TOTP) for the admin sign-in.** Opt-in per user under
   Settings, Profile, with any authenticator app, plus ten single-use recovery codes. Once on,
   the code is asked for after the password, after an emailed login link and after a password

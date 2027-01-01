@@ -7,7 +7,8 @@
 
 /* Colours: every colour below reads a --booking-* custom property whose fallback is
  * the value the rule had before the properties existed. Nothing in Calnode sets the
- * neutral or state properties, so the fallbacks are what renders by default; an
+ * neutral or state properties unless a theme is chosen (the dark palette below), so
+ * the fallbacks are what renders by default; an
  * embedder themes the widget with `calnode-booking { --booking-bg: …; }` (custom
  * properties inherit into the shadow root despite `:host { all: initial }`), and a
  * booking page can do the same on :root through the operator Head HTML. Where one
@@ -16,6 +17,53 @@
  * list and what each one paints is in docs/ARCHITECTURE.md §15. Box shadows stay
  * fixed: they are translucent black and read on any background.
  * TestBookingColoursUseCustomProperties fails on a colour outside var(--booking-*). */
+
+/* ── Built-in dark palette ───────────────────────── */
+/* Opt-in: theme="dark" or theme="auto" on <calnode-booking>, ?theme=dark|auto on the
+ * booking, manage and directory pages (rendered as data-calnode-theme on <html>).
+ * Without either, nothing here matches. "auto" follows prefers-color-scheme.
+ *
+ * These are defaults, not overrides, and there is no !important: in the widget the
+ * :host rule loses to any page rule on the calnode-booking element (the outer tree
+ * wins the cascade for normal declarations), and on the pages :where() keeps the
+ * selector at zero specificity, so a :root rule in the operator Head HTML wins even
+ * though it comes earlier. color-scheme switches the native controls (date and
+ * select popups, checkboxes, scrollbars) to match.
+ *
+ * The accent pair applies only while the account keeps the default accent (#111827,
+ * accentFallback in booking_accent.go): embed.js and the pages then leave it off the
+ * element, and the light accent below is what reads on the dark card. The light half
+ * of "auto" restores the default accent the element would otherwise have carried.
+ * The "auto" dark block must equal the "dark" block (TestBookingThemeAutoMatchesDark).
+ * Contrast (WCAG 2.x) is listed in docs/ARCHITECTURE.md §15 and checked on computed
+ * colours by frontend/src/booking-theme.test.ts. */
+:where(:root[data-calnode-theme="dark"]), :host([theme="dark"]) {
+  color-scheme: dark;
+  --booking-accent: #f9fafb; --booking-accent-text: #111827;
+  --booking-bg: #111827; --booking-surface: #1f2937; --booking-surface-muted: #1f2937;
+  --booking-text: #f9fafb; --booking-text-muted: #b4bbc6; --booking-text-subtle: #8b93a1;
+  --booking-border: #4b5563; --booking-overlay: rgba(0, 0, 0, .7);
+  --booking-danger: #f87171; --booking-danger-bg: #450a0a;
+  --booking-success: #4ade80; --booking-success-bg: #052e16;
+  --booking-warning: #fbbf24; --booking-warning-bg: #451a03;
+  --booking-info: #38bdf8; --booking-info-bg: #082f49;
+}
+:where(:root[data-calnode-theme="auto"]), :host([theme="auto"]) {
+  --booking-accent: #111827; --booking-accent-text: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root[data-calnode-theme="auto"]), :host([theme="auto"]) {
+    color-scheme: dark;
+    --booking-accent: #f9fafb; --booking-accent-text: #111827;
+    --booking-bg: #111827; --booking-surface: #1f2937; --booking-surface-muted: #1f2937;
+    --booking-text: #f9fafb; --booking-text-muted: #b4bbc6; --booking-text-subtle: #8b93a1;
+    --booking-border: #4b5563; --booking-overlay: rgba(0, 0, 0, .7);
+    --booking-danger: #f87171; --booking-danger-bg: #450a0a;
+    --booking-success: #4ade80; --booking-success-bg: #052e16;
+    --booking-warning: #fbbf24; --booking-warning-bg: #451a03;
+    --booking-info: #38bdf8; --booking-info-bg: #082f49;
+  }
+}
 
 /* Reset — also relied on by the widget's Shadow DOM, which has no UA reset of its
  * own. box-sizing:border-box keeps width:100% panes inside the card; zeroing margin/

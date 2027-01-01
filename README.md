@@ -228,7 +228,8 @@ domains, Resend email, Google & Microsoft OAuth, Litestream backups, troubleshoo
   English-only. Most non-English translations are machine drafts and none has had a full
   native review; Polish was contributed and grammar-checked by a native speaker -
   corrections by PR are very welcome.)*
-- Embeddable booking widget (Shadow-DOM web component; inline + popup)
+- Embeddable booking widget (Shadow-DOM web component; inline + popup), themable with
+  `--booking-*` CSS properties, with a built-in dark theme (`theme="dark"` or `"auto"`)
 - Members, roles (owner/admin/member), email-token invitations
 - `Idempotency-Key` on booking creation; transactional double-booking guard
 - Envelope encryption at rest (secrets sealed with a KEK; recovery escrow)
