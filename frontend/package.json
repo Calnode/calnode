@@ -37,7 +37,7 @@
     "@vitest/browser-playwright": "^4.1.10",
     "bits-ui": "^2.24.1",
     "playwright": "^1.64.1",
-    "shadcn-svelte": "1.7.2",
+    "shadcn-svelte": "1.8.2",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.1",
     "svelte-sonner": "^1.1.1",
